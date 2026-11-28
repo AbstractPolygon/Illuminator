@@ -4329,7 +4329,7 @@ async function l16DepthMethod(id) {
 
 async function buildProcessed(lf, onProgress = () => {}) {
   // a photo app/js/extra.js opens (its picture and a depth of its own making)
-  if (lf.photo && EXTRA) return EXTRA.buildProcessed(lf, onProgress, { ProcessedPicture, halvePicture, runDepthModel, readDepthModel, DEPTH_MODELS, debugFlags, post });
+  if (lf.photo && EXTRA) return EXTRA.buildProcessed(lf, onProgress, { ProcessedPicture, halvePicture, runDepthModel, readDepthModel, DEPTH_MODELS, debugFlags, post, APERTURE_RADIUS });
   // a Light L16 photo: the developed picture and the depth map measured between its cameras
   if (lf.l16) {
     // the full size picture and, for the quick views, half and quarter size ones (the depth in lambda scales with the picture's size)
@@ -4411,7 +4411,8 @@ function updateProcessedColor() {
   // Lens correction (vignetting, distortion: set by hand, these photos have no lens model) and Reduce flare, as for raw photos.
   state.lens = lensParams(s.lens, null);
   if (!(s.flare && s.flare.on)) state.veil = null;
-  else if (!state.veil || state.veilOf !== pp.images[0]) state.veil = estimateVeil(center, pp.width, pp.height);
+  // (a photo may bring its veil, measured another way: app/js/extra.js)
+  else if (!state.veil || state.veilOf !== pp.images[0]) state.veil = pp.veil || estimateVeil(center, pp.width, pp.height);
   state.veilOf = state.veil ? pp.images[0] : null;
   state.veilAmount = state.veil ? s.flare.amount : 0;
   if (state.gpu) state.gpu.setVeil(state.veil);
