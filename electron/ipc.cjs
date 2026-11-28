@@ -531,6 +531,12 @@ function createIpc(deps) {
     },
   };
 
+  // what this build adds (electron/photoformats.cjs: nothing in some builds), on channels named "extra-<name>"
+  const { extraHandlers } = require('./photoformats.cjs');
+  if (typeof extraHandlers === 'function') {
+    for (const [name, fn] of Object.entries(extraHandlers({ fs, fsp, path, dialog, withWin, allow, describe }))) if (/^extra-[a-z0-9-]+$/.test(name)) handlers[name] = fn;
+  }
+
   return { handlers, allow, checkAllowed, libraryDir, describe };
 }
 

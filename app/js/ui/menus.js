@@ -1,4 +1,5 @@
 // menus: moved out of main.js. initMenus() runs where the section used to, with what it uses from the rest of the page.
+import { EXTRA } from '../extra.js';
 import { EDITS_FORMAT, EDITS_VERSION } from '../edits.js';
 import { native } from '../platform.js';
 
@@ -332,6 +333,11 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
       const open = state.current && state.current.photo;
       if (open && replaced.includes(open)) openItem(open);
       if (album && state.lib.album(album)) await state.lib.addToAlbum(album, added.map((p) => p.id));
+      // (what app/js/extra.js reads from the files beside the new photos)
+      if (EXTRA && EXTRA.afterImport) {
+        const report = await EXTRA.afterImport(state.lib, entries, added, new Set(before.keys()));
+        if (report && report.problems && report.problems.length) showNotice('Some settings could not be read', report.problems.slice(0, 3).join(' · '));
+      }
     } catch (err) {
       showError(err);
     } finally {
