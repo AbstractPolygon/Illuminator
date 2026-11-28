@@ -752,7 +752,7 @@
         </details>
         <details class="subpanel">
           <summary><h3>LUT</h3></summary>
-          <select id="lut-film" class="lut-film" aria-label="Film look" title="Film emulation LUTs from the G'MIC Film LUTs Collection (MIT License)">
+          <select id="lut-film" class="lut-film" aria-label="Film look" title="Film emulation LUTs from G'MIC (credits in About)">
             <option value="">None</option>
             <option value="imported" hidden></option>
           </select>
@@ -1701,13 +1701,13 @@
             </ul>
             <p class="hint about-copyright">Copyright © 2021 Advanced Micro Devices, Inc. Licensed under the <a href="https://github.com/GPUOpen-Effects/FidelityFX-FSR/blob/master/license.txt" target="_blank" rel="noopener">MIT License</a>.</p>
             <ul class="links">
-              <li><a href="https://github.com/xinntao/Real-ESRGAN" target="_blank" rel="noopener">Real-ESRGAN general</a>, <a href="https://github.com/xinntao/Real-ESRGAN" target="_blank" rel="noopener">Real-ESRGAN x4plus</a> and <a href="https://github.com/xinntao/Real-ESRGAN" target="_blank" rel="noopener">Real-ESRGAN x2plus</a> (x2plus converted to ONNX for Illuminator)</li>
+              <li><a href="https://github.com/xinntao/Real-ESRGAN" target="_blank" rel="noopener">Real-ESRGAN general</a>, <a href="https://github.com/xinntao/Real-ESRGAN" target="_blank" rel="noopener">Real-ESRGAN x4plus</a> and <a href="https://github.com/xinntao/Real-ESRGAN" target="_blank" rel="noopener">Real-ESRGAN x2plus</a></li>
             </ul>
             <p class="hint about-copyright">Copyright © 2021 Xintao Wang et al. Licensed under the <a href="https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE" target="_blank" rel="noopener">BSD 3-Clause License</a>.</p>
             <ul class="links">
               <li><a href="https://huggingface.co/Phips/4xNomosUni_span_multijpg" target="_blank" rel="noopener">SPAN x4 (4xNomosUni_span_multijpg)</a> and <a href="https://huggingface.co/Phips/2xNomosUni_span_multijpg" target="_blank" rel="noopener">SPAN x2 (2xNomosUni_span_multijpg)</a></li>
             </ul>
-            <p class="hint about-copyright">Trained by Philip Hofmann, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Converted to ONNX for Illuminator. The <a href="https://github.com/hongyuanyu/SPAN" target="_blank" rel="noopener">SPAN</a> network is by Cheng Wan et al., licensed under the <a href="https://github.com/hongyuanyu/SPAN/blob/main/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a>.</p>
+            <p class="hint about-copyright">Trained by Philip Hofmann, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. The <a href="https://github.com/hongyuanyu/SPAN" target="_blank" rel="noopener">SPAN</a> network is by Cheng Wan et al., licensed under the <a href="https://github.com/hongyuanyu/SPAN/blob/main/LICENSE.txt" target="_blank" rel="noopener">Apache License 2.0</a>.</p>
             </details>
             <details class="credit-group">
               <summary><h3 class="credit-extra">Depth models</h3></summary>
@@ -1728,6 +1728,20 @@
             <p class="hint about-copyright">Copyright © 2024 Picsart AI Research (PAIR). Licensed under the <a href="https://github.com/Picsart-AI-Research/MI-GAN/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>. ONNX version by <a href="https://huggingface.co/andraniksargsyan/migan" target="_blank" rel="noopener">Andranik Sargsyan</a>.</p>
             </details>
             <details class="credit-group">
+              <summary><h3 class="credit-extra">Object models</h3></summary>
+            <ul class="links">
+              <li><a href="https://github.com/ChaoningZhang/MobileSAM" target="_blank" rel="noopener">MobileSAM</a></li>
+            </ul>
+            <p class="hint about-copyright">By Chaoning Zhang et al. Licensed under the <a href="https://github.com/ChaoningZhang/MobileSAM/blob/master/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a> (the weights under the <a href="https://huggingface.co/dhkim2810/MobileSAM" target="_blank" rel="noopener">MIT License</a>). Its mask decoder is from <a href="https://github.com/facebookresearch/segment-anything" target="_blank" rel="noopener">Segment Anything</a> by Meta AI, <a href="https://github.com/facebookresearch/segment-anything/blob/main/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a>. ONNX version by <a href="https://huggingface.co/Acly/MobileSAM" target="_blank" rel="noopener">Acly</a>.</p>
+            </details>
+            <details class="credit-group">
+              <summary><h3 class="credit-extra">Model runtime</h3></summary>
+            <ul class="links">
+              <li><a href="https://onnxruntime.ai/" target="_blank" rel="noopener">ONNX Runtime Web</a> 1.22.0</li>
+            </ul>
+            <p class="hint about-copyright">Copyright © Microsoft Corporation. Licensed under the MIT License; it includes third-party code under the licenses in vendor/ort/ThirdPartyNotices.txt (among them <a href="https://gitlab.com/libeigen/eigen" target="_blank" rel="noopener">Eigen</a>, MPL 2.0).</p>
+            </details>
+            <details class="credit-group">
               <summary><h3 class="credit-extra">Sharpening models</h3></summary>
             <ul class="links">
               <li><a href="https://github.com/megvii-research/NAFNet" target="_blank" rel="noopener">NAFNet deblur</a></li>
@@ -1737,9 +1751,9 @@
             <details class="credit-group">
               <summary><h3 class="credit-extra">Film looks</h3></summary>
         <ul class="links">
-          <li><a href="https://github.com/YahiaAngelo/Film-Luts" target="_blank" rel="noopener">G'MIC Film LUTs Collection</a></li>
+          <li><a href="https://gmic.eu/color_presets/" target="_blank" rel="noopener">G'MIC film emulation LUTs</a> (<a href="https://github.com/YahiaAngelo/Film-Luts" target="_blank" rel="noopener">.cube copies</a>, resampled)</li>
         </ul>
-        <p class="hint about-copyright about-last">Copyright © 2024 Yahia. Licensed under the <a href="https://github.com/YahiaAngelo/Film-Luts/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>.</p>
+        <p class="hint about-copyright about-last">By Pat David, with Pavlov Dmitry and Michael Ezra (<a href="https://rawtherapee.com/" target="_blank" rel="noopener">RawTherapee</a> Film Simulation Collection), licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>; Fujifilm X-Trans III by Stuart Sowerby; print films by Juan Melara. The .cube copies © 2024 Yahia, MIT License. Film names are trademarks of their owners, used only to describe each look.</p>
             </details>
       </section>
       <menu>

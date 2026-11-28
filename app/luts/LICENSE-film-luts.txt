@@ -1,3 +1,20 @@
+Film looks (app/luts/film-luts.bin, film-luts.json)
+
+These are the film emulation LUTs of G'MIC's "Simulate Film" filter (https://gmic.eu/color_presets/), from the .cube copies at
+https://github.com/YahiaAngelo/Film-Luts, resampled to 13 x 13 x 13 points for the app.
+
+  - Black and white, Color negative (all three), Color slide, Instant (consumer and pro): 269 LUTs by Pat David, with Pavlov Dmitry
+    and Michael Ezra (the RawTherapee Film Simulation Collection, https://rawtherapee.com/). Licensed under the Creative Commons
+    Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/. The resampled
+    LUTs in film-luts.bin are shared under the same license. No warranties are given.
+  - Fujifilm X-Trans III: 15 LUTs, Copyright (c) Stuart Sowerby (https://blog.sowerby.me/fuji-film-simulation-profiles/).
+  - Print film: 12 LUTs, Copyright (c) Juan Melara (http://juanmelara.com.au/).
+
+Film and camera names (Kodak, Fujifilm, Agfa, Ilford, Polaroid and others) are trademarks of their owners and are used only to describe
+the look each LUT imitates. The LUTs are not made or endorsed by them.
+
+The .cube conversion at https://github.com/YahiaAngelo/Film-Luts carries this notice:
+
 MIT License
 
 Copyright (c) 2024 Yahia

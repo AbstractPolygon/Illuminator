@@ -1,0 +1,36 @@
+# Licenses of what the app ships and downloads
+
+A survey for selling the app (checked 2026-11-28). It is not legal advice. The About box credits each part (name, source, license); the license texts ship next to
+each part, as listed here.
+
+## Models
+
+The code and weights of every model are under a permissive license. Several were trained on datasets whose terms say research only or non-commercial (SA-1B,
+DIV2K, Virtual KITTI 2, Places). Those terms bind whoever uses the dataset, and the model authors chose permissive licenses for the weights, so the models can be
+used commercially; the leftover risk is low and the same for every app that ships them.
+
+| Model | License | With the app (the models are downloaded from their source when first used) |
+|---|---|---|
+| Depth Anything V2 Small (onnx-community) | Apache 2.0 (only Small; Base, Large and Giant are CC BY-NC 4.0: never use those) | credit |
+| MiDaS v2.1 Small (Intel ISL's ONNX file, Heliosoph mirror) | MIT | credit |
+| MobileSAM (Acly's ONNX) | Apache 2.0 (the GitHub repository) and MIT (the weights' card); its decoder is Segment Anything's, Apache 2.0 | credit |
+| MI-GAN, Places2 pipeline (only that file: the FFHQ models carry FFHQ's non-commercial terms) | MIT, © 2024 Picsart AI Research | credit |
+| Real-ESRGAN general, x4plus, x2plus | BSD 3-Clause, © 2021 Xintao Wang (do not use the authors' names to endorse the app) | `models/LICENSE-Real-ESRGAN.txt` |
+| SPAN x4 and x2 (NomosUni, Philip Hofmann) | CC BY 4.0 (the weights), Apache 2.0 (the SPAN network). The About credit (name, license, links) is the attribution CC BY asks; a format conversion is not a change under CC BY 4.0 (§2(a)(4)). The NomosUni training set's sources are not documented. | `models/LICENSE-*NomosUni*.txt` |
+| NAFNet GoPro width32 | MIT, © 2022 megvii-model, with BasicSR's Apache 2.0 | `models/LICENSE-NAFNet.txt` |
+
+**Open:** the NAFNet file is downloaded from a Hugging Face mirror (nyanko7/nafnet-models) that states no license of its own. The file is upstream's MIT one; to be
+sure, compare it with the official Google Drive file, or host it from the official one.
+
+## Libraries and other content
+
+| Part | License | Ships with the app |
+|---|---|---|
+| ONNX Runtime Web 1.22.0 | MIT, © Microsoft, with third-party code (protobuf, abseil, XNNPACK, RE2, Eigen under MPL 2.0: its source is at gitlab.com/libeigen/eigen, unmodified) | `app/vendor/ort/LICENSE`, `ThirdPartyNotices.txt` (from the 1.22.0 release) |
+| AMD FSR 1 (the app's version of it) | MIT, © 2021 AMD | notice in `core/fsr.js`, `gpu/upscale.js` |
+| Film looks (296 LUTs from G'MIC) | 269 by Pat David et al.: CC BY-SA 4.0 (the resampled LUTs are shared under it too; no added terms or locks on that data). 15 Fujifilm X-Trans III by Stuart Sowerby and 12 print films by Juan Melara: no license given | `app/luts/LICENSE-film-luts.txt` |
+| Light L16 looks (two of Light's Lightroom presets as slider values) | slider values are hardly copyrightable; the names should not suggest Light made the looks | — |
+
+**Open:** the 27 Sowerby and Melara LUTs have no license: ask their authors, or take them out. The repository's `LICENSE.md` (PolyForm Shield) covers the whole
+repository; it should say that `app/vendor/`, `app/luts/`, `models/` and the downloaded models keep their licenses (LGPL, CDDL and CC BY-SA do not allow adding
+restrictions to those parts), and the paid terms should not forbid reverse engineering of the LGPL parts.

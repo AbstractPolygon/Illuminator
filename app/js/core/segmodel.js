@@ -1,4 +1,4 @@
-// Object identification with MobileSAM (MIT license), run with ONNX Runtime
+// Object identification with MobileSAM (Apache License 2.0; the weights MIT), run with ONNX Runtime
 // Web (vendored in app/vendor/ort, with WebGPU). The two model files (about 45 MB) are
 // downloaded once, when the setting is first turned on, and kept in the
 // browser's cache. Used for depth edges (core/objects.js, core/segments.js).
