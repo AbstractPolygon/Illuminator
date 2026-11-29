@@ -19,8 +19,8 @@ used commercially; the leftover risk is low and the same for every app that ship
 | SPAN x4 and x2 (NomosUni, Philip Hofmann) | CC BY 4.0 (the weights), Apache 2.0 (the SPAN network). The About credit (name, license, links) is the attribution CC BY asks; a format conversion is not a change under CC BY 4.0 (§2(a)(4)). The NomosUni training set's sources are not documented. | `models/LICENSE-*NomosUni*.txt` |
 | NAFNet GoPro width32 | MIT, © 2022 megvii-model, with BasicSR's Apache 2.0 | `models/LICENSE-NAFNet.txt` |
 
-**Open:** the NAFNet file is downloaded from a Hugging Face mirror (nyanko7/nafnet-models) that states no license of its own. The file is upstream's MIT one; to be
-sure, compare it with the official Google Drive file, or host it from the official one.
+The NAFNet file is converted from the authors' official weights (the Google Drive link in NAFNet's README; checked Nov 29 to be byte for byte the file a Hugging Face
+mirror had, so the hosted ONNX file did not change).
 
 ## Libraries and other content
 

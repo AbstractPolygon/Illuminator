@@ -120,9 +120,9 @@ export const MODEL_DATA = [
     "weights": "NAFNet-GoPro-width32.pth (Chen et al., MIT), weights stored at half precision",
     "converted": {
       "from": {
-        "repo": "nyanko7/nafnet-models",
+        "repo": "megvii-research/NAFNet",
+        "gdrive": "1Fr2QadtDCEXg6iwWX8OzeZLbHOx2t5Bj",
         "file": "NAFNet-GoPro-width32.pth",
-        "revision": "08e8c701eb662688cccda3bf3074e90e902bcd3b",
         "sha256": "19394e6155d12ef6371d1d57496f87f0ec88f92bdffa27c0792690722d5d1a5c"
       },
       "script": "scripts/convert-model.py, then scripts/halve-weights.py",

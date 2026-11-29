@@ -51,6 +51,26 @@ for (const model of manifest.models.filter((m) => m.converted)) {
     }
     continue;
   }
+  if (from.gdrive) {
+    // weights the authors publish on Google Drive (linked from their repository's README), which lists no checksum: downloaded and hashed
+    let bytes;
+    try {
+      const res = await fetch(`https://drive.usercontent.google.com/download?id=${from.gdrive}&export=download&confirm=t`, { redirect: 'follow' });
+      if (!res.ok) throw new Error(`${res.status}`);
+      bytes = new Uint8Array(await res.arrayBuffer());
+    } catch (e) {
+      console.log(`${model.id}: could not download ${from.file} from ${from.repo}'s Google Drive link (${e.message})`);
+      continue;
+    }
+    const sha = crypto.createHash('sha256').update(bytes).digest('hex');
+    if (sha !== from.sha256) {
+      console.log(`${model.id}: the weights changed at ${from.repo}'s Google Drive link (${from.sha256.slice(0, 8)} -> ${sha.slice(0, 8)}): convert them again (${model.converted.script}) and update models/manifest.json by hand`);
+      drift++;
+    } else {
+      console.log(`${model.id}: weights unchanged at ${from.repo}'s Google Drive link`);
+    }
+    continue;
+  }
   const tree = await json(`https://huggingface.co/api/models/${from.repo}/tree/main`);
   const entry = tree.find((f) => f.path === from.file);
   if (!entry || !entry.lfs) {
