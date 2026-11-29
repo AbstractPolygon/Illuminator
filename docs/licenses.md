@@ -29,8 +29,9 @@ sure, compare it with the official Google Drive file, or host it from the offici
 | ONNX Runtime Web 1.22.0 | MIT, © Microsoft, with third-party code (protobuf, abseil, XNNPACK, RE2, Eigen under MPL 2.0: its source is at gitlab.com/libeigen/eigen, unmodified) | `app/vendor/ort/LICENSE`, `ThirdPartyNotices.txt` (from the 1.22.0 release) |
 | AMD FSR 1 (the app's version of it) | MIT, © 2021 AMD | notice in `core/fsr.js`, `gpu/upscale.js` |
 | Film looks (296 LUTs from G'MIC) | 269 by Pat David et al.: CC BY-SA 4.0 (the resampled LUTs are shared under it too; no added terms or locks on that data). 15 Fujifilm X-Trans III by Stuart Sowerby and 12 print films by Juan Melara: no license given | `app/luts/LICENSE-film-luts.txt` |
-| Light L16 looks (two of Light's Lightroom presets as slider values) | slider values are hardly copyrightable; the names should not suggest Light made the looks | — |
+| Light L16 looks (two of Light's Lightroom presets as slider values) | slider values are hardly copyrightable; named "L16 Essential (after Light's preset)" and "L16 Pop (after Light's preset)", so they do not suggest Light made or endorses them | — |
 
-**Open:** the 27 Sowerby and Melara LUTs have no license: ask their authors, or take them out. The repository's `LICENSE.md` (PolyForm Shield) covers the whole
-repository; it should say that `app/vendor/`, `app/luts/`, `models/` and the downloaded models keep their licenses (LGPL, CDDL and CC BY-SA do not allow adding
-restrictions to those parts), and the paid terms should not forbid reverse engineering of the LGPL parts.
+**Open:** the 27 Sowerby and Melara LUTs have no license: ask their authors, or take them out.
+
+The repository's `LICENSE.md` (PolyForm Shield) has a Third-party parts section: it says that `app/vendor/`, `app/luts/`, `models/`, the downloaded models and code under another copyright notice keep
+their licenses (LGPL, CDDL and CC BY-SA do not allow adding restrictions to those parts).
