@@ -10,7 +10,8 @@ import { gridFromCamera, calibrateGrid, measureGrid, normalizeGrid } from './len
 import { hashBytes } from './keptpicture.js';
 import { EXTRA } from '../extra.js';
 
-export async function decodeLightField(bytes, { onProgress = () => {}, calibrate = true, hot = true, l16Cache = null, l16Pool = null } = {}) {
+// `extra`: options for the photos app/js/extra.js opens (where they are part of the app).
+export async function decodeLightField(bytes, { onProgress = () => {}, calibrate = true, hot = true, l16Cache = null, l16Pool = null, extra = {} } = {}) {
   onProgress('Reading file', 0);
   // A Light L16 photo: a picture and a depth map measured between its camera modules, shown as a processed photo (core/l16photo.js).
   if (isLri(bytes)) {
@@ -22,7 +23,7 @@ export async function decodeLightField(bytes, { onProgress = () => {}, calibrate
   let rawBytes = null;
   let layout = null;
   // (what app/js/extra.js opens before the light fields)
-  const first = EXTRA ? await EXTRA.decodeFirst(bytes, onProgress, hashBytes) : null;
+  const first = EXTRA ? await EXTRA.decodeFirst(bytes, onProgress, hashBytes, extra) : null;
   if (first) return first;
   if (isLfp(bytes)) {
     picture = await readLightFieldPicture(bufferReader(bytes));
@@ -31,7 +32,7 @@ export async function decodeLightField(bytes, { onProgress = () => {}, calibrate
     layout = guessRawLayout(bytes.length);
     // (not a Lytro sensor dump, which is known by its size: what app/js/extra.js opens, if anything)
     if (!layout) {
-      const last = EXTRA ? await EXTRA.decodeLast(bytes, onProgress, hashBytes) : null;
+      const last = EXTRA ? await EXTRA.decodeLast(bytes, onProgress, hashBytes, extra) : null;
       if (last) return last;
       throw new LfpError(EXTRA ? 'Unrecognized file: not a photo Illuminator can read' : 'Unrecognized file: not an LFP/LFR container or a known raw sensor dump');
     }

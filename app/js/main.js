@@ -2989,7 +2989,10 @@ async function applySettingsNow(gen) {
   // Another photo opened meanwhile: these are not its settings.
   if (openSeq.superseded(gen)) return;
   hideProgress();
+  const lensBefore = state.info && state.info.cam && state.info.cam.lensProfileOn;
   if (info) state.info = { ...state.info, ...info };
+  // (a photo developed again with or without its lens profile: the info panel says which)
+  if (info && info.cam && info.cam.lensProfileOn !== lensBefore) renderInfo();
   showAutoFringe();
   showResolutionSizes();
   // A change to the color settings alone, with Auto render on and the picture before its color pass kept (the worker says so): the full sensor picture stays on show and is

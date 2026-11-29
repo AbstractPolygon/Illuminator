@@ -73,6 +73,7 @@ export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeTex
       const p = info.processed;
       const kinds = { warp: 'All-in-focus image', single: 'Single image', focus: 'Focus stack', perspective: 'Perspective views' };
       if (info.cam) rows.push(['Camera', `${info.cam.make || ''} ${info.cam.model || ''}`.trim()]);
+      if (info.cam && info.cam.lensProfile) rows.push(['Lens profile', `${info.cam.lensProfile}${info.cam.lensProfileOn ? '' : ' (off)'}`]);
       const c = (info.cam && info.cam.capture) || {};
       if (c.time) rows.push(['Taken', new Date(c.time).toLocaleString()]);
       // (a Light L16 photo: the exposure of its reference camera, and the 35 mm equivalent focal length)

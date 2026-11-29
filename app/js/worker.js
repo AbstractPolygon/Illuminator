@@ -1147,7 +1147,7 @@ async function open({ id, bytes, synthetic, userDepth = null, depthCache = null,
   } : null);
   let decoded;
   try {
-    decoded = await decodeLightField(data, { onProgress, hot: state.settings.hotPixels !== false, l16Cache: l16Cache ? decodeL16Cache(l16Cache) : null, l16Pool });
+    decoded = await decodeLightField(data, { onProgress, hot: state.settings.hotPixels !== false, l16Cache: l16Cache ? decodeL16Cache(l16Cache) : null, l16Pool, extra: { lensProfile: lensAutoOn(state.settings) } });
   } finally {
     if (l16Pool) l16Pool.close();
   }
@@ -2835,7 +2835,11 @@ async function ensureProcessedModel(id) {
   post({ type: 'depthReady', reapply: true, openSeq: state.openSeq });
 }
 
+// Optics > Lens Correction's checkbox (`lens.auto`): Lytro's distortion correction, and the lens profile of a photo app/js/extra.js opens. On unless turned off.
+const lensAutoOn = (s) => !(s && s.lens && s.lens.auto === false);
+
 async function settings({ id, settings: s }) {
+  const lensAutoChanged = !!s.lens && s.lens.auto !== undefined && lensAutoOn(s) !== lensAutoOn(state.settings);
   const hotChanged = s.hotPixels !== undefined && s.hotPixels !== (state.settings.hotPixels ?? true);
   const detailChanged = s.detail !== undefined && s.detail !== state.settings.detail;
   const smoothingChanged = s.depthSmoothing !== undefined && s.depthSmoothing !== state.settings.depthSmoothing;
@@ -2891,6 +2895,20 @@ async function settings({ id, settings: s }) {
       const built = await buildProcessed(state.lf, progress);
       state.pp = built;
       ppSmoothing(state.settings.depthSmoothing ?? 0.3);
+    }
+    // A photo app/js/extra.js opened, developed again when the lens correction is turned on or off (its lens profile), and its depth measured again
+    if (lensAutoChanged && state.lf && state.lf.photo && EXTRA && EXTRA.redevelop) {
+      const progress = (stage, p) => post({ id, type: 'progress', stage, progress: p });
+      const again = await EXTRA.redevelop(state.lf, { lensProfile: lensAutoOn(s) }, progress);
+      if (again) {
+        state.lf.photo = again;
+        const built = await buildProcessed(state.lf, progress);
+        state.pp = built;
+        ppSmoothing(state.settings.depthSmoothing ?? 0.3);
+        state.ppDepthOnGpu = null;
+        state.ppMaskDepth = null;
+        post({ type: 'depthReady', reapply: true, openSeq: state.openSeq });
+      }
     }
     // A Light L16 photo's depth method: Classic Depth (the depth measured when it opened) or Illuminator (its cameras' cost volume with a raw photo's smoothing, measured on
     // first use and kept).
