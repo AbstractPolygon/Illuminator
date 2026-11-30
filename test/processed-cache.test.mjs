@@ -108,6 +108,11 @@ test('the depth models\' maps are kept with the photo and read back, after the l
   // another model, another size or another revision is another key
   assert.notEqual(key, modelDepthKey(state, { id: 'midas' }, 4, 3));
   assert.notEqual(key, modelDepthKey(state, { id: 'da2' }, 8, 6));
+  // a picture a lens profile corrected is another picture: its own key, and a light field's key is as before
+  const corrected = { ...state, lf: { ...state.lf, photo: { lensProfile: 'Lens X', lensProfileOn: true } } };
+  assert.notEqual(key, modelDepthKey(corrected, { id: 'da2' }, 4, 3));
+  assert.equal(key, modelDepthKey({ ...state, lf: { ...state.lf, photo: { lensProfile: 'Lens X', lensProfileOn: false } } }, { id: 'da2' }, 4, 3));
+  assert.equal(JSON.parse(key).lens, undefined);
   assert.equal(JSON.parse(key).rev, CACHE_REV);
   assert.equal(keptModels({ models: [{ key: JSON.stringify({ rev: CACHE_REV - 1 }), w: 1, h: 1, rel: new Float32Array(1) }] }).size, 0);
   // a file from before the models has none

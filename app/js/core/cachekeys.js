@@ -28,7 +28,10 @@ export function depthMethodKey(state, style) {
 // What a depth model's map for a photo depends on: the photo, the center view it looks at (detail, hot pixels, lens grid), the model and the size it was made at.
 export function modelDepthKey(state, model, w, h) {
   const s = state.settings;
-  return JSON.stringify({ rev: CACHE_REV, photo: state.lf && state.lf.photoId, detail: s.detail, hot: s.hotPixels !== false, grid: gridTag(state), model: model.id, w, h });
+  // (a photo whose picture a lens profile corrected, or straightened: its map is for that picture, not the one taken; light fields have none)
+  const photo = state.lf && state.lf.photo;
+  const lens = photo && photo.lensProfileOn ? photo.lensProfile : null;
+  return JSON.stringify({ rev: CACHE_REV, photo: state.lf && state.lf.photoId, detail: s.detail, hot: s.hotPixels !== false, grid: gridTag(state), model: model.id, w, h, ...(lens ? { lens } : {}) });
 }
 
 // The depth models' maps kept with the photo, by their key (an entry from another cache revision is skipped). Returns Map(key -> { rel, w, h }).
