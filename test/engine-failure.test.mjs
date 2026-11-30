@@ -11,7 +11,12 @@ globalThis.Worker = class {
     this.terminated = false;
     made.push(this);
   }
-  postMessage(msg) { this.posted.push(msg); }
+  // (the words the page sends first, i18n.js sendWords, are kept apart from the requests)
+  postMessage(msg) {
+    if (msg && msg.illuminatorWords) {
+      if (!this.posted.length) this.words = msg.illuminatorWords;
+    } else this.posted.push(msg);
+  }
   terminate() { this.terminated = true; }
 };
 const { Engine } = await import('../app/js/engine.js');
@@ -43,6 +48,8 @@ test('a message error does the same, and the next request recreates the worker',
   assert.equal(made.length, 2);
   assert.equal(recreated, 1);
   assert.equal(made[1].posted[0].type, 'view');
+  // each new worker has the words before its first request
+  assert.ok(made.every((w) => w.words && w.words.english.app_name), 'the words are sent to every worker first');
   // (the old worker's late messages are ignored)
   made[0].onmessage({ data: { id: 2, type: 'result', result: 'stale' } });
   made[1].onmessage({ data: { id: made[1].posted[0].id, type: 'result', result: 'ok' } });

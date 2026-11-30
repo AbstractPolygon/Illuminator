@@ -7,6 +7,7 @@ import { loadOrt } from './ortload.js';
 import { nthSmallest } from './typed.js';
 
 import { sha256Hex } from './upscalemodels.js';
+import { tr } from '../i18n.js';
 
 // Pinned to one commit (not the mutable main branch) and checked against the SHA-256 and size of each file, as core/depthmodels.js does.
 export const MODEL_REVISION = '0d3b403339b4674a82493d5e97964dd78089ddc8';
@@ -39,7 +40,7 @@ async function modelBytes(name, onProgress) {
     cache = null;
   }
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`Could not download ${name}: ${res.status}`);
+  if (!res.ok) throw new Error(tr('could_not_download_name_status', { name, status: res.status }));
   const total = +res.headers.get('content-length') || 0;
   const parts = [];
   let got = 0;
@@ -58,7 +59,7 @@ async function modelBytes(name, onProgress) {
     at += p.length;
   }
   const expect = SEG_HASHES[name];
-  if (expect && (bytes.length !== expect.size || (await sha256Hex(bytes)) !== expect.sha256)) throw new Error(`${name} did not download correctly. Try again.`);
+  if (expect && (bytes.length !== expect.size || (await sha256Hex(bytes)) !== expect.sha256)) throw new Error(tr('name_did_not_download_correctly_try', { name }));
   try {
     if (cache) await cache.put(url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream' } }));
   } catch {
@@ -89,9 +90,9 @@ function disposeTensor(t) {
 export function loadSegModel(onProgress = () => {}) {
   loading ??= (async () => {
     const ort = await loadOrt();
-    const enc = await modelBytes(SEG_FILES.encoder, (p) => onProgress('Downloading object model', p * 0.65));
-    const dec = await modelBytes(SEG_FILES.decoder, (p) => onProgress('Downloading object model', 0.65 + p * 0.35));
-    onProgress('Loading object model', 1);
+    const enc = await modelBytes(SEG_FILES.encoder, (p) => onProgress(tr('downloading_object_model'), p * 0.65));
+    const dec = await modelBytes(SEG_FILES.decoder, (p) => onProgress(tr('downloading_object_model'), 0.65 + p * 0.35));
+    onProgress(tr('loading_object_model'), 1);
     // Both models run on the graphics card when there is one (WebGPU), else on the CPU. On the card the encoder's embeddings stay there
     // and go straight into the decoder (no download and upload for each of the 54 points); if the decoder cannot run there the
     // embeddings are fetched once and a CPU decoder takes over (see findObjectMasks).
@@ -168,7 +169,7 @@ export function segmentInput(rgb, w, h) {
 export async function findObjectMasks(model, rgb, w, h, { cols = 9, rows = 6, scale: outScale = 0.5, onProgress = () => {}, prep = null } = {}) {
   const { ort, encoder, decoder } = model;
   const { input, nw, nh, scale } = (prep && prep(rgb, w, h)) || segmentInput(rgb, w, h);
-  onProgress('Finding objects', 0);
+  onProgress(tr('finding_objects'), 0);
   let embeddings = (await encoder.run({ input_image: new ort.Tensor('float32', input, [nh, nw, 3]) })).image_embeddings;
   try {
     let decode = decoder;
@@ -210,7 +211,7 @@ export async function findObjectMasks(model, rgb, w, h, { cols = 9, rows = 6, sc
           }
         }
         masks.push({ bin, area, quality: out.iou_predictions.data[0] });
-        onProgress('Finding objects', (j * cols + i + 1) / total);
+        onProgress(tr('finding_objects'), (j * cols + i + 1) / total);
       }
     }
     return { w: mw, h: mh, masks };

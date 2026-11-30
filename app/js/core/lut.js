@@ -4,6 +4,7 @@
 //
 // lut: { title, size, min: [r, g, b], max: [r, g, b], data } where data
 // holds size^3 RGB triples, red changing fastest, then green, then blue.
+import { tr } from '../i18n.js';
 
 export const MAX_LUT_SIZE = 65;
 
@@ -25,7 +26,7 @@ export function parseCube(text) {
     const [key, ...rest] = line.split(/\s+/);
     if (key === 'TITLE') title = line.slice(5).trim().replace(/^"|"$/g, '');
     else if (key === 'LUT_3D_SIZE') size = parseInt(rest[0], 10);
-    else if (key === 'LUT_1D_SIZE') throw new Error('Only 3D LUTs are supported (this is a 1D LUT).');
+    else if (key === 'LUT_1D_SIZE') throw new Error(tr('only_3d_luts_are_supported_this'));
     else if (key === 'DOMAIN_MIN') min = rest.slice(0, 3).map(Number);
     else if (key === 'DOMAIN_MAX') max = rest.slice(0, 3).map(Number);
     else if (/^[-+.\d]/.test(key)) {
@@ -33,9 +34,9 @@ export function parseCube(text) {
       if (row.length === 3 && row.every(Number.isFinite)) values.push(...row);
     }
   }
-  if (!(size >= 2 && size <= MAX_LUT_SIZE)) throw new Error(`Not a 3D LUT this app can use (size ${size || 'missing'}; 2 to ${MAX_LUT_SIZE} supported).`);
-  if (values.length !== size ** 3 * 3) throw new Error(`The LUT should have ${size ** 3} entries but has ${values.length / 3}.`);
-  if (!validDomain(min, max)) throw new Error('The LUT has an invalid domain.');
+  if (!(size >= 2 && size <= MAX_LUT_SIZE)) throw new Error(tr('not_a_3d_lut_this_app', { value: size || tr('missing'), MAX_LUT_SIZE }));
+  if (values.length !== size ** 3 * 3) throw new Error(tr('the_lut_should_have_value_entries', { value: size ** 3, value2: values.length / 3 }));
+  if (!validDomain(min, max)) throw new Error(tr('the_lut_has_an_invalid_domain'));
   return { title, size, min, max, data: Float32Array.from(values) };
 }
 

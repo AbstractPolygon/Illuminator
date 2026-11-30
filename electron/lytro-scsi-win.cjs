@@ -16,6 +16,7 @@
 // (tests).
 
 const { LytroCamera } = require('./lytro-protocol.cjs');
+const { tr } = require('./i18n.cjs');
 
 const GENERIC_READ_WRITE = 0xc0000000;
 const OPEN_EXISTING = 3;
@@ -118,9 +119,9 @@ function listDevices(api = windowsApi()) {
 // A sentence on why the disk route found no camera (for the error shown with a camera that is on USB but could not be used).
 function scanStatus() {
   if (process.platform !== 'win32') return '';
-  if (loadError) return `The Windows call library (koffi) could not be loaded in this build: ${loadError}`;
-  if (!lastScan.opened) return 'No disk device could be opened to look for the camera.';
-  return `${lastScan.opened} disk devices were looked at and none identified itself as the camera (${lastScan.seen.map((d) => `${d.path.replace('\\\\.\\', '')}: ${d.vendor} ${d.product}`).join('; ') || 'none readable'}).`;
+  if (loadError) return tr('the_windows_call_library_koffi_could', { error: loadError });
+  if (!lastScan.opened) return tr('no_disk_device_could_be_opened');
+  return tr('opened_disk_devices_were_looked_at', { count: lastScan.opened, value: lastScan.seen.map((d) => `${d.path.replace('\\\\.\\', '')}: ${d.vendor} ${d.product}`).join('; ') || tr('none_readable') });
 }
 
 // A command as a SCSI_PASS_THROUGH buffer.
@@ -145,8 +146,8 @@ class ScsiTransport {
 
   send(buf) {
     const got = this.api.ioctl(this.handle, IOCTL_SCSI_PASS_THROUGH, buf, buf);
-    if (got < 0) throw new Error(`The camera could not be reached (Windows error ${-got})`);
-    if (buf[2] !== 0) throw new Error(`The camera refused the command (SCSI status ${buf[2]})`);
+    if (got < 0) throw new Error(tr('the_camera_could_not_be_reached_2', { value: -got }));
+    if (buf[2] !== 0) throw new Error(tr('the_camera_refused_the_command_scsi_2', { value: buf[2] }));
   }
 
   async read(cdb, size) {
@@ -165,9 +166,9 @@ class ScsiTransport {
 
 // Opens a camera found by listDevices: { camera, close, product }.
 async function connect({ path }, log = () => {}, api = windowsApi()) {
-  if (!api) throw new Error('This computer cannot reach the camera through its disk (the Windows call library is not available in this build).');
+  if (!api) throw new Error(tr('this_computer_cannot_reach_the_camera_2'));
   const handle = api.open(path, GENERIC_READ_WRITE);
-  if (!handle) throw new Error(`The camera's disk ${path} could not be opened. Close Lytro Desktop (it keeps the camera to itself) and try again.`);
+  if (!handle) throw new Error(tr('the_camera_s_disk_path_could', { path }));
   log(`${path}: opened`);
   return { camera: new LytroCamera(new ScsiTransport(api, handle), log), close: async () => api.close(handle), product: FIRST_GENERATION_PRODUCT };
 }

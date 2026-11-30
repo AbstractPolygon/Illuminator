@@ -1,5 +1,6 @@
 // Raw sensor data and the camera metadata needed to interpret it.
 import { debugFlags } from './debugflags.js';
+import { tr } from '../i18n.js';
 
 export const ILLUM = { width: 7728, height: 5368, bits: 10 };
 export const F01 = { width: 3280, height: 3280, bits: 12 };
@@ -69,7 +70,7 @@ export function unpackRaw(bytes, width, height, bits) {
   if (bits === 10) return unpack10(bytes, count);
   if (bits === 12) return unpack12(bytes, count);
   if (bits === 16) return unpack16le(bytes, count);
-  throw new Error(`Unsupported raw bit depth: ${bits}`);
+  throw new Error(tr('unsupported_raw_bit_depth_bits', { bits }));
 }
 
 // Headerless .RAW dumps (e.g. IMG_0001__frame.raw) are recognized by size.

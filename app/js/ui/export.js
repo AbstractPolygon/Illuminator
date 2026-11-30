@@ -235,7 +235,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       }
       hideProgress();
       if (!msg || !msg.pixels16) {
-        eightBit(tr('the_picture_needs_the_graphics_card', { value: hdr ? 'full precision with its highlights' : tr('16_bits') }));
+        eightBit(tr('the_picture_needs_the_graphics_card', { value: hdr ? tr('full_precision_with_its_highlights') : tr('16_bits') }));
         return;
       }
       if (hdr && !msg.gain) {

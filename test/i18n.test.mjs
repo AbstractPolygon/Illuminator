@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { t, setStrings, pickLanguage, LANGUAGES } from '../app/js/i18n.js';
 
 const html = fs.readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
@@ -55,4 +56,61 @@ test("every key the code uses has words: shared code's in the shared file, Illum
     }
   }
   assert.deepEqual(missing, [], 'keys with no words');
+});
+
+test("a readout's first value in the page is a number with its unit, never words", () => {
+  const outputs = [...html.matchAll(/<output[^>]*>([^<]*)<\/output>/g)].map((m) => m[1].trim()).filter(Boolean);
+  const words = outputs.filter((x) => !/^(f\/)?[-+−]?[\d.,]+\s*(px|K|EV|Mbit\/s|%|×|s|°)?$/.test(x));
+  assert.deepEqual(words, [], 'readouts that start with words: give them a data-t key');
+});
+
+test("every key the desktop app's code uses has words (electron/, Illuminator's photoformats.cjs in either file)", () => {
+  const dir = new URL('../electron/', import.meta.url);
+  const missing = [];
+  for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.cjs'))) {
+    const pro = name === 'photoformats.cjs';
+    for (const m of fs.readFileSync(new URL(name, dir), 'utf8').matchAll(/\btr\('([^']+)'/g)) {
+      if (!(m[1] in en) && !(pro && extra && m[1] in extra)) missing.push(`${name}: ${m[1]}`);
+    }
+  }
+  assert.deepEqual(missing, [], 'keys with no words');
+});
+
+test("the desktop app's words: English, values filled in, a language with no file stays English", () => {
+  const require = createRequire(import.meta.url);
+  const { tr, setLanguage, currentLanguage } = require('../electron/i18n.cjs');
+  assert.equal(setLanguage(['xx-YY']), 'en');
+  assert.equal(currentLanguage(), 'en');
+  assert.equal(tr('app_name'), en.app_name);
+  assert.equal(tr('about_getname', { app: 'X' }), en.about_getname.replace('{app}', 'X'));
+  assert.equal(tr('no.such.key'), 'no.such.key');
+});
+
+// Workers get their words in a message after their modules have loaded (i18n.js sendWords), so words read while a module loads would be keys there. Outside the
+// interface code (main.js and ui/, which load after the words), tr() is called when the words are used: in a function, or in a getter (`get name() { ... }`).
+test('no words are read while a module outside the interface code loads', () => {
+  const { parse } = createRequire(createRequire(import.meta.url).resolve('eslint'))('espree');
+  const root = new URL('../app/js/', import.meta.url);
+  const walk = (dir, rel = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (e.isDirectory()) return e.name === 'vendor' || (rel === '' && e.name === 'ui') ? [] : walk(new URL(`${e.name}/`, dir), `${rel}${e.name}/`);
+    return e.name.endsWith('.js') && `${rel}${e.name}` !== 'main.js' ? [`${rel}${e.name}`] : [];
+  });
+  // (the command line's help: read only in the desktop app's main process, where the words are there at once)
+  const NODE_ONLY = new Set(['core/cliargs.js']);
+  const early = [];
+  for (const rel of walk(root).filter((f) => !NODE_ONLY.has(f))) {
+    const code = fs.readFileSync(new URL(rel, root), 'utf8');
+    if (!/\btr\(/.test(code)) continue;
+    (function visit(node, inFn) {
+      if (!node || typeof node.type !== 'string') return;
+      if (/Function/.test(node.type) || (node.type === 'Property' && node.kind !== 'init') || node.type === 'MethodDefinition') inFn = true;
+      if (!inFn && node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 'tr') early.push(`${rel}: ${code.slice(node.start, node.end).slice(0, 60)}`);
+      for (const k of Object.keys(node)) {
+        const v = node[k];
+        if (Array.isArray(v)) v.forEach((c) => visit(c, inFn));
+        else if (v && typeof v.type === 'string') visit(v, inFn);
+      }
+    })(parse(code, { ecmaVersion: 'latest', sourceType: 'module' }), false);
+  }
+  assert.deepEqual(early, [], 'tr() run while the module loads');
 });

@@ -127,8 +127,9 @@ export function initProgress({ $, state, canvas, showNotice, startNoticeTimer })
     hideProgress();
     console.error(err);
     $('placeholder').hidden = false;
-    $('placeholder').innerHTML = '<p>Could not open this file.</p><p class="hint"></p>';
-    $('placeholder').querySelector('.hint').textContent = err.message || String(err);
+    const p = Object.assign(document.createElement('p'), { textContent: tr('could_not_open_this_file') });
+    const hint = Object.assign(document.createElement('p'), { className: 'hint', textContent: err.message || String(err) });
+    $('placeholder').replaceChildren(p, hint);
   }
   return { PREVIEW_IDS, busy, busyBadge, beginProcessing, updateProcessing, FIRST_PICTURE, processingStep, endProcessing, showProgress, noteBusy, clearBusy, hideProgress, openSeq, staleSeq, progressFor, showError, showOpenError };
 }

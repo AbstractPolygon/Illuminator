@@ -1,6 +1,7 @@
 // A helper worker for the CPU path: renders some of the photo's views (js/viewpool.js sends the photo's data once, then the views to make). Each view is made exactly as
 // worker.js makes it on its own: rendered from the sensor, its clipped pixels marked (trust), its channels matched to the center view, and stored as 16 bit.
 import { renderView, clipTrust } from './core/render.js';
+import './i18n.js'; // (takes in the words the page sends, for the messages of the code it runs)
 
 let photo = null;
 

@@ -46,10 +46,10 @@ function importClosure(roots, skip = () => false) {
 }
 
 const FILES = importClosure([...ROOTS, ...KEY_FILES], (f) => IS_L16(f) || IS_EXTRA(f));
-const EXPECTED = { rev: 9, checksum: '154b6752eb8e8638' };
+const EXPECTED = { rev: 9, checksum: 'c1d1ce74cabfe4ae' };
 // The Light L16 code (what its cache holds: the depth between the cameras and the merged picture), with core/l16-cache.js itself.
 const L16_FILES = importClosure([...ROOTS, 'core/l16-cache.js']).filter(IS_L16);
-const L16_EXPECTED = { rev: 7, checksum: '9c9d7fe40493b1c4' };
+const L16_EXPECTED = { rev: 7, checksum: 'eff981e3a56a738e' };
 
 // Comments and white space do not change a result: they are left out of the checksum.
 function checksum(files = FILES) {

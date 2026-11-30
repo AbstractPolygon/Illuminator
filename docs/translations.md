@@ -28,7 +28,17 @@ the one saved as `illuminator.language` in the browser's storage.
 New text goes in `app/lang/en.json` under a key (lowercase words joined by `_`, after the English words), and the page or the code uses the key. `test/i18n.test.mjs`
 fails when the page has a key with no words, or words written in the page itself.
 
-## Still in the code
+## Workers and the desktop app
 
-The page's words, and the words the interface code makes (notices, menus, dialogs, labels and tooltips set from code), are in the language files (Nov 30,
-2026). Still to move: the words the workers and the file readers make (progress stages, their error messages) and the desktop app's own menus and dialogs.
+- **Workers** (the renderer, the file readers, the depth helpers) have no words of their own: the page sends them as each worker's first message (`sendWords` in
+  `i18n.js`, called where a worker is made), and a worker that imports `i18n.js` takes them in before its handler sees anything else. So outside the interface
+  code (`main.js` and `ui/`, which load after the words), words are read when they are used: in a function, or in a getter (`get name() { return tr('...'); }`),
+  never in a constant made while the module loads. `test/i18n.test.mjs` checks it.
+- **The desktop app** (`electron/`) reads the same files with `electron/i18n.cjs` (`const { tr } = require('./i18n.cjs')`): English at once, then the system's
+  language once Electron is ready (`setLanguage` in `main.cjs`), when there is a file for it.
+
+## Left in English on purpose
+
+Names that are not words of the app (camera makes, color space and model names, video codecs, file and folder names in the library), text written into files
+(color profiles, the library's folders, XMP), what other programs' files call their settings (Lightroom's and Lytro's field names), the graphics card code, and
+messages only a developer sees (a graphics card limit that makes the work move to the processor, a damaged cache).

@@ -9,6 +9,7 @@
 //   Photos/<folder>/...        thumbnail and edits.illuminator.json
 
 import { crc32 } from '../core/helpers.js';
+import { tr } from '../i18n.js';
 
 export const ARCHIVE_FORMAT = 'illuminator-album';
 export const ARCHIVE_VERSION = 1;
@@ -159,13 +160,13 @@ export async function readZip(src) {
       break;
     }
   }
-  if (eocd < 0) throw new Error('Not a zip file');
+  if (eocd < 0) throw new Error(tr('not_a_zip_file'));
   let count = tail.getUint16(eocd + 10, true);
   let cdSize = tail.getUint32(eocd + 12, true);
   let cdStart = tail.getUint32(eocd + 16, true);
   if (count === 0xffff || cdSize === U32 || cdStart === U32) {
     const loc = eocd - 20;
-    if (loc < 0 || tail.getUint32(loc, true) !== 0x07064b50) throw new Error('Damaged zip file');
+    if (loc < 0 || tail.getUint32(loc, true) !== 0x07064b50) throw new Error(tr('damaged_zip_file'));
     const z = await read(Number(tail.getBigUint64(loc + 8, true)), 56);
     count = Number(z.getBigUint64(32, true));
     cdSize = Number(z.getBigUint64(40, true));
@@ -175,7 +176,7 @@ export async function readZip(src) {
   const dec = new TextDecoder();
   const out = new Map();
   for (let at = 0, i = 0; i < count; i++) {
-    if (cd.getUint32(at, true) !== 0x02014b50) throw new Error('Damaged zip file');
+    if (cd.getUint32(at, true) !== 0x02014b50) throw new Error(tr('damaged_zip_file'));
     const method = cd.getUint16(at + 10, true);
     let size = cd.getUint32(at + 24, true);
     const nameLen = cd.getUint16(at + 28, true);
@@ -199,7 +200,7 @@ export async function readZip(src) {
     }
     at += 46 + nameLen + extraLen + commentLen;
     if (name.endsWith('/')) continue;
-    if (method !== 0) throw new Error(`${name} is compressed; only Illuminator album archives can be imported`);
+    if (method !== 0) throw new Error(tr('name_is_compressed_only_illuminator_album', { name }));
     const local = await read(offset, 30);
     const start = offset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
     out.set(name, entryFile(src, start, size, name.split('/').pop()));

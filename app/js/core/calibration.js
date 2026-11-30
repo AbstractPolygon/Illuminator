@@ -5,6 +5,7 @@
 import { scanTar, readTarEntry } from './tar.js';
 import { cameraInfo, unpackRaw } from './raw.js';
 import { gridFromCamera, lensCenters, lensCenter, toLocal } from './lenslet.js';
+import { tr } from '../i18n.js';
 
 // HOTPIXEL.BIN: a 32-bit count N, then N/2 column words followed by N/2
 // row words, all little-endian 32-bit words made of two 16-bit halves.
@@ -190,7 +191,7 @@ export const safeName = (s) => String(s).replace(/[^A-Za-z0-9._-]/g, '_').replac
 export async function importCalibration(source, storage, { onProgress = () => {}, measure = measureWhite } = {}) {
   const entries = await calibrationEntries(source);
   const serial = await findSerial(entries);
-  if (!serial) throw new Error('This does not look like camera calibration data: there is no unit_info.json with a serial number in it.');
+  if (!serial) throw new Error(tr('this_does_not_look_like_camera'));
   const dir = `${CALIBRATION_DIR}/${safeName(serial)}`;
   await storage.remove(dir).catch(() => {});
   const keep = entries.filter((e) => e.size <= KEEP_BYTES);
@@ -215,7 +216,7 @@ export async function importCalibration(source, storage, { onProgress = () => {}
     const txt = byName.get(`${stem}.TXT`.toUpperCase());
     const gct = byName.get(`${stem}.GCT`.toUpperCase());
     if (!txt || !gct) continue;
-    onProgress((i + 0.5) / raws.length, `white image ${i + 1} of ${raws.length}`);
+    onProgress((i + 0.5) / raws.length, tr('white_image_value_of_value2', { value: i + 1, value2: raws.length }));
     try {
       const m = await measure(await e.read(), decode.decode(await txt.read()));
       await storage.writeBlob(`${dir}/White_${stem}.bin`, new Blob([m.off]));

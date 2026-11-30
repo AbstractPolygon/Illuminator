@@ -37,7 +37,7 @@ export function initSpeedReport({ engine, $, state, previewMirror, cameraParams,
     const facts = state.speedFacts || { renderer: 'CPU' };
     const rows = timings.rows();
     const dl = $('speed-stages');
-    const cells = rows.length ? rows.map((r) => [r.name, `${formatDuration(r.last)}${r.count > 1 ? tr('best_formatduration', { formatDuration: formatDuration(r.best) }) : ''}`]) : [[tr('no_timings_yet'), 'they appear as you work']];
+    const cells = rows.length ? rows.map((r) => [r.name, `${formatDuration(r.last)}${r.count > 1 ? tr('best_formatduration', { formatDuration: formatDuration(r.best) }) : ''}`]) : [[tr('no_timings_yet'), tr('they_appear_as_you_work')]];
     if (state.gpuMs != null) cells.push([tr('graphics_per_view'), formatDuration(state.gpuMs)]);
     dl.replaceChildren(...cells.flatMap(([k, v]) => {
       const dt = document.createElement('dt');

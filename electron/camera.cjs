@@ -27,6 +27,7 @@ const lytroScsi = require('./lytro-scsi-win.cjs');
 const lytroScsiMac = require('./lytro-scsi-mac.cjs');
 const { LytroCamera } = require('./lytro-protocol.cjs');
 const lytroWifi = require('./lytro-wifi.cjs');
+const { tr } = require('./i18n.cjs');
 
 const LIGHT_FIELD = /\.(lfr|lfp)$/i;
 // Lytro, Inc.'s USB vendor ID (usb.ids), shared by its cameras.
@@ -100,7 +101,7 @@ async function scanVolume(root) {
   }
   if (!files.length && !isLytro) return null;
   const info = await driveInfo(root);
-  return { id: `drive:${root}`, kind: 'drive', label: `Camera drive ${root}`, root, files, info, hasCalibration: await isDir(path.join(root, CALIBRATION_FOLDER)) };
+  return { id: `drive:${root}`, kind: 'drive', label: tr('camera_drive_root', { root }), root, files, info, hasCalibration: await isDir(path.join(root, CALIBRATION_FOLDER)) };
 }
 
 // An ILLUM shown as a drive keeps its factory calibration in <drive>/unitdata
@@ -136,14 +137,14 @@ function safeSerial(serial, fallback = 'camera') {
 function cameraFolder(destDir, serial, ...rest) {
   const base = path.resolve(destDir);
   const dest = path.resolve(base, 'cameras', safeSerial(serial), ...rest);
-  if (dest !== base && !dest.startsWith(base + path.sep)) throw new Error('That camera name is not a valid folder name.');
+  if (dest !== base && !dest.startsWith(base + path.sep)) throw new Error(tr('that_camera_name_is_not_a'));
   return dest;
 }
 
 // Copies the calibration folder of a camera drive to <destDir>/cameras/<serial>.
 async function pullDriveCalibration(root, destDir) {
   const source = path.join(root, CALIBRATION_FOLDER);
-  if (!(await isDir(source))) throw new Error('This camera drive has no unitdata folder.');
+  if (!(await isDir(source))) throw new Error(tr('this_camera_drive_has_no_unitdata'));
   const { serial } = await driveInfo(root);
   const dest = cameraFolder(destDir, serial || path.basename(root.replace(/[\\/]+$/, '')) || 'camera');
   await fsp.cp(source, dest, { recursive: true });
@@ -192,7 +193,7 @@ async function scanAdb() {
         files.push({ id: `${ADB_DCIM}/${entry.name}/${f.name}`, name: f.name, folder: entry.name, size: f.size });
       }
     }
-    if (files.length) cameras.push({ id: `adb:${serial}`, kind: 'adb', label: `Lytro camera (USB debugging, ${serial})`, serial, files });
+    if (files.length) cameras.push({ id: `adb:${serial}`, kind: 'adb', label: tr('lytro_camera_usb_debugging_serial', { serial }), serial, files });
   }
   return cameras;
 }
@@ -217,7 +218,7 @@ async function pullAdbCalibration(serial, destDir) {
     let errText = '';
     p.stderr.on('data', (d) => { errText = (errText + d).slice(-500); });
     p.on('error', reject);
-    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`adb pull failed (${code}${errText.trim() ? `: ${errText.trim()}` : ''}); the camera may need adb root`))));
+    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(tr('adb_pull_failed_code_value_the', { code, value: errText.trim() ? `: ${errText.trim()}` : '' })))));
   });
   return dest;
 }
@@ -248,7 +249,7 @@ async function connectUsb(found, { macScsi = lytroScsiMac } = {}) {
     log(`macOS keeps the USB interface (${err.message}): trying the camera's SCSI device`);
     const [scsiCamera] = macScsi.listDevices();
     if (scsiCamera) return macScsi.connect(scsiCamera, log);
-    throw new Error(`macOS keeps the first generation camera for its disk driver, and it did not offer the camera's SCSI device either: ${macScsi.scanStatus()} Please send this message and the camera log, so the camera can be supported; meanwhile the camera's Wi-Fi works (+ Connect over Wi-Fi, under the library).`);
+    throw new Error(tr('macos_keeps_the_first_generation_camera', { reason: macScsi.scanStatus() }));
   }
 }
 
@@ -261,7 +262,7 @@ async function openUsbCamera(found) {
     log(`hardware info: ${JSON.stringify(info)}`);
     const pictures = await camera.pictureList();
     log(`${pictures.length} pictures`);
-    const label = `Lytro camera${info.serial ? ` ${info.serial}` : ''} (USB)`;
+    const label = tr('lytro_camera_value_usb', { value: info.serial ? ` ${info.serial}` : '' });
     const entry = {
       id: `lytro:${found.key}`,
       kind: 'lytro',
@@ -277,7 +278,7 @@ async function openUsbCamera(found) {
     // The handle is released: a camera left open and unused could not be opened again.
     if (opened) await Promise.resolve(opened.close()).catch(() => {});
     // A first generation camera on Windows should have been reached through its disk: say why that did not work.
-    const why = !found.scsi && process.platform === 'win32' && found.product === lytroUsb.FIRST_GENERATION_PRODUCT ? ` Reaching it through its disk did not work: ${lytroScsi.scanStatus()}` : '';
+    const why = !found.scsi && process.platform === 'win32' && found.product === lytroUsb.FIRST_GENERATION_PRODUCT ? tr('reaching_it_through_its_disk_did', { reason: lytroScsi.scanStatus() }) : '';
     log(`failed: ${err.message}${why}`);
     return { failed: err.message + why, at: Date.now() };
   }
@@ -357,7 +358,7 @@ async function connectWifi({ host = lytroWifi.DEFAULT_HOST, port = lytroWifi.DEF
     const entry = {
       id,
       kind: 'lytro',
-      label: `Lytro camera${info.serial ? ` ${info.serial}` : ''} (Wi-Fi)`,
+      label: tr('lytro_camera_value_wi_fi', { value: info.serial ? ` ${info.serial}` : '' }),
       info,
       product: opened.product,
       camera: opened.camera,
@@ -428,7 +429,7 @@ async function connectWifiAuto({ candidates = wifiCandidates(), connectTimeoutMs
       log(`wifi: nothing at ${host} (${err.message})`);
     }
   }
-  throw last || new Error('No camera answered.');
+  throw last || new Error(tr('no_camera_answered'));
 }
 
 // The ports worth knowing about on a camera that did not answer the first generation protocol: Android debugging (5555), web servers, the
@@ -463,7 +464,7 @@ async function probeWifi({ hosts = wifiCandidates(), ports = WIFI_PROBE_PORTS, t
 async function adbConnectWifi(host, exec = run) {
   const out = await exec(adbCommand(), ['connect', `${host}:5555`], 10000);
   log(`adb connect ${host}:5555: ${String(out || '').trim()}`);
-  if (!out || !/connected to/i.test(out) || /fail|unable|refused/i.test(out)) throw new Error(`Android debugging at ${host} did not connect${out ? `: ${String(out).trim()}` : ' (is adb installed?)'}`);
+  if (!out || !/connected to/i.test(out) || /fail|unable|refused/i.test(out)) throw new Error(tr('android_debugging_at_host_did_not', { host, value: out ? `: ${String(out).trim()}` : tr('is_adb_installed') }));
   return `${host}:5555`;
 }
 
@@ -471,7 +472,7 @@ async function adbConnectWifi(host, exec = run) {
 // to <destDir>/cameras/<serial>/T1CALIB. Returns the folder.
 async function pullUsbCalibration(entry, destDir, onFile = () => {}) {
   const files = await entry.camera.calibrationFiles(onFile);
-  if (!files.length) throw new Error('The camera has no calibration files to read.');
+  if (!files.length) throw new Error(tr('the_camera_has_no_calibration_files'));
   const dest = cameraFolder(destDir, entry.info && entry.info.serial, 'T1CALIB');
   await fsp.mkdir(dest, { recursive: true });
   for (const f of files) await fsp.writeFile(path.join(dest, path.basename(String(f.name))), f.data);
@@ -761,7 +762,7 @@ async function lytroThumbnail(entry, fileId) {
 // generation), else the first generation's parts, put together as a .LFP.
 async function downloadLytroPicture(entry, file) {
   const pic = entry.pictures.find((p) => p.id === file.id);
-  if (!pic) throw new Error('That picture is no longer on the camera.');
+  if (!pic) throw new Error(tr('that_picture_is_no_longer_on'));
   const cam = entry.camera;
   return withCamera(entry, () => downloadLytroPictureNow(entry, file, pic, cam));
 }
@@ -807,7 +808,7 @@ function adbPull(serial, src, dest) {
     p.on('error', (err) => cleanup().then(() => reject(err)));
     p.on('close', (code) => {
       if (code === 0) fsp.rename(tmp, dest).then(resolve, (err) => cleanup().then(() => reject(err)));
-      else cleanup().then(() => reject(new Error(`adb pull failed (${code})${errText.trim() ? `: ${errText.trim()}` : ''}`)));
+      else cleanup().then(() => reject(new Error(tr('adb_pull_failed_code_value', { code, value: errText.trim() ? `: ${errText.trim()}` : '' }))));
     });
   });
 }

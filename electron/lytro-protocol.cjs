@@ -15,6 +15,7 @@
 // that says `sequential` (Wi-Fi) is read part after part from the start.
 // Nothing here is known to work on the ILLUM; electron/camera.cjs checks the
 // camera's answers before trusting it.
+const { tr } = require('./i18n.cjs');
 
 const LOAD_TYPES = { hardware_info: 0, file: 1, picture_list: 2, picture: 5, calibration: 6, rawcompressedpicture: 7 };
 const PACKET = 65536;
@@ -67,7 +68,7 @@ class LytroCamera {
     }
     const size = (await this.query(0, 4)).readUInt32LE(0);
     this.log(`load ${type}${name ? ` ${name}` : ''}: ${size} bytes`);
-    if (!size) throw new Error(`The camera has no ${name || type}`);
+    if (!size) throw new Error(tr('the_camera_has_no_value', { value: name || type }));
     const parts = [];
     let total = 0;
     let empty = 0;
@@ -83,7 +84,7 @@ class LytroCamera {
         parts.push(part);
         total += part.length;
       }
-      if (total < size) throw new Error(`The camera sent only ${total} of ${size} bytes of ${name || type}`);
+      if (total < size) throw new Error(tr('the_camera_sent_only_total_of', { total, size, value: name || type }));
       return Buffer.concat(parts).subarray(0, size);
     }
     // In packets of 64 KB, each asked for by its offset, as Lyli does (a
@@ -107,7 +108,7 @@ class LytroCamera {
       total += part.length;
       offset += part.length;
     }
-    if (total < size) throw new Error(`The camera sent only ${total} of ${size} bytes of ${name || type}`);
+    if (total < size) throw new Error(tr('the_camera_sent_only_total_of', { total, size, value: name || type }));
     return Buffer.concat(parts).subarray(0, size);
   }
 
@@ -147,7 +148,7 @@ class LytroCamera {
   // [{ id, folder, folderNumber, prefix, number, starred, date, rotation }]
   async pictureList() {
     const b = await this.download('picture_list');
-    if (b.length < 12 || b.readUInt32LE(0) !== 1) throw new Error('Unexpected picture list from the camera');
+    if (b.length < 12 || b.readUInt32LE(0) !== 1) throw new Error(tr('unexpected_picture_list_from_the_camera'));
     const recordsPerItem = b.readUInt32LE(8);
     // The header gives the record length (Lyli reads it from there); 128 bytes
     // is what the cameras seen so far use.

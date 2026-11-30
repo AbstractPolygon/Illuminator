@@ -2,16 +2,17 @@
 // keyframes and exported as a video. `radius` is the viewpoint range of the photo (state.info.radius: the Amount of the Viewpoint path is a share of it).
 
 import { setKey, emptyAnimation } from './keyframes.js';
+import { tr } from '../i18n.js';
 
 // What the list in the Animation panel shows: id, name and what it does.
 export const CAMERA_MOVES = [
-  { id: 'orbit', name: 'Orbit', hint: 'The viewpoint circles once around the subject; the end joins the start, so it loops.' },
-  { id: 'parallax', name: 'Parallax sweep', hint: 'The viewpoint glides left, then right, then back; the near things slide against the far ones. Loops.' },
-  { id: 'push', name: 'Slow push in', hint: 'Moves toward the subject: a slow zoom in with a little sideways drift.' },
-  { id: 'pull', name: 'Slow pull out', hint: 'Moves away from the subject: a slow zoom out with a little sideways drift.' },
-  { id: 'dolly', name: 'Dolly with parallax', hint: 'Zooms in while the viewpoint slides across, the move of a camera on a track.' },
-  { id: 'float', name: 'Float (figure eight)', hint: 'A gentle figure eight of the viewpoint with a little zoom. Loops.' },
-  { id: 'pan', name: 'Pan across', hint: 'Zooms in a little and pans from one side of the picture to the other.' },
+  { id: 'orbit', get name() { return tr('orbit'); }, get hint() { return tr('the_viewpoint_circles_once_around_the'); } },
+  { id: 'parallax', get name() { return tr('parallax_sweep'); }, get hint() { return tr('the_viewpoint_glides_left_then_right'); } },
+  { id: 'push', get name() { return tr('slow_push_in'); }, get hint() { return tr('moves_toward_the_subject_a_slow'); } },
+  { id: 'pull', get name() { return tr('slow_pull_out'); }, get hint() { return tr('moves_away_from_the_subject_a'); } },
+  { id: 'dolly', get name() { return tr('dolly_with_parallax'); }, get hint() { return tr('zooms_in_while_the_viewpoint_slides'); } },
+  { id: 'float', get name() { return tr('float_figure_eight'); }, get hint() { return tr('a_gentle_figure_eight_of_the'); } },
+  { id: 'pan', get name() { return tr('pan_across'); }, get hint() { return tr('zooms_in_a_little_and_pans'); } },
 ];
 
 const TRACKS_SET = ['view', 'zoom', 'panX', 'panY'];

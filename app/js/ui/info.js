@@ -83,7 +83,7 @@ export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeTex
         if (c.focalLength) rows.push([tr('focal_length'), tr('fmt_mm_35_mm_equivalent', { fmt: fmt(c.focalLength * 1000, 0) })]);
         if (c.iso) rows.push(['ISO', c.iso]);
       }
-      rows.push([tr('content'), `${kinds[p.kind] || p.kind}${p.count > 1 ? ` (${p.count})` : ''}${p.hasDepth ? ' with depth map' : ''}`]);
+      rows.push([tr('content'), `${kinds[p.kind] || p.kind}${p.count > 1 ? ` (${p.count})` : ''}${p.hasDepth ? tr('with_depth_map') : ''}`]);
       rows.push([tr('size'), `${info.width}×${info.height}`]);
     }
     $('info').replaceChildren(...rows.flatMap(([k, v]) => {

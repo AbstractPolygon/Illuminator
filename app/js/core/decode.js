@@ -9,10 +9,11 @@ import { findRecipe } from './recipe.js';
 import { gridFromCamera, calibrateGrid, measureGrid, normalizeGrid } from './lenslet.js';
 import { hashBytes } from './keptpicture.js';
 import { EXTRA } from '../extra.js';
+import { tr } from '../i18n.js';
 
 // `extra`: options for the photos app/js/extra.js opens (where they are part of the app).
 export async function decodeLightField(bytes, { onProgress = () => {}, calibrate = true, hot = true, l16Cache = null, l16Pool = null, extra = {} } = {}) {
-  onProgress('Reading file', 0);
+  onProgress(tr('reading_file'), 0);
   // A Light L16 photo: a picture and a depth map measured between its camera modules, shown as a processed photo (core/l16photo.js).
   if (isLri(bytes)) {
     // (`l16Pool`: helper workers for the depth's steps, js/l16depthpool.js)
@@ -34,7 +35,7 @@ export async function decodeLightField(bytes, { onProgress = () => {}, calibrate
     if (!layout) {
       const last = EXTRA ? await EXTRA.decodeLast(bytes, onProgress, hashBytes, extra) : null;
       if (last) return last;
-      throw new LfpError(EXTRA ? 'Unrecognized file: not a photo Illuminator can read' : 'Unrecognized file: not an LFP/LFR container or a known raw sensor dump');
+      throw new LfpError(EXTRA ? tr('unrecognized_file_not_a_photo_illuminator') : tr('unrecognized_file_not_an_lfp_lfr'));
     }
     rawBytes = bytes;
   }
@@ -122,7 +123,7 @@ export async function decodeLightField(bytes, { onProgress = () => {}, calibrate
       }
     };
   }
-  onProgress('Unpacking sensor data', 0.1);
+  onProgress(tr('unpacking_sensor_data'), 0.1);
   result.cam = cam;
   result.raw = unpackRaw(rawBytes, cam.width, cam.height, cam.bits);
 
@@ -132,13 +133,13 @@ export async function decodeLightField(bytes, { onProgress = () => {}, calibrate
   result.grid = metadataGrid;
   result.gridQuality = result.metadataGridQuality;
   if (calibrate) {
-    onProgress('Locating microlenses', 0.2);
-    const cal = calibrateGrid(result.raw, cam, metadataGrid, (p) => onProgress('Locating microlenses', 0.2 + 0.7 * p));
+    onProgress(tr('locating_microlenses'), 0.2);
+    const cal = calibrateGrid(result.raw, cam, metadataGrid, (p) => onProgress(tr('locating_microlenses'), 0.2 + 0.7 * p));
     if (cal.quality > result.metadataGridQuality) {
       result.grid = cal.grid;
       result.gridQuality = cal.quality;
     }
   }
-  onProgress('Ready', 1);
+  onProgress(tr('ready'), 1);
   return result;
 }

@@ -10,6 +10,7 @@
 // Where that is not possible the camera still works as a drive (card reader).
 
 const { LytroCamera } = require('./lytro-protocol.cjs');
+const { tr } = require('./i18n.cjs');
 
 const LYTRO_VENDOR = 0x24cf;
 const FIRST_GENERATION_PRODUCT = 0x00a1;
@@ -99,8 +100,8 @@ class BulkTransport {
   // Reads one status wrapper and checks that it answers command `tag`.
   async readStatus(tag) {
     const csw = await pify((cb) => this.epIn.transfer(13, cb));
-    if (csw.length !== 13 || csw.toString('latin1', 0, 4) !== CSW_SIGNATURE) throw new Error('The camera sent an unexpected status');
-    if (csw.readUInt32LE(4) !== tag) throw new Error(`The camera answered another command (status tag ${csw.readUInt32LE(4)}, expected ${tag})`);
+    if (csw.length !== 13 || csw.toString('latin1', 0, 4) !== CSW_SIGNATURE) throw new Error(tr('the_camera_sent_an_unexpected_status'));
+    if (csw.readUInt32LE(4) !== tag) throw new Error(tr('the_camera_answered_another_command_status_2', { got: csw.readUInt32LE(4), tag }));
     return { code: csw[12], residue: csw.readUInt32LE(8) };
   }
 
@@ -115,9 +116,9 @@ class BulkTransport {
     }
     if (csw.code === 2) {
       await this.resetRecovery();
-      throw new Error('The camera reported a phase error');
+      throw new Error(tr('the_camera_reported_a_phase_error'));
     }
-    if (csw.code !== 0) throw new Error(`The camera refused the command (status ${csw.code})`);
+    if (csw.code !== 0) throw new Error(tr('the_camera_refused_the_command_status', { code: csw.code }));
     return csw;
   }
 
@@ -236,11 +237,11 @@ const describe = (infos) => infos.map((i) => `${i.number}: class ${i.cls.toStrin
 // { camera, close, product }. Throws with a reason the user can act on.
 async function connect({ device, product, key }, log = () => {}) {
   const lib = usbLib();
-  if (!lib) throw new Error('USB access is not available in this build');
+  if (!lib) throw new Error(tr('usb_access_is_not_available_in'));
   try {
     device.open();
   } catch (err) {
-    throw new Error(`The camera cannot be opened (${err.message}). ${process.platform === 'win32' ? 'Windows needs the camera\'s WinUSB driver on the interface of the camera (Zadig; for the ILLUM its interface 1, not the mass storage one)' : process.platform === 'linux' ? 'Linux needs a udev rule for USB vendor 24cf' : 'macOS may need the camera\'s disk driver released'}.`);
+    throw new Error(tr('the_camera_cannot_be_opened_message', { message: err.message, value: process.platform === 'win32' ? tr('windows_needs_the_camera_s_winusb') : process.platform === 'linux' ? tr('linux_needs_a_udev_rule_for') : tr('macos_may_need_the_camera_s') }));
   }
   const closeDevice = () => {
     try {
@@ -254,7 +255,7 @@ async function connect({ device, product, key }, log = () => {}) {
     log(`${key}: product ${product.toString(16)}; interfaces ${describe(infos)}`);
     const candidates = candidateInterfaces(infos, product);
     if (!candidates.length) {
-      throw new Error(infos.some((i) => i.kind === 'adb') ? 'This camera offers only its Android debug interface (adb) over USB: use USB debugging (adb) to import from it.' : `The camera has no interface to talk to (${describe(infos)}).`);
+      throw new Error(infos.some((i) => i.kind === 'adb') ? tr('this_camera_offers_only_its_android') : tr('the_camera_has_no_interface_to', { describe: describe(infos) }));
     }
     const failures = [];
     for (const c of candidates) {
@@ -265,7 +266,7 @@ async function connect({ device, product, key }, log = () => {}) {
         if ((product === FIRST_GENERATION_PRODUCT || c.kind === 'vendor') && process.platform !== 'win32' && iface.isKernelDriverActive()) iface.detachKernelDriver();
         iface.claim();
       } catch (err) {
-        failures.push(`interface ${c.number}: ${err.message}`);
+        failures.push(tr('interface_number_message', { number: c.number, message: err.message }));
         log(`interface ${c.number} cannot be claimed: ${err.message}`);
         continue;
       }
@@ -285,12 +286,12 @@ async function connect({ device, product, key }, log = () => {}) {
         log(`interface ${c.number} answers the camera protocol`);
         return { camera, close: async () => { await release(); closeDevice(); }, product, interfaceNumber: c.number };
       } catch (err) {
-        failures.push(`interface ${c.number} (${KIND_NAMES[c.kind]}): ${err.message}`);
+        failures.push(tr('interface_number_value_message', { number: c.number, value: KIND_NAMES[c.kind], message: err.message }));
         log(`interface ${c.number} does not answer: ${err.message}`);
         await release();
       }
     }
-    throw new Error(`The camera did not answer its protocol (${failures.join('; ')}).`);
+    throw new Error(tr('the_camera_did_not_answer_its', { value: failures.join('; ') }));
   } catch (err) {
     closeDevice();
     throw err;

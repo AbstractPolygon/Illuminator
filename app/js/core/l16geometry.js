@@ -4,6 +4,7 @@
 //
 // Modules A1 to A5 are fixed (mirror type NONE) and carry their pose in the calibration. Modules B1 to B5 and C1 to C6 look through a mirror that tilts: their pose
 // follows from the mirror system and the mirror's position (an actuator code, turned into an angle by the actuator mapping).
+import { tr } from '../i18n.js';
 
 const DEG = Math.PI / 180;
 
@@ -21,7 +22,7 @@ export function intrinsics(geometry, lensPosition) {
   const list = (geometry.per_focus_calibration || [])
     .filter((b) => b.intrinsics && b.intrinsics.k_mat)
     .map((b) => ({ k: m3(b.intrinsics.k_mat), hall: b.focus_hall_code }));
-  if (!list.length) throw new Error('This module has no intrinsics in its calibration');
+  if (!list.length) throw new Error(tr('this_module_has_no_intrinsics_in'));
   const K = list[0].k.slice();
   if (list.length === 1 || list.some((e) => e.hall === undefined)) return K;
   list.sort((a, b) => a.hall - b.hall);
@@ -32,7 +33,7 @@ export function intrinsics(geometry, lensPosition) {
     b = list[2];
   }
   const span = b.hall - a.hall;
-  if (Math.abs(span) < 0.001) throw new Error('Two focus codes in the calibration are equal');
+  if (Math.abs(span) < 0.001) throw new Error(tr('two_focus_codes_in_the_calibration'));
   const t = (lensPosition - a.hall) / span;
   for (const j of [0, 4, 2, 5]) K[j] = a.k[j] + t * (b.k[j] - a.k[j]);
   return K;
@@ -44,7 +45,7 @@ function canonicalPose(geometry) {
     const c = b.extrinsics && b.extrinsics.canonical;
     if (c) return { R: m3(c.rotation), T: v3(c.translation) };
   }
-  throw new Error('This module has no pose in its calibration');
+  throw new Error(tr('this_module_has_no_pose_in'));
 }
 
 // ----- the movable mirror
@@ -167,7 +168,7 @@ export function cameraModel(header, frame) {
   const mod = frame.module;
   const id = mod.id;
   const geometry = moduleGeometry(header, id);
-  if (!geometry) throw new Error(`Module ${id} has no geometry in its calibration`);
+  if (!geometry) throw new Error(tr('module_id_has_no_geometry_in', { id }));
   const K = intrinsics(geometry, mod.lens_position);
   const scale = mod.sensor_data_surface.data_scale;
   const sx = scale && scale.x ? scale.x : 1;
@@ -179,7 +180,7 @@ export function cameraModel(header, frame) {
   let pose;
   if (geometry.mirror_type === 'MOVABLE') {
     const ms = mirrorSystemOf(geometry);
-    if (!ms) throw new Error(`Module ${id} has a movable mirror but no mirror calibration`);
+    if (!ms) throw new Error(tr('module_id_has_a_movable_mirror', { id }));
     pose = mirrorPose(ms.sys, mirrorAngle(ms.map, mod.mirror_position || 0));
   } else pose = canonicalPose(geometry);
   return { id, K, R: pose.R, T: pose.T, distort: makeDistortion(geometry), width: mod.sensor_data_surface.size.x, height: mod.sensor_data_surface.size.y, mirrorType: geometry.mirror_type };

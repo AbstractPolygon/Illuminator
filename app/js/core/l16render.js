@@ -7,6 +7,7 @@
 import { fuse, removeMergedSpecks, isLongExposure } from './l16fusion.js';
 import { renderRegion, telephotoModules, estimateCorrections } from './l16hires.js';
 import { encodePicture } from './l16photo.js';
+import { tr } from '../i18n.js';
 
 // How large the picture will be: { width, height } for `scale` (output pixels per sensor pixel of the reference camera; 1 is the camera's own size).
 export function finalSize(l16, scale) {
@@ -42,17 +43,17 @@ export async function renderL16Final(l16, { scale, margin, depthLambda, renderTi
       const x0 = Math.max(0, Math.min(ww - 2 * hw, cx - hw));
       const y0 = Math.max(0, Math.min(wh - 2 * hh, cy - hh));
       const area = { x0, y0, x1: x0 + 2 * hw, y1: y0 + 2 * hh };
-      onProgress('Aligning the cameras', 0);
-      corrections = estimateCorrections(bytes, parsed, depth, l16.wide, 2, [...depth.modules, ...mods], opts, (p) => onProgress('Aligning the cameras', p), area);
+      onProgress(tr('aligning_the_cameras'), 0);
+      corrections = estimateCorrections(bytes, parsed, depth, l16.wide, 2, [...depth.modules, ...mods], opts, (p) => onProgress(tr('aligning_the_cameras'), p), area);
       l16.localCorrections = [{ area, corrections }, ...(l16.localCorrections || [])].slice(0, 8);
     }
   } else if (!corrections && l16.wide) {
-    onProgress('Aligning the cameras', 0);
-    corrections = l16.corrections = estimateCorrections(bytes, parsed, depth, l16.wide, 2, [...depth.modules, ...mods], opts, (p) => onProgress('Aligning the cameras', p));
+    onProgress(tr('aligning_the_cameras'), 0);
+    corrections = l16.corrections = estimateCorrections(bytes, parsed, depth, l16.wide, 2, [...depth.modules, ...mods], opts, (p) => onProgress(tr('aligning_the_cameras'), p));
   }
   let wide = givenWide;
   if (!wide) {
-    onProgress('Merging the cameras at full size', 0.03);
+    onProgress(tr('merging_the_cameras_at_full_size'), 0.03);
     wide = fuse(bytes, parsed, depth, opts, (stage, p) => onProgress(stage, 0.03 + 0.07 * p), { grid: 1, corrections });
   }
   const win = window || { x: 0, y: 0, w: W, h: H };

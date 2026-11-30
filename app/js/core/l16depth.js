@@ -9,6 +9,7 @@ import { cameraModel } from './l16geometry.js';
 import { decodeFrame } from './lri.js';
 import { smoothDepth } from './depth.js';
 import { boxBlur } from './helpers.js';
+import { tr } from '../i18n.js';
 
 const mul3 = (a, b) => {
   const o = new Array(9);
@@ -210,13 +211,13 @@ function depthSetup(bytes, parsed, options = {}, onProgress = () => {}) {
   const NZ = options.steps || 48;
   const refCam = cameraModel(parsed.header, parsed.modules[refId][0]);
   const group = options.modules || depthGroup(parsed, refId);
-  if (!group.length) throw new Error('No other camera module of the same kind to measure depth with');
+  if (!group.length) throw new Error(tr('no_other_camera_module_of_the'));
   const focal = refCam.K[0];
   const near = options.near || (focal > 6000 ? 1500 : 500);
   const far = options.far || (focal > 6000 ? 60000 : 25000);
   const invMin = 1 / far;
   const invMax = 1 / near;
-  onProgress('Reading the camera pictures', 0);
+  onProgress(tr('reading_the_camera_pictures'), 0);
   const ref = reducedPicture(bytes, parsed.modules[refId][0], S);
   const { w, h } = ref;
   const others = group.map((id) => {
@@ -347,7 +348,7 @@ export function measureDepth(bytes, parsed, options = {}, onProgress = () => {})
   for (let zi = 0; zi < NZ; zi++) {
     const slice = depthCostStep(job, zi, mods);
     for (let i = 0; i < w * h; i++) cost[i * NZ + zi] = slice[i];
-    onProgress('Measuring depth', ((zi + 1) / NZ) * 0.6);
+    onProgress(tr('measuring_depth'), ((zi + 1) / NZ) * 0.6);
   }
   return depthFinish(setup, cost, onProgress);
 }
@@ -363,7 +364,7 @@ export async function measureDepthPooled(bytes, parsed, options = {}, onProgress
     if (have[zi]) return;
     have[zi] = 1;
     for (let i = 0; i < w * h; i++) cost[i * NZ + zi] = slice[i];
-    onProgress('Measuring depth', (++done / NZ) * 0.6);
+    onProgress(tr('measuring_depth'), (++done / NZ) * 0.6);
   };
   if (pool && portable) {
     try {
@@ -397,7 +398,7 @@ export function setL16IlluminatorWinnersGpu(f) {
 
 function depthFinishIlluminator(setup, cost, onProgress) {
   const { ref, w, h, NZ, invMin, invMax } = setup;
-  onProgress('Smoothing depth', 0.7);
+  onProgress(tr('smoothing_depth'), 0.7);
   const invZ = new Float32Array(w * h);
   const confidence = new Float32Array(w * h);
   // (the steps as a position 0..1 of the range, for the smoothing; back to inverse depth after)
@@ -453,7 +454,7 @@ function depthFinishIlluminator(setup, cost, onProgress) {
   }
   if (!smooth) smooth = smoothDepth(pos01, w, h, guide, { amount: 0.5, confidence });
   for (let i = 0; i < w * h; i++) invZ[i] = invMin + (invMax - invMin) * Math.max(0, Math.min(1, smooth[i]));
-  onProgress('Smoothing depth', 0.9);
+  onProgress(tr('smoothing_depth'), 0.9);
   return depthCleanup(setup, invZ, confidence, onProgress);
 }
 
@@ -534,7 +535,7 @@ function depthFinish(setup, cost, onProgress) {
       };
       const progress = [0.7, 0.8, 0.9, 0.9];
       let dir = 0;
-      winners = sgmOnCard({ cost, w, h, NZ, P1, edgeX: floorP2(gx), edgeY: floorP2(gy), onDirection: () => onProgress('Smoothing depth', progress[dir++]) });
+      winners = sgmOnCard({ cost, w, h, NZ, P1, edgeX: floorP2(gx), edgeY: floorP2(gy), onDirection: () => onProgress(tr('smoothing_depth'), progress[dir++]) });
     } catch (err) {
       console.warn('L16 depth smoothing on the graphics card failed; smoothing here', err);
       sgmOnCard = null;
@@ -543,11 +544,11 @@ function depthFinish(setup, cost, onProgress) {
   if (!winners) {
     total = new Uint16Array(w * h * NZ);
     path(0, 0, 1, 0);
-    onProgress('Smoothing depth', 0.7);
+    onProgress(tr('smoothing_depth'), 0.7);
     path(w - 1, 0, -1, 0);
-    onProgress('Smoothing depth', 0.8);
+    onProgress(tr('smoothing_depth'), 0.8);
     path(0, 0, 0, 1);
-    onProgress('Smoothing depth', 0.9);
+    onProgress(tr('smoothing_depth'), 0.9);
     path(0, h - 1, 0, -1);
   }
   // winner, refined between steps by a parabola through the neighbours; confidence from how much better it is than the runner up
@@ -602,7 +603,7 @@ function depthCleanup(setup, invZ, confidence, onProgress) {
     // (the filling, the border and the median on the graphics card, gpu/l16depthfinish.js; here if it fails)
     try {
       finishOnCard(invZ, confidence, w, h, Math.max(3, Math.round(40 / S)), UNSURE, BORDER);
-      onProgress('Depth measured', 1);
+      onProgress(tr('depth_measured'), 1);
       return { width: w, height: h, scale: S, ref: refId, modules: group, focalPx: K[0], K, invZ, confidence, steps: NZ, near, far };
     } catch (e) {
       console.warn('L16 depth finish on the graphics card failed; finishing here', e);
@@ -644,6 +645,6 @@ function depthCleanup(setup, invZ, confidence, onProgress) {
     }
   }
   invZ.set(median);
-  onProgress('Depth measured', 1);
+  onProgress(tr('depth_measured'), 1);
   return { width: w, height: h, scale: S, ref: refId, modules: group, focalPx: K[0], K, invZ, confidence, steps: NZ, near, far };
 }

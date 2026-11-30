@@ -8,6 +8,7 @@ import { cameraModel } from '../core/l16geometry.js';
 import { relativePose } from '../core/l16depth.js';
 import { demosaic } from '../core/l16fusion.js';
 import { flowShifts, CLIP_LEVEL } from '../core/l16hires.js';
+import { tr } from '../i18n.js';
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -403,7 +404,7 @@ export function l16RegionGpu(gpu) {
       gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       let used = 0;
       for (const id of modules) {
-        onProgress('Adding telephoto detail', used / Math.max(1, modules.length));
+        onProgress(tr('adding_telephoto_detail'), used / Math.max(1, modules.length));
         const cam = cameraModel(parsed.header, parsed.modules[id][0]);
         const rel = relativePose(refCam, cam);
         const corr = corrections && corrections[id];

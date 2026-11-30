@@ -94,7 +94,7 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
       }
       queue.add(spec, { kind, title: spec.name });
     });
-    if (skipped) showNotice(tr('some_photos_have_no_animation'), tr('skipped_of_value_value2_animation_turned', { skipped, value: photos.length, value2: photos.length === 1 ? 'photo has' : 'photos have', value3: skipped === 1 ? 'it' : 'them' }));
+    if (skipped) showNotice(tr('some_photos_have_no_animation'), tr('skipped_of_value_value2_animation_turned', { skipped, value: photos.length, value2: photos.length === 1 ? tr('photo_has_2') : tr('photos_have_2'), value3: skipped === 1 ? tr('it') : tr('them') }));
   }
 
   // A click on a photo in the library: with the view open, Ctrl/Command and Shift choose several without opening any (true: handled); a plain click chooses that one and opens it as usual.

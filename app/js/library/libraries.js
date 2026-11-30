@@ -1,6 +1,7 @@
 // Several libraries. The desktop app keeps each in a folder of its own (the person adds folders; the main process keeps the list, see electron/ipc.cjs). A browser keeps them in its private
 // file system, one directory each, and this page's own list (localStorage). One call set for both: a library is { id, name, detail } (the id is the folder on the desktop).
 import { native } from '../platform.js';
+import { tr } from '../i18n.js';
 
 const KEY = 'illuminator.libraries';
 export const DEFAULT_LIBRARY = 'default'; // the browser's first library: the one that was there before there were several
@@ -10,13 +11,13 @@ function read() {
     const v = JSON.parse(localStorage.getItem(KEY));
     if (v && Array.isArray(v.list) && v.list.length) {
       const list = v.list.filter((l) => l && typeof l.id === 'string' && l.id);
-      if (!list.some((l) => l.id === DEFAULT_LIBRARY)) list.unshift({ id: DEFAULT_LIBRARY, name: 'Library' });
+      if (!list.some((l) => l.id === DEFAULT_LIBRARY)) list.unshift({ id: DEFAULT_LIBRARY, name: tr('library') });
       return { current: list.some((l) => l.id === v.current) ? v.current : DEFAULT_LIBRARY, list };
     }
   } catch {
     // (no list yet, or one that cannot be read: the first library alone)
   }
-  return { current: DEFAULT_LIBRARY, list: [{ id: DEFAULT_LIBRARY, name: 'Library' }] };
+  return { current: DEFAULT_LIBRARY, list: [{ id: DEFAULT_LIBRARY, name: tr('library') }] };
 }
 
 function write(v) {
@@ -51,7 +52,7 @@ export async function listLibraries() {
 export async function addLibrary(name) {
   if (librariesAreFolders()) return native.addLibrary();
   const v = read();
-  const clean = String(name || '').trim().slice(0, 60) || 'Library';
+  const clean = String(name || '').trim().slice(0, 60) || tr('library');
   const id = newId();
   v.list.push({ id, name: clean });
   v.current = id;
@@ -62,7 +63,7 @@ export async function addLibrary(name) {
 export async function switchLibrary(id) {
   if (librariesAreFolders()) return native.switchLibrary(id);
   const v = read();
-  if (!v.list.some((l) => l.id === id)) throw new Error('That library is not in the list');
+  if (!v.list.some((l) => l.id === id)) throw new Error(tr('that_library_is_not_in_the'));
   v.current = id;
   write(v);
   return listLibraries();
@@ -70,11 +71,11 @@ export async function switchLibrary(id) {
 
 export async function renameLibrary(id, name) {
   const clean = String(name || '').trim().slice(0, 60);
-  if (!clean) throw new Error('A library needs a name');
+  if (!clean) throw new Error(tr('a_library_needs_a_name'));
   if (librariesAreFolders()) return native.renameLibrary(id, clean);
   const v = read();
   const l = v.list.find((x) => x.id === id);
-  if (!l) throw new Error('That library is not in the list');
+  if (!l) throw new Error(tr('that_library_is_not_in_the'));
   l.name = clean;
   write(v);
   return listLibraries();
@@ -84,8 +85,8 @@ export async function renameLibrary(id, name) {
 export async function removeLibrary(id) {
   if (librariesAreFolders()) return native.removeLibrary(id);
   const v = read();
-  if (id === DEFAULT_LIBRARY) throw new Error('The first library stays');
-  if (v.current === id) throw new Error('Switch to another library first');
+  if (id === DEFAULT_LIBRARY) throw new Error(tr('the_first_library_stays'));
+  if (v.current === id) throw new Error(tr('switch_to_another_library_first'));
   if (!v.list.some((l) => l.id === id)) return listLibraries();
   try {
     const root = await navigator.storage.getDirectory();

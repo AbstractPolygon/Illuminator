@@ -6,6 +6,7 @@
 // focus, spread and tilt are in lambda, converted with LAMBDA_TO_ALPHA.
 
 import { clamp } from './helpers.js';
+import { tr } from '../i18n.js';
 
 // Illuminator focus value per Lytro lambda, measured by fitting our depth
 // map of an ILLUM photo against Lytro Desktop's for the same shot
@@ -95,7 +96,7 @@ export function recipeToEdits(recipe, ctx = {}) {
     process[`curve-${id}`] = Math.round(clamp(num(r[`viewParametric${field}`], 0), -100, 100));
   }
   const splits = [[r.viewParametricShadowSplit, 25], [r.viewParametricMidtoneSplit, 50], [r.viewParametricHighlightSplit, 75]];
-  if (splits.some(([v, d]) => Number.isFinite(v) && Math.abs(v - d) > 2)) unsupported.push('tone curve region splits');
+  if (splits.some(([v, d]) => Number.isFinite(v) && Math.abs(v - d) > 2)) unsupported.push(tr('tone_curve_region_splits'));
   // A custom color matrix.
   if (Array.isArray(r.viewCcm) && r.viewCcm.length === 9 && r.viewCcm.every(Number.isFinite)) {
     process['ccm-mode'] = 'custom';
@@ -147,7 +148,7 @@ export function recipeToEdits(recipe, ctx = {}) {
   const rendering = {};
   const baseline = num(r.viewStereoBaseline, 0);
   if (baseline > 0) rendering['stereo-baseline'] = Math.round(clamp((baseline / 2) * 100, 10, 100) / 5) * 5;
-  if (num(r.viewStereoPivot, 0) !== 0) unsupported.push('3D pivot');
+  if (num(r.viewStereoPivot, 0) !== 0) unsupported.push(tr('3d_pivot'));
 
   // Animations: Lytro's keyframes, curves included, on our tracks.
   const keyed = recipeAnimation(r, { nativeF, radius, unsupported });
@@ -163,7 +164,7 @@ export function recipeToEdits(recipe, ctx = {}) {
   // older living filter one of ours.
   const masks = recipeMasks(r.viewFx, unsupported);
   const lytroFilter = hasKey(LIVING_FILTERS, r.viewFilterEffect) ? LIVING_FILTERS[r.viewFilterEffect] : undefined;
-  if (r.viewFilterEffect && r.viewFilterEffect !== 'none' && !lytroFilter) unsupported.push(`the ${r.viewFilterEffect} filter`);
+  if (r.viewFilterEffect && r.viewFilterEffect !== 'none' && !lytroFilter) unsupported.push(tr('the_viewfiltereffect_filter', { effect: r.viewFilterEffect }));
 
   return {
     edits: {
@@ -311,7 +312,7 @@ export function recipeAnimation(r, { nativeF = 2, radius = 4.5, unsupported = []
 
   // Not keyframed in Illuminator: these keep their value at the start.
   const still = { sharpening: ['viewSharpness2', 'viewSharpness', 'viewSharpenRadius', 'viewSharpenDetail', 'viewSharpenEdgeMasking'], 'noise reduction': ['viewLuminanceNoiseReduction', 'viewColorNoiseReduction'], 'defringe radius': ['viewDefringeRadius'], '3D': ['viewStereoBaseline', 'viewStereoPivot'] };
-  for (const [name, fields] of Object.entries(still)) if (fields.some((f) => raw(f))) unsupported.push(`${name} animation`);
+  for (const [name, fields] of Object.entries(still)) if (fields.some((f) => raw(f))) unsupported.push(tr('name_animation', { name }));
 
   const names = Object.keys(tracks);
   if (!names.length) return null;
@@ -396,7 +397,7 @@ export function recipeMasks(viewFx, unsupported = []) {
     // How much of the effects shows (the container's color blend).
     const blend = c.fxColorCombiner;
     const strength = blend && blend.compositionMode && blend.compositionMode !== 'off' && Number.isFinite(blend.compositionWeight) && blend.compositionWeight > 0 ? clamp(blend.compositionWeight, 0, 1) : 1;
-    masks.push({ id: `lytro${i + 1}`, name: `Lytro effect ${i + 1}`, on: allOn && c.fxEnable !== false, strength, follow: false, anchor: 0, ...mask, fx });
+    masks.push({ id: `lytro${i + 1}`, name: tr('lytro_effect_value', { value: i + 1 }), on: allOn && c.fxEnable !== false, strength, follow: false, anchor: 0, ...mask, fx });
   });
   if (missing.size) unsupported.push(`effects: ${[...missing].join(', ')}`);
   return masks;

@@ -1,6 +1,7 @@
 // A few helper workers (js/viewworker.js) that render the CPU path's views side by side. Without a graphics card each of the 29 views takes the sensor's lenses a moment, so
 // they are shared out: the same views, made the same way, in a third of the time or less. Each helper gets its own copy of the photo's data (about a sensor's worth), so a
 // few are used, not all the computer's cores, and they are shut down when the views are done. Any problem (no nested workers, no memory) leaves the views to the caller.
+import { tr, sendWords } from './i18n.js';
 
 // How many helpers to use for a photo: none for a small job, at most 3, and fewer on a computer with few cores.
 export function helperCount(cores, viewCount, rawBytes) {
@@ -15,10 +16,10 @@ export async function renderViews(photo, jobs, count, { onView, stillWanted = ()
   const workers = [];
   try {
     const url = new URL('./viewworker.js', import.meta.url);
-    for (let i = 0; i < count; i++) workers.push(new Worker(url, { type: 'module' }));
+    for (let i = 0; i < count; i++) workers.push(sendWords(new Worker(url, { type: 'module' })));
     await Promise.all(workers.map((w) => new Promise((resolve, reject) => {
-      w.onmessage = (e) => (e.data.type === 'ready' ? resolve() : reject(new Error(e.data.message || 'helper failed')));
-      w.onerror = (e) => reject(new Error((e && e.message) || 'helper failed'));
+      w.onmessage = (e) => (e.data.type === 'ready' ? resolve() : reject(new Error(e.data.message || tr('helper_failed'))));
+      w.onerror = (e) => reject(new Error((e && e.message) || tr('helper_failed')));
       w.postMessage({ type: 'init', ...photo });
     })));
     let next = 0;
@@ -41,7 +42,7 @@ export async function renderViews(photo, jobs, count, { onView, stillWanted = ()
           feed(w);
         };
         w.onerror = (e) => {
-          failed = failed || new Error((e && e.message) || 'helper failed');
+          failed = failed || new Error((e && e.message) || tr('helper_failed'));
           resolve();
         };
         feed(w);

@@ -5,6 +5,7 @@
 import { loadOrt } from './ortload.js';
 import { fitsMemory, memoryProblem, modelRam } from './memorybudget.js';
 import { debugFlags } from './debugflags.js';
+import { tr } from '../i18n.js';
 
 export const AI_TILE = 256;
 export const AI_PAD = 16;
@@ -81,7 +82,7 @@ export const aiUpscaleAvailable = () => hasWebGpu();
 export async function loadUpscaleSession(model, readModel) {
   if (!sessions.has(model.id)) {
     sessions.set(model.id, (async () => {
-      if (!(await hasWebGpu()) && !debugFlags().aiCpu) throw new Error('Upscaling models need a graphics card with WebGPU.');
+      if (!(await hasWebGpu()) && !debugFlags().aiCpu) throw new Error(tr('upscaling_models_need_a_graphics_card'));
       const ort = await loadOrt();
       const bytes = await readModel(model);
       const gpu = await hasWebGpu();
@@ -99,16 +100,16 @@ export async function loadUpscaleSession(model, readModel) {
 export async function aiUpscale(model, readModel, rgb, w, h, onProgress = () => {}) {
   const need = modelRam(w, h, model.scale);
   if (need > MAX_RESULT_BYTES || !fitsMemory('ram', need)) {
-    throw new Error(memoryProblem('ram', need, `Enlarging ${w}×${h} with a model`, 'Lower the render size or the Photo Size, or raise the limit.'));
+    throw new Error(memoryProblem('ram', need, tr('enlarging_w_h_with_a_model', { w, h }), tr('lower_the_render_size_or_the')));
   }
-  onProgress('Loading the upscaling model', 0);
+  onProgress(tr('loading_the_upscaling_model'), 0);
   const { ort, session } = await loadUpscaleSession(model, readModel);
   const tile = fitsMemory('vram', LOW_VRAM) ? AI_TILE : SMALL_TILE;
   const run = async (chw) => {
     const out = await session.run({ input: new ort.Tensor('float32', chw, [1, 3, tile, tile]) });
     return out.output.data;
   };
-  const big = await tiledUpscale(rgb, w, h, model.scale, run, { tile, onProgress: (p) => onProgress(`Enlarging with ${model.name}`, p) });
+  const big = await tiledUpscale(rgb, w, h, model.scale, run, { tile, onProgress: (p) => onProgress(tr('enlarging_with_name', { name: model.name }), p) });
   return { rgb: big, width: w * model.scale, height: h * model.scale };
 }
 
@@ -118,13 +119,13 @@ export async function aiSharpen(model, readModel, rgb, w, h, amount = 1, onProgr
   if (!(amount > 0)) return rgb;
   const need = modelRam(w, h, 1);
   if (need > MAX_RESULT_BYTES || !fitsMemory('ram', need)) {
-    throw new Error(memoryProblem('ram', need, `Sharpening ${w}×${h} with a model`, 'Lower the render size or raise the limit.'));
+    throw new Error(memoryProblem('ram', need, tr('sharpening_w_h_with_a_model', { w, h }), tr('lower_the_render_size_or_raise')));
   }
-  onProgress('Loading the sharpening model', 0);
+  onProgress(tr('loading_the_sharpening_model'), 0);
   const { ort, session } = await loadUpscaleSession(model, readModel);
   const tile = fitsMemory('vram', LOW_VRAM) ? AI_TILE : SMALL_TILE;
   const run = async (chw) => (await session.run({ input: new ort.Tensor('float32', chw, [1, 3, tile, tile]) })).output.data;
-  const sharp = await tiledUpscale(rgb, w, h, 1, run, { tile, onProgress: (p) => onProgress(`Sharpening with ${model.name}`, p) });
+  const sharp = await tiledUpscale(rgb, w, h, 1, run, { tile, onProgress: (p) => onProgress(tr('sharpening_with_name', { name: model.name }), p) });
   return mixRgb16(rgb, sharp, amount);
 }
 

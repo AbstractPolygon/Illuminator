@@ -10,6 +10,7 @@
 //   "defringe": {...}, "animation": {...}, "rendering": {...}, "geometry": {...},
 //   "view": { "u", "v" }, "focusPoint": { "x", "y" }
 // }
+import { tr } from './i18n.js';
 
 export const EDITS_FORMAT = 'illuminator-edits';
 export const EDITS_VERSION = 1;
@@ -68,7 +69,7 @@ export function readEdits(doc, extra = {}) {
 // `base` (usually the defaults) says. Returns the document's view and focus
 // point, for the caller to apply.
 export function writeEdits(doc, edits, base) {
-  if (edits && edits.format && edits.format !== EDITS_FORMAT) throw new Error('Not an Illuminator edits file');
+  if (edits && edits.format && edits.format !== EDITS_FORMAT) throw new Error(tr('not_an_illuminator_edits_file'));
   if (edits && edits.version > EDITS_VERSION) console.warn('Edits were saved by a newer Illuminator; some may not apply');
   for (const [group, ids] of Object.entries(EDIT_GROUPS)) {
     for (const id of ids) {

@@ -3,6 +3,7 @@
 // settings, which belong to the photo. Pure functions on edits documents (see edits.js); the library keeps them (library/library.js) and ui/looks.js shows them.
 
 import { EDITS_FORMAT, EDITS_VERSION } from '../edits.js';
+import { tr } from '../i18n.js';
 
 export const LOOK_FORMAT = 'illuminator-look';
 export const LOOK_VERSION = 1;
@@ -16,11 +17,11 @@ const pick = (group, skip) => Object.fromEntries(Object.entries(group || {}).fil
 
 // A look from an edits document. `whiteBalance`: include the temperature and tint; `local`: include the local adjustments; `details`: include sharpening and noise reduction.
 export function makeLook(edits, name, { whiteBalance = false, local = true, details = true } = {}) {
-  if (!edits || typeof edits !== 'object') throw new Error('There are no settings to make a look from');
+  if (!edits || typeof edits !== 'object') throw new Error(tr('there_are_no_settings_to_make'));
   const look = {
     format: LOOK_FORMAT,
     version: LOOK_VERSION,
-    name: String(name || 'Look').trim() || 'Look',
+    name: String(name || tr('look')).trim() || tr('look'),
     created: new Date().toISOString(),
     process: pick(edits.process, whiteBalance ? [] : WHITE_BALANCE),
   };
@@ -35,14 +36,14 @@ export function parseLook(text) {
   try {
     look = JSON.parse(text);
   } catch {
-    throw new Error('This is not an Illuminator look file');
+    throw new Error(tr('this_is_not_an_illuminator_look'));
   }
-  if (!look || look.format !== LOOK_FORMAT) throw new Error('This is not an Illuminator look file');
-  if (look.version > LOOK_VERSION) throw new Error('This look was made by a newer Illuminator');
+  if (!look || look.format !== LOOK_FORMAT) throw new Error(tr('this_is_not_an_illuminator_look'));
+  if (look.version > LOOK_VERSION) throw new Error(tr('this_look_was_made_by_a'));
   for (const group of ['process', 'details', 'local']) {
-    if (look[group] != null && (typeof look[group] !== 'object' || Array.isArray(look[group]))) throw new Error('This look file is damaged');
+    if (look[group] != null && (typeof look[group] !== 'object' || Array.isArray(look[group]))) throw new Error(tr('this_look_file_is_damaged'));
   }
-  return { ...look, name: String(look.name || 'Look').trim() || 'Look' };
+  return { ...look, name: String(look.name || tr('look')).trim() || tr('look') };
 }
 
 // An edits document with the look's settings put on it (the look's values win; everything else, the focus and viewpoint among it, stays). The local adjustments are replaced
@@ -59,13 +60,13 @@ export function applyLookToEdits(edits, look) {
 
 // What a look holds, in words for its tooltip.
 export function describeLook(look) {
-  const parts = ['tone and color'];
-  if (look.process && ('wb-temperature' in look.process || 'awb' in look.process)) parts.push('white balance');
-  if (look.details && Object.keys(look.details).length) parts.push('sharpening and noise reduction');
-  if (look.local && Object.keys(look.local).length) parts.push('local adjustments');
+  const parts = [tr('tone_and_color')];
+  if (look.process && ('wb-temperature' in look.process || 'awb' in look.process)) parts.push(tr('white_balance_3'));
+  if (look.details && Object.keys(look.details).length) parts.push(tr('sharpening_and_noise_reduction_2'));
+  if (look.local && Object.keys(look.local).length) parts.push(tr('local_adjustments_3'));
   return parts.join(', ');
 }
 
 export function lookFileName(name) {
-  return `${String(name || 'Look').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'Look'}${LOOK_SUFFIX}`;
+  return `${String(name || tr('look')).replace(/[\\/:*?"<>|]+/g, '_').trim() || tr('look')}${LOOK_SUFFIX}`;
 }

@@ -3,6 +3,7 @@
 // eye sees its own picture on the same screen, so the scene stands out in
 // depth like a 3D film. Press a controller trigger (or the headset's own
 // exit) to leave.
+import { tr } from './i18n.js';
 
 const SCREEN_WIDTH = 2.4; // meters
 const SCREEN_DISTANCE = 2.2; // meters in front of where the head starts
@@ -60,7 +61,7 @@ function fit(gl, source) {
   c.width = Math.max(1, Math.floor(source.width * scale));
   c.height = Math.max(1, Math.floor(source.height * scale));
   const ctx = c.getContext('2d');
-  if (!ctx) throw new Error(`The image is larger than this headset can show (${max} pixels).`);
+  if (!ctx) throw new Error(tr('the_image_is_larger_than_this', { max }));
   ctx.drawImage(source, 0, 0, c.width, c.height);
   return c;
 }
@@ -81,7 +82,7 @@ function texture(gl, source) {
 // Shows `left` and `right` (canvases or images of one size) until the
 // viewer leaves VR. Resolves when the session ends.
 export async function showInVr(left, right) {
-  if (!navigator.xr) throw new Error('This browser cannot show VR.');
+  if (!navigator.xr) throw new Error(tr('this_browser_cannot_show_vr'));
   const session = await navigator.xr.requestSession('immersive-vr');
   // Listening right away: a session that ends during setup would otherwise never resolve `ended`.
   const ended = new Promise((resolve) => session.addEventListener('end', resolve));
@@ -102,7 +103,7 @@ async function runVr(session, ended, left, right) {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl2', { xrCompatible: true, antialias: true });
   if (!gl) {
-    throw new Error('VR needs WebGL 2.');
+    throw new Error(tr('vr_needs_webgl_2'));
   }
   session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
   const space = await session.requestReferenceSpace('local');

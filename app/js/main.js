@@ -1152,9 +1152,10 @@ function showStillScales() {
     return;
   }
   sel.dataset.kind = l16 ? 'l16' : 'raw';
-  sel.innerHTML = l16
-    ? '<option value="1">1× camera size</option><option value="1.5">1.5×</option><option value="2" selected>2×</option><option value="2.5">2.5×</option><option value="3">3×</option><option value="4">4×</option>'
-    : '<option value="2">2× lens grid</option><option value="3" selected>3× lens grid</option><option value="4">4× lens grid</option>';
+  const options = l16
+    ? [['1', tr('value_camera_size', { value: '1×' })], ['1.5', '1.5×'], ['2', '2×', true], ['2.5', '2.5×'], ['3', '3×'], ['4', '4×']]
+    : [['2', tr('value_lens_grid', { value: '2×' })], ['3', tr('value_lens_grid', { value: '3×' }), true], ['4', tr('value_lens_grid', { value: '4×' })]];
+  sel.replaceChildren(...options.map(([value, text, selected]) => new Option(text, value, selected, selected)));
   if (l16) $('l16-resolution').value = sel.value;
 }
 $('l16-resolution').onchange = () => {
@@ -1772,7 +1773,7 @@ for (const id of Object.values(DEPTH_MODEL_SLIDERS)) {
 }
 $('depth-style').onchange = () => {
   if (state.depthModelShown) rememberDepthModel(); // the old model's settings, still in the sliders
-  if (canRender()) noteBusy(tr('switching_to_value', { value: $('depth-style').selectedOptions[0]?.textContent || 'the depth method' }));
+  if (canRender()) noteBusy(tr('switching_to_value', { value: $('depth-style').selectedOptions[0]?.textContent || tr('the_depth_method') }));
   showDepthBlend();
   applySettingsSoon();
 };
@@ -3675,7 +3676,7 @@ if (!native && navigator.usb && CAMERA_IMPORT) {
         arrived();
       }
       showUsbStatus();
-      showNotice(state.webUsbReport ? `The camera was found but could not be read over USB. ${state.cameraSection.note || ''} ${state.webUsbReport.replace(/\n/g, ' · ')}` : tr('illuminator_will_now_notice_when_this'));
+      showNotice(state.webUsbReport ? tr('the_camera_was_found_but_could_not_be_read_over_usb', { note: state.cameraSection.note || '', report: state.webUsbReport.replace(/\n/g, ' · ') }) : tr('illuminator_will_now_notice_when_this'));
       startNoticeTimer();
       return true;
     } catch (err) {

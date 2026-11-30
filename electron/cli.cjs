@@ -5,6 +5,7 @@
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
+const { tr } = require('./i18n.cjs');
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -21,7 +22,7 @@ async function runCli(context) {
       fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
       fs.writeFileSync(file, `${code}\n`);
     } catch (err) {
-      process.stderr.write(`Could not write the exit file ${file}: ${err.message}\n`);
+      process.stderr.write(tr('could_not_write_the_exit_file', { file, message: err.message }));
     }
   };
   const code = await runCliInner({ ...context, writeExit });
@@ -37,7 +38,7 @@ async function runCliInner({ args, BrowserWindow, allow, appDir, preload, versio
   };
   if (job.errors.length) {
     for (const e of job.errors) process.stderr.write(`${e}\n`);
-    process.stderr.write('Try: Illuminator --cli help\n');
+    process.stderr.write(tr('try_illuminator_cli_help'));
     return 2;
   }
   if (job.command === 'help') {
@@ -65,7 +66,7 @@ async function runCliInner({ args, BrowserWindow, allow, appDir, preload, versio
   try {
     await win.loadURL('app://lytro/index.html');
     for (let i = 0; i < 100 && (await run('typeof window.illuminator')) !== 'object'; i++) await delay(100);
-    if ((await run('typeof window.illuminator')) !== 'object') throw new Error('The app did not start');
+    if ((await run('typeof window.illuminator')) !== 'object') throw new Error(tr('the_app_did_not_start'));
 
     if (job.command === 'controls') {
       process.stdout.write(`${JSON.stringify(await run('window.illuminator.controls()'), null, 2)}\n`);
@@ -101,7 +102,7 @@ async function runCliInner({ args, BrowserWindow, allow, appDir, preload, versio
           const file = ${wantFile ? 'await api.export(plan.export)' : 'null'};
           return { file, scripted, info: api.info() };
         })()`;
-        const result = await Promise.race([run(code), delay(timeoutMs).then(() => { throw new Error(`Gave up after ${timeoutMs / 1000} s (see --timeout)`); })]);
+        const result = await Promise.race([run(code), delay(timeoutMs).then(() => { throw new Error(tr('gave_up_after_value_s_see', { value: timeoutMs / 1000 })); })]);
         if (job.command === 'info') {
           process.stdout.write(`${JSON.stringify(result.info, null, 2)}\n`);
           continue;

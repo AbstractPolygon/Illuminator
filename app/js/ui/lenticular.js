@@ -292,8 +292,8 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
       c.width = PW;
       c.height = PH;
       $('lent-preview-note').textContent = isAnimation(s.type)
-        ? tr('animation_as_the_print_is_tilted', { value: a === 'y' ? 'up and down' : 'left and right', views: plan.views, lenses, value2: a === 'y' ? 'down' : 'across', width: s.width, height: s.height })
-        : tr('3d_as_the_print_is_tilted', { value: a === 'y' ? 'up and down' : 'left and right', views: plan.views, lenses, value2: a === 'y' ? 'down' : 'across', width: s.width, height: s.height, value3: a === 'x' ? tr('on_the_print_each_eye_sees') : '' });
+        ? tr('animation_as_the_print_is_tilted', { value: a === 'y' ? tr('up_and_down_2') : tr('left_and_right_2'), views: plan.views, lenses, value2: a === 'y' ? tr('down') : tr('across'), width: s.width, height: s.height })
+        : tr('3d_as_the_print_is_tilted', { value: a === 'y' ? tr('up_and_down_2') : tr('left_and_right_2'), views: plan.views, lenses, value2: a === 'y' ? tr('down') : tr('across'), width: s.width, height: s.height, value3: a === 'x' ? tr('on_the_print_each_eye_sees') : '' });
       $('lent-preview-tilt').value = 500;
       drawPreview();
       hideProgress();

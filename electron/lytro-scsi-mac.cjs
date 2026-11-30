@@ -14,6 +14,7 @@
 const { execFileSync } = require('node:child_process');
 const { LytroCamera } = require('./lytro-protocol.cjs');
 const { isFirstGeneration } = require('./lytro-scsi-win.cjs');
+const { tr } = require('./i18n.cjs');
 
 const FIRST_GENERATION_PRODUCT = 0x00a1;
 const TIMEOUT_MS = 100000;
@@ -91,27 +92,27 @@ function taskOps(koffi) {
     // One command: { status (SCSI), response (service response), transferred, data (Buffer read, for DATA_IN) }.
     execute(device, cdb, direction, length, payload, timeoutMs) {
       const task = call(device, TASK_DEVICE.createSCSITask, proto.create);
-      if (!task) throw new Error('macOS could not make a SCSI task for the camera');
+      if (!task) throw new Error(tr('macos_could_not_make_a_scsi'));
       const mem = length ? koffi.alloc('uint8_t', length) : null;
       try {
         const block = Buffer.alloc(cdb.length <= 6 ? 6 : cdb.length <= 10 ? 10 : cdb.length <= 12 ? 12 : 16);
         cdb.copy(block, 0, 0, Math.min(block.length, cdb.length));
         let r = call(task, TASK.setCommandDescriptorBlock, proto.setCdb, block, block.length);
-        if (r !== 0) throw new Error(`The command could not be set (IOKit error 0x${(r >>> 0).toString(16)})`);
+        if (r !== 0) throw new Error(tr('the_command_could_not_be_set', { value: (r >>> 0).toString(16) }));
         if (mem) {
           if (payload) koffi.encode(mem, koffi.array('uint8_t', length), Array.from(payload));
           const sg = Buffer.alloc(16);
           sg.writeBigUInt64LE(BigInt(koffi.address(mem)), 0);
           sg.writeBigUInt64LE(BigInt(length), 8);
           r = call(task, TASK.setScatterGatherEntries, proto.setSg, sg, 1, length, direction);
-          if (r !== 0) throw new Error(`The transfer could not be set (IOKit error 0x${(r >>> 0).toString(16)})`);
+          if (r !== 0) throw new Error(tr('the_transfer_could_not_be_set', { value: (r >>> 0).toString(16) }));
         }
         call(task, TASK.setTimeoutDuration, proto.setTimeout, timeoutMs);
         const sense = Buffer.alloc(32);
         const status = [0];
         const count = [0];
         r = call(task, TASK.executeTaskSync, proto.execute, sense, status, count);
-        if (r !== 0) throw new Error(`The camera could not be reached (IOKit error 0x${(r >>> 0).toString(16)})`);
+        if (r !== 0) throw new Error(tr('the_camera_could_not_be_reached', { value: (r >>> 0).toString(16) }));
         const response = [0];
         call(task, TASK.getSCSIServiceResponse, proto.response, response);
         const transferred = Number(count[0]);
@@ -239,7 +240,7 @@ function macApi() {
     // The SCSITaskDeviceInterface of a candidate: { device, close } (exclusive access not taken yet).
     open({ id, category }) {
       const service = f.IOServiceGetMatchingService(0, f.IORegistryEntryIDMatching(BigInt(id)));
-      if (!service) throw new Error('The camera is no longer there');
+      if (!service) throw new Error(tr('the_camera_is_no_longer_there'));
       const mmc = category === AUTHORING_DEVICE;
       const typeId = uuid(mmc ? UUID.mmcDeviceUserClientType : UUID.taskDeviceUserClientType);
       const plugInId = uuid(UUID.plugInInterface);
@@ -249,7 +250,7 @@ function macApi() {
       f.IOObjectRelease(service);
       f.CFRelease(typeId);
       f.CFRelease(plugInId);
-      if (r !== 0 || !plugin[0]) throw new Error(`macOS would not open the camera's SCSI device (IOKit error 0x${(r >>> 0).toString(16)})`);
+      if (r !== 0 || !plugin[0]) throw new Error(tr('macos_would_not_open_the_camera', { value: (r >>> 0).toString(16) }));
       let mmcInterface = null;
       let device = null;
       if (mmc) {
@@ -265,7 +266,7 @@ function macApi() {
       };
       if (!device) {
         close();
-        throw new Error("macOS gave no SCSI task interface for the camera's device");
+        throw new Error(tr('macos_gave_no_scsi_task_interface'));
       }
       return { device, close };
     },
@@ -306,10 +307,10 @@ function listDevices(api = macApi()) {
 // Why no camera was found this way (for the message shown when the camera is on USB but could not be used).
 function scanStatus() {
   if (process.platform !== 'darwin') return '';
-  if (loadError) return `The macOS call library (koffi) could not be loaded in this build: ${loadError}`;
+  if (loadError) return tr('the_macos_call_library_koffi_could', { error: loadError });
   const cams = lastScan.seen.filter((c) => isFirstGeneration({ vendor: c.vendor || '', product: c.product || '' }));
-  if (cams.length) return `macOS shows the camera only as a disk (${cams.map(describe).join('; ')}), which apps cannot send the camera's commands to.`;
-  return `macOS lists no SCSI device that is the camera (${lastScan.seen.map(describe).join('; ') || 'none'}).`;
+  if (cams.length) return tr('macos_shows_the_camera_only_as', { value: cams.map(describe).join('; ') });
+  return tr('macos_lists_no_scsi_device_that', { value: lastScan.seen.map(describe).join('; ') || tr('none_2') });
 }
 
 class MacScsiTransport {
@@ -321,7 +322,7 @@ class MacScsiTransport {
 
   run(cdb, direction, length, payload = null) {
     const r = this.api.execute(this.device, cdb, direction, length, payload, this.timeoutMs);
-    if (r.status !== 0) throw new Error(`The camera refused the command (SCSI status ${r.status})`);
+    if (r.status !== 0) throw new Error(tr('the_camera_refused_the_command_scsi', { status: r.status }));
     return r;
   }
 
@@ -344,7 +345,7 @@ class MacScsiTransport {
 
 // Opens a camera found by listDevices: { camera, close, product }.
 async function connect({ candidate }, log = () => {}, api = macApi()) {
-  if (!api) throw new Error('This computer cannot reach the camera through its SCSI device (the macOS call library is not available in this build).');
+  if (!api) throw new Error(tr('this_computer_cannot_reach_the_camera'));
   const { device, close } = api.open(candidate);
   let r = api.obtainExclusive(device);
   if (r === IO_RETURN_BUSY && candidate.bsd) {
@@ -358,7 +359,7 @@ async function connect({ candidate }, log = () => {}, api = macApi()) {
   }
   if (r !== 0) {
     close();
-    throw new Error(r === IO_RETURN_EXCLUSIVE ? 'Another program has the camera open (close Lytro Desktop, which keeps the camera to itself) and try again.' : r === IO_RETURN_BUSY ? "macOS has the camera's volume in use: eject it in the Finder and try again." : `macOS would not give the camera to Illuminator (IOKit error 0x${r.toString(16)}).`);
+    throw new Error(r === IO_RETURN_EXCLUSIVE ? tr('another_program_has_the_camera_open') : r === IO_RETURN_BUSY ? tr('macos_has_the_camera_s_volume') : tr('macos_would_not_give_the_camera', { value: r.toString(16) }));
   }
   log(`${describe(candidate)}: opened`);
   return {

@@ -73,6 +73,25 @@ export function t(key, values = null) {
 
 export const tr = t;
 
+// Workers have no words of their own: the page sends them as a worker's first message (`worker.postMessage(wordsMessage())`, see sendWords), and a worker that
+// imports this file takes them in before its handler sees any other message.
+const WORDS = 'illuminatorWords';
+export const wordsMessage = () => ({ [WORDS]: { strings, english, language } });
+export function sendWords(worker) {
+  worker.postMessage(wordsMessage());
+  return worker;
+}
+if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' && self instanceof WorkerGlobalScope) {
+  self.addEventListener('message', (event) => {
+    const words = event.data && event.data[WORDS];
+    if (!words) return;
+    strings = words.strings;
+    english = words.english;
+    language = words.language;
+    event.stopImmediatePropagation();
+  });
+}
+
 // Under Node (the tests, scripts) the English words are read from the file at once, so code that uses them works without loadStrings().
 if (typeof window === 'undefined' && typeof globalThis.process !== 'undefined' && globalThis.process.versions && globalThis.process.versions.node) {
   const { readFileSync, existsSync } = await import('node:fs');

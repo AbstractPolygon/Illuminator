@@ -9,6 +9,7 @@ const MAGIC = [0x4c, 0x45, 0x4c, 0x52]; // LELR
 const HEADER_BYTES = 32;
 
 import { decodeGrayJpeg } from './jpeggray.js';
+import { tr } from '../i18n.js';
 
 export function isLri(bytes) {
   return bytes.length >= HEADER_BYTES && MAGIC.every((b, i) => bytes[i] === b);
@@ -20,7 +21,7 @@ const u64 = (view, at) => view.getUint32(at + 4, true) * 4294967296 + view.getUi
 //   { header, modules: { A1: [frame 0, frame 1, ...], ... }, viewPreferences, gps, stackFrames, blocks }
 // where each frame is { module, blockStart } (module is the CameraModule message), `header` the merged LightHeader.
 export function parseLri(bytes) {
-  if (!isLri(bytes)) throw new Error('This is not a Light L16 (.lri) file');
+  if (!isLri(bytes)) throw new Error(tr('this_is_not_a_light_l16'));
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const header = {};
   const perModule = new Map();
@@ -35,7 +36,7 @@ export function parseLri(bytes) {
     const msgLen = view.getUint32(off + 20, true);
     const type = bytes[off + 24];
     const at = off + msgOff;
-    if (at + msgLen > bytes.length) throw new Error('The file ends inside a block: it is cut short');
+    if (at + msgLen > bytes.length) throw new Error(tr('the_file_ends_inside_a_block'));
     blocks.push({ start: off, length: blockLen, type, msgLen });
     if (type === 0) {
       const part = decodeMessage(LRI_SCHEMA, 'LightHeader', bytes, at, at + msgLen);
@@ -68,10 +69,10 @@ export function decodeFrame(bytes, frame) {
   const width = s.size.x;
   const height = s.size.y;
   if (s.format === 'RAW_BAYER_JPEG') return decodeBayerJpeg(bytes, frame.blockStart + s.data_offset, width, height);
-  if (s.format !== 'RAW_PACKED_10BPP') throw new Error(`This photo stores its frames as ${s.format}, which is not supported yet`);
+  if (s.format !== 'RAW_PACKED_10BPP') throw new Error(tr('this_photo_stores_its_frames_as', { format: s.format }));
   const start = frame.blockStart + s.data_offset;
   const stride = s.row_stride;
-  if (start + (height - 1) * stride + (width / 4) * 5 > bytes.length) throw new Error('The file ends inside a camera frame: it is cut short');
+  if (start + (height - 1) * stride + (width / 4) * 5 > bytes.length) throw new Error(tr('the_file_ends_inside_a_camera'));
   const out = new Uint16Array(width * height);
   const groups = width >> 2;
   for (let y = 0; y < height; y++) {
@@ -94,14 +95,14 @@ export function decodeFrame(bytes, frame) {
 // the four plane sizes, 'QDQT' with a table that turns the 8 bit JPEG codes into 10 bit sensor values, then the JPEG planes one after another.
 function decodeBayerJpeg(bytes, at, width, height) {
   const u32 = (o) => (bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16) | (bytes[o + 3] << 24)) >>> 0;
-  if (at + 40 > bytes.length || u32(at) !== 0x47504a42) throw new Error('A camera frame of this photo is damaged (no JPEG header)');
+  if (at + 40 > bytes.length || u32(at) !== 0x47504a42) throw new Error(tr('a_camera_frame_of_this_photo'));
   const version = u32(at + 4);
-  if (version > 1) throw new Error('This photo stores its frames in a JPEG variant that is not supported');
+  if (version > 1) throw new Error(tr('this_photo_stores_its_frames_in'));
   const sizes = [u32(at + 8), u32(at + 12), u32(at + 16), u32(at + 20)];
-  if (u32(at + 24) !== 0x54514451 || u32(at + 28) !== 0) throw new Error('This photo stores its frames with a JPEG table that is not supported');
+  if (u32(at + 24) !== 0x54514451 || u32(at + 28) !== 0) throw new Error(tr('this_photo_stores_its_frames_with'));
   const quantBytes = u32(at + 32);
   const dequantBytes = u32(at + 36);
-  if (quantBytes >= 0x1000) throw new Error('A camera frame of this photo is damaged (JPEG table)');
+  if (quantBytes >= 0x1000) throw new Error(tr('a_camera_frame_of_this_photo_2'));
   const dqAt = at + 40 + quantBytes;
   const dequant = new Uint16Array(dequantBytes >> 1);
   for (let i = 0; i < dequant.length; i++) dequant[i] = bytes[dqAt + 2 * i] | (bytes[dqAt + 2 * i + 1] << 8);
@@ -112,7 +113,7 @@ function decodeBayerJpeg(bytes, at, width, height) {
     const gray = decodeGrayJpeg(bytes, p, sizes[plane]);
     p += sizes[plane];
     if (version === 0) {
-      if (gray.width * 2 !== width || gray.height * 2 !== height) throw new Error('A camera frame of this photo is damaged (plane size)');
+      if (gray.width * 2 !== width || gray.height * 2 !== height) throw new Error(tr('a_camera_frame_of_this_photo_3'));
       const rowOff = plane >> 1;
       const colOff = plane & 1;
       for (let y = 0; y < gray.height; y++) {
@@ -120,7 +121,7 @@ function decodeBayerJpeg(bytes, at, width, height) {
         for (let x = 0; x < gray.width; x++) out[o + 2 * x] = dequant[gray.data[y * gray.width + x]];
       }
     } else {
-      if (gray.width !== width || gray.height !== height) throw new Error('A camera frame of this photo is damaged (plane size)');
+      if (gray.width !== width || gray.height !== height) throw new Error(tr('a_camera_frame_of_this_photo_3'));
       for (let i = 0; i < out.length; i++) out[i] = dequant[gray.data[i]];
     }
   }

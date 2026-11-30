@@ -9,6 +9,7 @@
 import { program } from './renderer.js';
 import { OBJECT_COST, pairWeight, solveRegions } from '../core/segments.js';
 import { objectCandidates, chooseDistinct, paintOrder } from '../core/objects.js';
+import { tr } from '../i18n.js';
 
 const VERTEX = `#version 300 es
 in vec2 aPos;
@@ -1501,7 +1502,7 @@ function segmentDepthGpu(gpu, alpha, confidence, rgb, w, h, opts, fellBack) {
     d = sc.smoothRamps(d, labT, objT, w, h, Infinity, 8, 4, 10);
     return sc.readRed(d, w, h);
   } catch (e) {
-    fellBack('Cleaning up the depth regions', e);
+    fellBack(tr('cleaning_up_the_depth_regions'), e);
     return null;
   } finally {
     sc.free();
@@ -1528,24 +1529,24 @@ export function regionsGpu(gpu, fellBack = () => {}) {
   };
 
   return {
-    smoothRamps: guard('Smoothing the depth', (sc, depth, lab, w, h, edge, objects = null, radius = 8, sigma = 4, colorSigma = 7) => {
+    smoothRamps: guard(tr('smoothing_the_depth'), (sc, depth, lab, w, h, edge, objects = null, radius = 8, sigma = 4, colorSigma = 7) => {
       const out = sc.smoothRamps(sc.upR(w, h, depth), sc.up3(w, h, lab), objects ? sc.upU(w, h, objects) : null, w, h, edge, radius, sigma, colorSigma);
       return sc.readRed(out, w, h);
     }),
 
-    colorMedian: guard('Sharpening depth edges', (sc, depth, lab, w, h, r = 7, sigma = 9, levels = 128) => {
+    colorMedian: guard(tr('sharpening_depth_edges'), (sc, depth, lab, w, h, r = 7, sigma = 9, levels = 128) => {
       if (levels !== 128) return null;
       return sc.readRed(sc.colorMedian(sc.upR(w, h, depth), sc.up3(w, h, lab), w, h, r, sigma), w, h);
     }),
 
-    layerSnap: guard('Layering the depth', (sc, depth, lab, w, h, opts) => sc.readRed(sc.layerSnap(sc.upR(w, h, depth), sc.up3(w, h, lab), w, h, opts), w, h)),
+    layerSnap: guard(tr('layering_the_depth'), (sc, depth, lab, w, h, opts) => sc.readRed(sc.layerSnap(sc.upR(w, h, depth), sc.up3(w, h, lab), w, h, opts), w, h)),
 
-    snapToObjects: guard('Snapping depth to objects', (sc, depth, objects, w, h, inner = 10, reach = 24) => {
+    snapToObjects: guard(tr('snapping_depth_to_objects'), (sc, depth, objects, w, h, inner = 10, reach = 24) => {
       if (((reach >> 1) * 2 + 1) ** 2 > 625 || reach % 2) return null;
       return sc.readRed(sc.snapToObjects(sc.upR(w, h, depth), sc.upU(w, h, objects), w, h, inner, reach), w, h);
     }),
 
-    flattenHalos: guard('Flattening halos', (sc, depth, objects, w, h, opts) => {
+    flattenHalos: guard(tr('flattening_halos'), (sc, depth, objects, w, h, opts) => {
       const labels = bigLabels(objects, (opts && opts.minShare) || 0.03);
       if (!labels) return null;
       if (!labels.length) return depth;
@@ -1553,12 +1554,12 @@ export function regionsGpu(gpu, fellBack = () => {}) {
     }),
 
     // core/depth.js median5 (the same values)
-    median5: guard('Cleaning the depth', (sc, depth, w, h) => sc.readRed(sc.pass(sc.prog.median5, w, h, (U) => sc.bind(U, [['uSrc', sc.upR(w, h, depth)]])), w, h)),
+    median5: guard(tr('cleaning_the_depth'), (sc, depth, w, h) => sc.readRed(sc.pass(sc.prog.median5, w, h, (U) => sc.bind(U, [['uSrc', sc.upR(w, h, depth)]])), w, h)),
 
-    guidedFilter: guard('Filtering the depth', (sc, depth, lab, w, h, r = 6, eps = 0.004) => sc.readRed(sc.guidedFilter(sc.upR(w, h, depth), sc.up3(w, h, lab), w, h, r, eps), w, h)),
+    guidedFilter: guard(tr('filtering_the_depth'), (sc, depth, lab, w, h, r = 6, eps = 0.004) => sc.readRed(sc.guidedFilter(sc.upR(w, h, depth), sc.up3(w, h, lab), w, h, r, eps), w, h)),
 
     // the Lab conversion and the SLIC labels, for checking against the CPU
-    labOf: guard('Converting to Lab', (sc, rgb, w, h) => {
+    labOf: guard(tr('converting_to_lab'), (sc, rgb, w, h) => {
       const t = sc.lab(sc.up3(w, h, rgb), w, h);
       const rgba = sc.read(t, w, h);
       const out = new Float32Array(w * h * 3);
@@ -1567,19 +1568,19 @@ export function regionsGpu(gpu, fellBack = () => {}) {
     }),
 
     // the guided filter of a depth map on the picture's brightness (core/segments.js guidedFilterColor): Lab and the filter, on the card
-    guidedFilterRgb: guard('Filtering the depth', (sc, depth, rgb, w, h, r = 5, eps = 0.003) => {
+    guidedFilterRgb: guard(tr('filtering_the_depth'), (sc, depth, rgb, w, h, r = 5, eps = 0.003) => {
       const labT = sc.lab(sc.up3(w, h, rgb), w, h);
       return sc.readRed(sc.guidedFilter(sc.upR(w, h, depth), labT, w, h, r, eps), w, h);
     }),
 
     // the objects of a photo from the model's masks, on the card (see Scope.findObjects)
-    findObjects: guard('Finding objects', (sc, masks, mw, mh, outW, outH, opts) => sc.findObjects(masks, mw, mh, outW, outH, opts)),
+    findObjects: guard(tr('finding_objects'), (sc, masks, mw, mh, outW, outH, opts) => sc.findObjects(masks, mw, mh, outW, outH, opts)),
 
     // the object model's input, made on the card (see Scope.segmentInput)
-    segInput: guard('Preparing the picture for the object model', (sc, rgb, w, h) => sc.segmentInput(sc.up3(w, h, rgb), w, h)),
+    segInput: guard(tr('preparing_the_picture_for_the_object'), (sc, rgb, w, h) => sc.segmentInput(sc.up3(w, h, rgb), w, h)),
 
     // the SLIC labels of a Lab picture, for checking against the CPU
-    slicLabels: guard('Finding superpixels', (sc, lab, w, h, count = 2500, compactness = 8) => {
+    slicLabels: guard(tr('finding_superpixels'), (sc, lab, w, h, count = 2500, compactness = 8) => {
       const sl = sc.slic(sc.up3(w, h, lab), w, h, count, compactness);
       return sc.readRed(sl.label, w, h);
     }),

@@ -11,6 +11,7 @@
 import { halfSize } from './l16fusion.js';
 import { cameraModel } from './l16geometry.js';
 import { relativePose, depthGroup } from './l16depth.js';
+import { tr } from '../i18n.js';
 
 const NEAR = 200;
 const FAR = 640000;
@@ -611,9 +612,9 @@ export function setL16ClassicSmoothGpu(f) {
 export function classicDepth(bytes, parsed, options = {}, onProgress = () => {}) {
   const refId = options.ref || parsed.header.image_reference_camera;
   const group = options.modules || depthGroup(parsed, refId);
-  if (!group.length) throw new Error('No other camera module of the same kind to measure depth with');
+  if (!group.length) throw new Error(tr('no_other_camera_module_of_the'));
   const opts = { black: options.black ?? 42, white: options.white ?? 1023, gains: options.gains || [1, 1, 1], hot: options.hot ?? true };
-  onProgress('Reading the camera pictures', 0);
+  onProgress(tr('reading_the_camera_pictures'), 0);
   const ids = [refId, ...group];
   const frames = ids.map((id) => parsed.modules[id][0]);
   const cams = frames.map((f) => cameraModel(parsed.header, f));
@@ -645,7 +646,7 @@ export function classicDepth(bytes, parsed, options = {}, onProgress = () => {})
       const pics = frames.map((f, k) => {
         // (left on the graphics card where it is made there: the views are made from it there)
         const pic = halfSize(bytes, f, { ...opts, keep: true });
-        onProgress('Reading the camera pictures', (0.1 * (k + 1)) / frames.length);
+        onProgress(tr('reading_the_camera_pictures'), (0.1 * (k + 1)) / frames.length);
         return { rgb: pic.rgb || null, tex: pic.tex || null, w: pic.width, h: pic.height, dist: cams[k].distort.params || null, mono: monoOf(f), luma: LUMA, axisU: U, axisV: V };
       });
       const v = costOnCard.views(pics);
@@ -682,7 +683,7 @@ export function classicDepth(bytes, parsed, options = {}, onProgress = () => {})
       o.img = filtered(pic);
       o.iw = pic.w;
       o.ih = pic.h;
-      onProgress('Reading the camera pictures', (0.1 * (k + 1)) / others.length);
+      onProgress(tr('reading_the_camera_pictures'), (0.1 * (k + 1)) / others.length);
     });
   };
   if (!card) {
@@ -706,7 +707,7 @@ export function classicDepth(bytes, parsed, options = {}, onProgress = () => {})
     L.skip = skipMask(sc <= 2, L.w, L.h);
     Object.assign(L, ranges(L, prev, planes.length));
     const share = sc === 2 ? [0.3, 0.7] : [0.1 + 0.05 * li, 0.05];
-    result = runLayer(ctx, L, (p) => onProgress('Measuring depth', share[0] + share[1] * p));
+    result = runLayer(ctx, L, (p) => onProgress(tr('measuring_depth'), share[0] + share[1] * p));
     prev = { w: L.w, h: L.h, depth: result.depth, skip: L.skip };
   });
   if (ctx.card) ctx.card.close();
@@ -714,6 +715,6 @@ export function classicDepth(bytes, parsed, options = {}, onProgress = () => {})
   const h = prev.h;
   const invZ = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) invZ[i] = 1 / result.depth[i];
-  onProgress('Depth measured', 1);
+  onProgress(tr('depth_measured'), 1);
   return { width: w, height: h, scale: 4, ref: refId, modules: group, focalPx: K[0], K, invZ, confidence: result.confidence, steps: planes.length, near: NEAR, far: FAR, style: 'classic' };
 }

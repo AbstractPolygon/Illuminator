@@ -14,6 +14,7 @@ import { DEPTH_CBCA, DEPTH_EDGE, DEPTH_TRWS, DEPTH_LCOST, depthColorGuide, media
 import { DEPTH_PASSES, viewColors } from '../core/depthmatch.js';
 import { ENGINE_AGG, ENGINE_MRF } from '../core/enginedepth.js';
 import { mapF32, nthSmallestPair } from '../core/typed.js';
+import { tr } from '../i18n.js';
 
 const MAX_VIEWS = 64;
 // The most labels the engine's range can come to: -35 up to its top (at most 100), padded to a multiple of four.
@@ -880,7 +881,7 @@ export function engineSolveGpu(gpu, volume, guide, w, h, labels, onProgress = ()
     const shape = work.atlasShape(L / 4);
     // seven atlases of four-label tiles (the costs, four message arrays and two sweep buffers): about 270 MB for 44 labels, 800 MB for the most (136)
     const need = 7 * shape.width * shape.height * 16;
-    if (!fitsMemory('vram', need)) throw new Error(memoryProblem('vram', need, 'Solving the depth', 'Raise the video memory limit in Settings > Memory.'));
+    if (!fitsMemory('vram', need)) throw new Error(memoryProblem('vram', need, tr('solving_the_depth'), tr('raise_the_video_memory_limit_in')));
     const big = solverSet(work, shape);
     const fullscreen = (prog, target) => {
       gpu.target(target, w, h);

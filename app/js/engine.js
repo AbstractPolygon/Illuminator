@@ -1,4 +1,5 @@
 // Promise wrapper around the decoding worker.
+import { tr, sendWords } from './i18n.js';
 
 export class Engine {
   // cpu: a worker without the graphics card (the speed report's benchmark).
@@ -14,11 +15,11 @@ export class Engine {
   // Test hook: ?cpu on the page renders without the GPU.
   start() {
     const cpu = this.cpuOnly || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('cpu'));
-    const worker = new Worker(new URL(`./worker.js${cpu ? '?cpu' : ''}`, import.meta.url), { type: 'module' });
+    const worker = sendWords(new Worker(new URL(`./worker.js${cpu ? '?cpu' : ''}`, import.meta.url), { type: 'module' }));
     this.worker = worker;
     worker.onmessage = (event) => { if (worker === this.worker) this.dispatch(event.data); };
-    worker.onerror = (event) => this.fail(worker, event.message || 'The rendering worker stopped', event);
-    worker.onmessageerror = (event) => this.fail(worker, 'The rendering worker sent a message that could not be read', event);
+    worker.onerror = (event) => this.fail(worker, event.message || tr('the_rendering_worker_stopped'), event);
+    worker.onmessageerror = (event) => this.fail(worker, tr('the_rendering_worker_sent_a_message'), event);
   }
 
   // The worker died or broke: every request waiting for it fails now (nothing else would answer it), and the next request starts a fresh worker. The photo that was open

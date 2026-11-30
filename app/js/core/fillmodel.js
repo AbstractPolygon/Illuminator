@@ -10,6 +10,7 @@
 import { loadOrt } from './ortload.js';
 import { sha256Hex } from './upscalemodels.js';
 import { aiUpscaleAvailable } from './aiupscale.js';
+import { tr } from '../i18n.js';
 
 const CACHE = 'illuminator-fill-models-v1';
 
@@ -47,9 +48,9 @@ export async function removeFillModel(model = FILL_MODEL) {
 // Downloads the model (`onProgress(0..1)`), checks it and keeps it. Throws when it cannot be downloaded or is not the file expected; nothing is kept then.
 export async function downloadFillModel(onProgress = () => {}, model = FILL_MODEL) {
   const cache = await openCache();
-  if (!cache) throw new Error('This browser cannot keep downloaded models.');
+  if (!cache) throw new Error(tr('this_browser_cannot_keep_downloaded_models'));
   const res = await fetch(model.url);
-  if (!res.ok) throw new Error(`Could not download ${model.name}: ${res.status}`);
+  if (!res.ok) throw new Error(tr('could_not_download_name_status', { name: model.name, status: res.status }));
   const total = +res.headers.get('content-length') || model.size;
   const parts = [];
   let got = 0;
@@ -67,14 +68,14 @@ export async function downloadFillModel(onProgress = () => {}, model = FILL_MODE
     bytes.set(p, at);
     at += p.length;
   }
-  if (bytes.length !== model.size || (await sha256Hex(bytes)) !== model.sha256) throw new Error(`${model.name} did not download correctly. Try again.`);
+  if (bytes.length !== model.size || (await sha256Hex(bytes)) !== model.sha256) throw new Error(tr('name_did_not_download_correctly_try', { name: model.name }));
   await cache.put(model.url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream', 'x-sha256': model.sha256 } }));
 }
 
 async function readFillModel(model = FILL_MODEL) {
   const cache = await openCache();
   const hit = cache && (await cache.match(model.url));
-  if (!hit || hit.headers.get('x-sha256') !== model.sha256) throw new Error(`${model.name} is not downloaded (Settings > Fill model).`);
+  if (!hit || hit.headers.get('x-sha256') !== model.sha256) throw new Error(tr('name_is_not_downloaded_settings_fill', { name: model.name }));
   return new Uint8Array(await hit.arrayBuffer());
 }
 
@@ -186,6 +187,6 @@ export async function fillPicture(img, holes, { grow = 2 } = {}) {
   const { image, mask: m } = fillInputs(data.data, mask, w, h);
   const r = await s.run({ image: new ort.Tensor('uint8', image, [1, 3, h, w]), mask: new ort.Tensor('uint8', m, [1, 1, h, w]) });
   const result = r[s.outputNames[0]];
-  if (!result || result.dims[2] !== h || result.dims[3] !== w) throw new Error('The fill model returned a picture of another size.');
+  if (!result || result.dims[2] !== h || result.dims[3] !== w) throw new Error(tr('the_fill_model_returned_a_picture'));
   return new ImageData(fillOutput(data.data, result.data, mask, w, h), w, h);
 }

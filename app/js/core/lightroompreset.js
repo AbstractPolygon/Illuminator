@@ -3,6 +3,7 @@
 // reduction. What has none (hue and luminance of each color, sharpening, vignette, defringe, split toning, the parametric curve) is listed in `skipped`.
 
 import { clamp01 } from './helpers.js';
+import { tr } from '../i18n.js';
 
 const attr = (text, name) => {
   const m = new RegExp(`crs:${name}\\s*=\\s*"([^"]*)"`).exec(text);
@@ -26,17 +27,17 @@ function curveOf(text) {
 }
 
 const SKIPPED = [
-  ['hue and luminance of each color', /(HueAdjustment|LuminanceAdjustment)\w+="(?!0")[^"]*"/],
-  ['sharpening', /Sharpness="(?!0")/],
-  ['vignette', /VignetteAmount="(?!0")/],
-  ['defringe', /Defringe\w+Amount="(?!0")/],
-  ['split toning', /SplitToning\w*Saturation="(?!0")/],
-  ['parametric curve', /Parametric(Shadows|Darks|Lights|Highlights)="(?!0")/],
+  ['hue_and_luminance_of_each_color', /(HueAdjustment|LuminanceAdjustment)\w+="(?!0")[^"]*"/],
+  ['lr_sharpening', /Sharpness="(?!0")/],
+  ['lr_vignette', /VignetteAmount="(?!0")/],
+  ['lr_defringe', /Defringe\w+Amount="(?!0")/],
+  ['split_toning', /SplitToning\w*Saturation="(?!0")/],
+  ['parametric_curve', /Parametric(Shadows|Darks|Lights|Highlights)="(?!0")/],
 ];
 
 // Returns { look: { format, version, name, process, details }, skipped: [what had no control] }.
-export function xmpToLook(text, name = 'Preset') {
-  if (!/<x:xmpmeta/.test(text) || !/crs:/.test(text)) throw new Error('This is not a Lightroom preset');
+export function xmpToLook(text, name = tr('preset')) {
+  if (!/<x:xmpmeta/.test(text) || !/crs:/.test(text)) throw new Error(tr('this_is_not_a_lightroom_preset'));
   const process = {};
   const details = {};
   const set = (group, id, value, scale = 1) => {
@@ -69,6 +70,6 @@ export function xmpToLook(text, name = 'Preset') {
   set(process, 'hue-magenta', mean(sat('Purple'), sat('Magenta')));
   set(details, 'nr-luminance', num(text, 'LuminanceSmoothing'));
   set(details, 'nr-color', num(text, 'ColorNoiseReduction'));
-  const skipped = SKIPPED.filter(([, re]) => re.test(text)).map(([what]) => what);
+  const skipped = SKIPPED.filter(([, re]) => re.test(text)).map(([what]) => tr(what));
   return { look: { format: 'illuminator-look', version: 1, name, process, details }, skipped };
 }

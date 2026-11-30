@@ -10,6 +10,7 @@ import { decodeFrame } from './lri.js';
 import { cameraModel } from './l16geometry.js';
 import { relativePose } from './l16depth.js';
 import { bilinear3 as bilinear, boxBlur, l16Luma as luma } from './helpers.js';
+import { tr } from '../i18n.js';
 
 // Linear 0..1 full size RGB of a module's frame: black level removed, demosaiced, white balance gains applied. Float32Array(3 * w * h).
 // `win` ({ x0, y0, w, h }) limits the work to a window of the frame (returned at that size, from the sensor's pixels around it); `rawCache` (a Map kept by the caller) keeps
@@ -779,7 +780,7 @@ export function fuse(bytes, parsed, depth, { black = 42, white = 1023, gains = [
   const refFrame = parsed.modules[refId][0];
   const refCam = cameraModel(parsed.header, refFrame);
   const opts = { black, white, gains, hot };
-  onProgress('Developing the pictures', 0.02);
+  onProgress(tr('developing_the_pictures'), 0.02);
   const S = grid;
   const load = (frame) => (S === 1 ? demosaic(bytes, frame, opts) : halfSize(bytes, frame, opts));
   // (the half size reference kept on the graphics card where the merge is made there: laid on its grid there)
@@ -842,7 +843,7 @@ export function fuse(bytes, parsed, depth, { black = 42, white = 1023, gains = [
   const merged = {};
   let n = 0;
   for (const id of donors) {
-    onProgress('Merging the cameras', 0.1 + (0.85 * n) / Math.max(1, donors.length));
+    onProgress(tr('merging_the_cameras'), 0.1 + (0.85 * n) / Math.max(1, donors.length));
     n++;
     const cam = cameraModel(parsed.header, parsed.modules[id][0]);
     const rel = relativePose(refCam, cam);
@@ -950,7 +951,7 @@ export function fuse(bytes, parsed, depth, { black = 42, white = 1023, gains = [
     }
     merged[id] = agreed / (W * H);
   }
-  onProgress('Merging the cameras', 0.97);
+  onProgress(tr('merging_the_cameras'), 0.97);
   if (kept) {
     try {
       card.end({ out, weight });

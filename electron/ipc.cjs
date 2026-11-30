@@ -6,6 +6,7 @@
 
 const { isInside, resolveInside } = require('./paths.cjs');
 const { PHOTO_FILE, PHOTO_EXTENSIONS } = require('./photoformats.cjs');
+const { tr } = require('./i18n.cjs');
 
 const notFound = (err) => err && (err.code === 'ENOENT' || err.code === 'ENOTDIR');
 
@@ -95,7 +96,7 @@ function createIpc(deps) {
   async function checkAllowed(file) {
     const p = path.resolve(file);
     if (allowed.has(p)) return p;
-    const message = 'This file was not opened in Illuminator.';
+    const message = tr('this_file_was_not_opened_in');
     if (isInside(libraryDir(), p, platform)) {
       await contained(libraryDir(), p, message, false);
       return p;
@@ -139,7 +140,7 @@ function createIpc(deps) {
 
   function findCamera(id) {
     const c = getCameras().find((x) => x.id === id);
-    if (!c) throw new Error('That camera is no longer connected.');
+    if (!c) throw new Error(tr('that_camera_is_no_longer_connected'));
     return c;
   }
 
@@ -148,11 +149,11 @@ function createIpc(deps) {
       // `options` picks another kind of file (camera calibration backups).
       const kind = options && options.kind === 'calibration';
       const res = await dialog.showOpenDialog(...withWin({
-        title: kind ? 'Add camera calibration data' : 'Open photos',
+        title: kind ? tr('add_camera_calibration_data') : tr('open_photos'),
         properties: kind ? ['openFile'] : ['openFile', 'multiSelections'],
         filters: kind
-          ? [{ name: 'Camera calibration backup', extensions: ['tar', 'TAR'] }]
-          : [{ name: 'Photos and album archives', extensions: [...PHOTO_EXTENSIONS, 'xmp', 'zip'].flatMap((e) => [e, e.toUpperCase()]) }],
+          ? [{ name: tr('camera_calibration_backup'), extensions: ['tar', 'TAR'] }]
+          : [{ name: tr('photos_and_album_archives'), extensions: [...PHOTO_EXTENSIONS, 'xmp', 'zip'].flatMap((e) => [e, e.toUpperCase()]) }],
       }));
       if (res.canceled) return [];
       res.filePaths.forEach(allow);
@@ -167,7 +168,7 @@ function createIpc(deps) {
     'read-range': async (file, offset, length) => {
       // Numbers only: NaN or a string would make the buffer allocation throw an unhelpful error.
       const valid = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
-      if (!valid(offset) || !valid(length)) throw new Error('Invalid read range.');
+      if (!valid(offset) || !valid(length)) throw new Error(tr('invalid_read_range'));
       const reader = await camera.fileReader(await checkAllowed(file));
       try {
         return await reader.read(Math.floor(offset), Math.floor(length));
@@ -216,7 +217,7 @@ function createIpc(deps) {
     //   neither: the ports the camera has open are reported, for working out how it talks.
     'camera-wifi-connect': async ({ network = '', password = '', join = true } = {}) => {
       if (join) {
-        if (!network) throw new Error('Choose the camera\'s Wi-Fi network.');
+        if (!network) throw new Error(tr('choose_the_camera_s_wi_fi'));
         await wifiJoin.joinNetwork(String(network), String(password));
       }
       let entry = null;
@@ -238,12 +239,12 @@ function createIpc(deps) {
       if (adb) {
         await camera.adbConnectWifi(adb.host);
         scanSoon();
-        return { id: `adb:${adb.host}:5555`, label: 'Lytro camera (Android debugging over Wi-Fi)', count: null, via: 'adb' };
+        return { id: `adb:${adb.host}:5555`, label: tr('lytro_camera_android_debugging_over_wi'), count: null, via: 'adb' };
       }
       const seen = probed.filter((p) => p.open.length).map((p) => `${p.host}: ${p.open.join(', ')}`);
       throw new Error(seen.length
-        ? `This computer is on the camera's network, but the camera did not answer the way Illuminator knows. Open ports: ${seen.join('; ')}. Please send this message, so the camera can be supported.`
-        : 'No camera answered on this network. Is the camera\'s Wi-Fi on, and is this computer joined to the camera\'s network?');
+        ? tr('this_computer_is_on_the_camera', { value: seen.join('; ') })
+        : tr('no_camera_answered_on_this_network'));
     },
     'camera-wifi-disconnect': async (id) => {
       const done = await camera.disconnectWifi(String(id || ''));
@@ -291,7 +292,7 @@ function createIpc(deps) {
 
     'choose-library-dir': async () => {
       const res = await dialog.showOpenDialog(...withWin({
-        title: 'Choose library location',
+        title: tr('choose_library_location'),
         defaultPath: libraryDir(),
         properties: ['openDirectory', 'createDirectory'],
       }));
@@ -309,7 +310,7 @@ function createIpc(deps) {
 
     'add-library': async () => {
       const res = await dialog.showOpenDialog(...withWin({
-        title: 'Add a library folder',
+        title: tr('add_a_library_folder'),
         defaultPath: libraryDir(),
         properties: ['openDirectory', 'createDirectory'],
       }));
@@ -323,7 +324,7 @@ function createIpc(deps) {
 
     'switch-library': async (dir) => {
       const entry = libraryList().list.find((l) => sameDir(l.dir, dir));
-      if (!entry) throw new Error('That library is not in the list');
+      if (!entry) throw new Error(tr('that_library_is_not_in_the'));
       rememberLibrary(entry.dir);
       settings().libraryDir = entry.dir;
       await saveSettings();
@@ -332,9 +333,9 @@ function createIpc(deps) {
 
     'rename-library': async (dir, name) => {
       const clean = String(name || '').trim().slice(0, 60);
-      if (!clean) throw new Error('A library needs a name');
+      if (!clean) throw new Error(tr('a_library_needs_a_name'));
       const entry = libraryList().list.find((l) => sameDir(l.dir, dir));
-      if (!entry) throw new Error('That library is not in the list');
+      if (!entry) throw new Error(tr('that_library_is_not_in_the'));
       rememberLibrary(entry.dir, clean);
       await saveSettings();
       return libraryList();
@@ -342,7 +343,7 @@ function createIpc(deps) {
 
     'remove-library': async (dir) => {
       const cur = libraryList();
-      if (sameDir(cur.current, dir)) throw new Error('Switch to another library first');
+      if (sameDir(cur.current, dir)) throw new Error(tr('switch_to_another_library_first'));
       if (!cur.list.some((l) => sameDir(l.dir, dir))) return cur;
       settings().libraries = cur.list.filter((l) => !sameDir(l.dir, dir)).map(({ dir: d, name }) => ({ dir: d, name }));
       await saveSettings();
@@ -454,7 +455,7 @@ function createIpc(deps) {
     // { permanent: true } (after asking the person). The app's scratch folders (Staging, dot folders) are never worth keeping and are removed outright.
     'lib-remove': async (rel, options) => {
       const p = await inLibrary(rel, false);
-      if (p === path.resolve(libraryDir())) throw new Error('Will not remove the library itself');
+      if (p === path.resolve(libraryDir())) throw new Error(tr('will_not_remove_the_library_itself'));
       const scratch = /^\/*(\.|Staging(\/|$))/.test(String(rel || ''));
       if (scratch || (options && options.permanent === true)) {
         await fsp.rm(p, { recursive: true, force: true });
@@ -464,7 +465,7 @@ function createIpc(deps) {
         await shell.trashItem(p);
       } catch (err) {
         if (notFound(err) || !fs.existsSync(p)) return;
-        throw new Error(`${path.basename(p)} could not be moved to the trash (${err.message}), so it was not deleted. Delete it permanently instead?`);
+        throw new Error(tr('basename_could_not_be_moved_to', { basename: path.basename(p), message: err.message }));
       }
     },
 
@@ -474,7 +475,7 @@ function createIpc(deps) {
     'pick-folder': async (title) => {
       const mac = (deps.platform || process.platform) === 'darwin';
       const res = await dialog.showOpenDialog(...withWin({
-        title: title || 'Choose a folder',
+        title: title || tr('choose_a_folder'),
         properties: mac ? ['openDirectory', 'openFile'] : ['openDirectory'],
         ...(mac ? { defaultPath: app.getPath('pictures') } : {}),
       }));
@@ -504,7 +505,7 @@ function createIpc(deps) {
     // The folder renders are saved to (Settings > Saving renders, and the render queue's): chosen in a dialog and kept in the settings, so it is there after a
     // restart; the page may write only there.
     'choose-output-folder': async () => {
-      const res = await dialog.showOpenDialog(...withWin({ title: 'Choose where renders are saved', properties: ['openDirectory', 'createDirectory'] }));
+      const res = await dialog.showOpenDialog(...withWin({ title: tr('choose_where_renders_are_saved'), properties: ['openDirectory', 'createDirectory'] }));
       if (res.canceled || !res.filePaths.length) return null;
       const dir = path.resolve(res.filePaths[0]);
       outputFolders.add(dir);
@@ -533,7 +534,7 @@ function createIpc(deps) {
 
     'write-output': async (folder, name, bytes) => {
       const dir = path.resolve(String(folder));
-      if (!outputFolders.has(dir)) throw new Error('That folder was not chosen in this session.');
+      if (!outputFolders.has(dir)) throw new Error(tr('that_folder_was_not_chosen_in'));
       const base = path.basename(String(name)) || 'picture';
       const dot = base.lastIndexOf('.');
       const stem = dot > 0 ? base.slice(0, dot) : base;

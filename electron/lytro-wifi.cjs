@@ -14,6 +14,7 @@
 // answers in order and has one loaded item.
 
 const net = require('node:net');
+const { tr } = require('./i18n.cjs');
 
 const SYNC = 0xfaaa55af;
 const HEADER = 28;
@@ -26,7 +27,7 @@ const MAX_ANSWER = 64 * 1024 * 1024;
 
 // The 28 byte header and the command block of a request.
 function frame(cdb, length, hasData) {
-  if (cdb.length !== 16) throw new Error('A camera command is 16 bytes');
+  if (cdb.length !== 16) throw new Error(tr('a_camera_command_is_16_bytes'));
   const h = Buffer.alloc(HEADER);
   h.writeUInt32LE(SYNC, 0);
   h.writeUInt32LE(length >>> 0, 4);
@@ -69,7 +70,7 @@ class AnswerReader {
       const timer = setTimeout(() => {
         // A late answer would be taken for the answer to the next request: the connection is over.
         this.waiting = null;
-        const err = new Error('The camera did not answer in time');
+        const err = new Error(tr('the_camera_did_not_answer_in'));
         this.failed = err;
         if (this.onFail) this.onFail(err);
         reject(err);
@@ -84,9 +85,9 @@ class AnswerReader {
     const all = this.chunks.length === 1 ? this.chunks[0] : Buffer.concat(this.chunks);
     this.chunks = [all];
     const sync = all.readUInt32LE(0);
-    if (sync !== SYNC) return this.fail(new Error(`The camera's answer does not start as expected (${sync.toString(16)})`));
+    if (sync !== SYNC) return this.fail(new Error(tr('the_camera_s_answer_does_not', { value: sync.toString(16) })));
     const length = all.readUInt32LE(4);
-    if (length > MAX_ANSWER) return this.fail(new Error(`The camera's answer says it is ${length} bytes long`));
+    if (length > MAX_ANSWER) return this.fail(new Error(tr('the_camera_s_answer_says_it', { value: length })));
     if (all.length < HEADER + length) return;
     const answer = { flags: all.readUInt32LE(8), cdb: Buffer.from(all.subarray(12, HEADER)), data: Buffer.from(all.subarray(HEADER, HEADER + length)) };
     const rest = all.subarray(HEADER + length);
@@ -104,8 +105,8 @@ function socketTransport(socket, log = () => {}, { answerTimeoutMs = ANSWER_TIME
   const reader = new AnswerReader();
   reader.onFail = () => socket.destroy();
   socket.on('data', (chunk) => reader.push(chunk));
-  socket.on('error', (err) => reader.fail(new Error(`The Wi-Fi connection to the camera failed: ${err.message}`)));
-  socket.on('close', () => reader.fail(new Error('The camera closed the Wi-Fi connection')));
+  socket.on('error', (err) => reader.fail(new Error(tr('the_wi_fi_connection_to_the', { message: err.message }))));
+  socket.on('close', () => reader.fail(new Error(tr('the_camera_closed_the_wi_fi'))));
   let queue = Promise.resolve();
   const exchange = (head, data) => {
     const run = queue.then(async () => {
@@ -140,7 +141,7 @@ async function connect({ host = DEFAULT_HOST, port = DEFAULT_PORT, connectTimeou
     const s = net.createConnection({ host, port });
     const timer = setTimeout(() => {
       s.destroy();
-      reject(new Error(`No camera answered at ${host}. Is this computer on the camera's Wi-Fi network?`));
+      reject(new Error(tr('no_camera_answered_at_host_is', { host })));
     }, connectTimeoutMs);
     s.once('connect', () => {
       clearTimeout(timer);
@@ -148,7 +149,7 @@ async function connect({ host = DEFAULT_HOST, port = DEFAULT_PORT, connectTimeou
     });
     s.once('error', (err) => {
       clearTimeout(timer);
-      reject(new Error(`Could not reach a camera at ${host}: ${err.message}. Is this computer on the camera's Wi-Fi network?`));
+      reject(new Error(tr('could_not_reach_a_camera_at', { host, message: err.message })));
     });
   });
   socket.setNoDelay(true);

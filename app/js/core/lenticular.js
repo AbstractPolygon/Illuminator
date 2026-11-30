@@ -8,6 +8,7 @@
 // Pure functions on RGBA pixel arrays; the page renders the pictures and draws the labels (ui/lenticular.js).
 
 import { pngChunk } from './png16.js';
+import { tr } from '../i18n.js';
 
 // The largest print made, in pixels (an RGBA copy of it is held in memory): a side, and the area.
 export const MAX_SIDE = 32000;
@@ -22,17 +23,17 @@ export function lenticularPlan({ lpi, dpi, pitch, width, height }) {
   pitch = pitch === '' || pitch == null || !(+pitch > 0) ? lpi : +pitch;
   width = +width;
   height = +height;
-  if (!(lpi > 0)) throw new Error('Enter the lens sheet\'s lenses per inch (LPI), as printed on the sheet or its box.');
-  if (!(dpi > 0)) throw new Error('Enter the printer\'s resolution in dots per inch (DPI).');
-  if (!(width > 0) || !(height > 0)) throw new Error('Enter the print\'s width and height in inches.');
-  if (Math.abs(pitch - lpi) > lpi * 0.1) throw new Error(`The measured pitch (${pitch}) is far from the sheet's ${lpi} LPI: enter the value of the clearest band of the pitch test.`);
+  if (!(lpi > 0)) throw new Error(tr('enter_the_lens_sheet_s_lenses'));
+  if (!(dpi > 0)) throw new Error(tr('enter_the_printer_s_resolution_in'));
+  if (!(width > 0) || !(height > 0)) throw new Error(tr('enter_the_print_s_width_and'));
+  if (Math.abs(pitch - lpi) > lpi * 0.1) throw new Error(tr('the_measured_pitch_pitch_is_far', { pitch, lpi }));
   const views = Math.round(dpi / lpi);
-  if (views < 2) throw new Error(`At ${dpi} DPI a ${lpi} LPI sheet has room for only one picture under each lens: choose a higher printer resolution or a coarser sheet.`);
-  if (views > MAX_VIEWS) throw new Error(`${views} pictures under each lens is more than the ${MAX_VIEWS} the app makes: choose a lower printer resolution.`);
+  if (views < 2) throw new Error(tr('at_dpi_dpi_a_lpi_lpi', { dpi, lpi }));
+  if (views > MAX_VIEWS) throw new Error(tr('views_pictures_under_each_lens_is', { views, MAX_VIEWS }));
   const w = Math.round(width * dpi);
   const h = Math.round(height * dpi);
   if (w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_AREA) {
-    throw new Error(`A ${width} × ${height} inch print at ${dpi} DPI is ${w} × ${h} pixels, more than the app can make at once. Choose a smaller print or a lower printer resolution.`);
+    throw new Error(tr('a_width_height_inch_print_at', { width, height, dpi, w, h }));
   }
   return { views, width: w, height: h, pitch, dpi, lpi };
 }
@@ -160,7 +161,7 @@ export function pitchTest({ lpi, dpi, width, height, axis = 'x', step = 0.1, cou
         for (let y = 0; y < H; y++) if (black(map[y])) data.fill(0, (y * W + a) * 4, (y * W + a) * 4 + 3);
       }
     }
-    const text = `${p.toFixed(2)} LPI`;
+    const text = tr('value_lpi', { value: p.toFixed(2) });
     labels.push(axis === 'x' ? { x: 0, y: start, w: W, h: label, text } : { x: start, y: 0, w: end - start, h: label, text, vertical: true });
   }
   return { width: W, height: H, data, labels, views: n };

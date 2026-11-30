@@ -38,7 +38,7 @@ const BUILDS = [
   { re: /-win-arm64\.exe$/, os: 'win', arch: 'arm64', name: tr('windows'), detail: tr('arm_such_as_snapdragon') },
   { re: /-mac-arm64\.dmg$/, os: 'mac', arch: 'arm64', name: 'macOS', detail: tr('apple_silicon') },
   { re: /-mac-x64\.dmg$/, os: 'mac', arch: 'x64', name: 'macOS', detail: tr('intel') },
-  { re: /-linux-amd64\.deb$/, os: 'linux', arch: 'x64', name: tr('linux'), detail: '.deb for Debian and Ubuntu' },
+  { re: /-linux-amd64\.deb$/, os: 'linux', arch: 'x64', name: tr('linux'), detail: tr('deb_for_debian_and_ubuntu') },
   { re: /-linux-x86_64\.AppImage$/, os: 'linux', arch: 'x64', name: tr('linux'), detail: tr('appimage_for_other_distributions') },
 ];
 

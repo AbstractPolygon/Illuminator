@@ -200,7 +200,7 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
     });
     // Desktop only: the photo's folder in the library, in the system's file manager.
     if (native && native.library && native.library.open) {
-      const fileManager = /Mac/i.test(navigator.platform) ? tr('finder') : /Win/i.test(navigator.platform) ? tr('explorer') : 'file manager';
+      const fileManager = /Mac/i.test(navigator.platform) ? tr('finder') : /Win/i.test(navigator.platform) ? tr('explorer') : tr('file_manager');
       items.push({ label: tr('open_in_filemanager', { fileManager }), action: () => native.library.open(`Photos/${photo.master || photo.id}`).catch((err) => console.warn('Could not open the photo folder', err)) });
     }
     items.push('-');
@@ -229,8 +229,8 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
         const remove = () => removePhotos([photo]);
         if (!state.lib.persistent) return remove();
         const copies = state.lib.photos.filter((p) => p.master === photo.id).length;
-        const withCopies = copies ? tr('its_value_deleted_too', { value: copies === 1 ? 'virtual copy is' : tr('copies_virtual_copies_are', { copies }) }) : '';
-        return confirmInMenu(`Delete ${photo.name} from the library? ${where}${withCopies}`, tr('delete_2'), remove);
+        const withCopies = copies ? tr('its_value_deleted_too', { value: copies === 1 ? tr('virtual_copy_is') : tr('copies_virtual_copies_are', { copies }) }) : '';
+        return confirmInMenu(tr('delete_name_from_the_library', { name: photo.name, where, copies: withCopies }), tr('delete_2'), remove);
       },
     });
     showMenu(button, items, at);

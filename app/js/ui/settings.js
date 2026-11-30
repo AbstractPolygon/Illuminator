@@ -58,7 +58,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     showGrid(true);
     const withEdits = entries.filter((e) => e.sidecar).length;
     showNotice(tr('added_value_photo_value2_from_name', { value: added.length, value2: added.length === 1 ? '' : 's', name: picked.name, name2: album.name }),
-      withEdits ? tr('value_lytro_desktop_edits_applied_when', { value: withEdits === 1 ? tr('one_carries') : tr('withedits_carry', { withEdits }), value2: withEdits === 1 ? 'it is' : 'each is' }) : '');
+      withEdits ? tr('value_lytro_desktop_edits_applied_when', { value: withEdits === 1 ? tr('one_carries') : tr('withedits_carry', { withEdits }), value2: withEdits === 1 ? tr('it_is') : tr('each_is') }) : '');
     startNoticeTimer();
   }
 
@@ -100,7 +100,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     for (const k of kept) {
       const li = document.createElement('li');
       const name = document.createElement('span');
-      name.textContent = `Camera ${k.serial}${k.hotPixels ? tr('hot_pixel_list') : ''}${k.whites && k.whites.length ? tr('value_white_images', { value: k.whites.length }) : ''}`;
+      name.textContent = tr('camera_serial_kept', { serial: k.serial, hot: k.hotPixels ? tr('hot_pixel_list') : '', whites: k.whites && k.whites.length ? tr('value_white_images', { value: k.whites.length }) : '' });
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'link';
@@ -127,9 +127,9 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
         measure: (bytes, meta) => engine.request('measureWhite', { bytes: bytes.buffer, meta }, { transfer: [bytes.buffer] }),
       });
       $('cal-note').textContent = tr('added_camera_serial_saved_files_kept', { serial: info.serial, saved: info.saved }) +
-        (info.hotPixels ? tr('its_hot_pixel_list', {  }) : '') +
+        (info.hotPixels ? tr('its_hot_pixel_list') : '') +
         (info.whites.length ? tr('and_value_white_images', { value: info.whites.length }) : '') +
-        '. Photos from this camera use it the next time they are opened.';
+        tr('photos_from_this_camera_use_it_next_time');
       await showCalibrations();
     } catch (err) {
       $('cal-note').textContent = err.message || String(err);

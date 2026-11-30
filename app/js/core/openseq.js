@@ -18,15 +18,17 @@ export function createOpenSequencer() {
   };
 }
 
-// The worker side: an open older than one already received is refused, and an open overtaken while it waits stops at its next check. `message` is the error text.
+// The worker side: an open older than one already received is refused, and an open overtaken while it waits stops at its next check. `message` is the error text, or a function that gives it
+// (so words in the language files are read when the error is made).
 export function createStaleGuard(message) {
+  const text = () => (typeof message === 'function' ? message() : message);
   let newest = -1;
   let token = 0;
   return {
     // Throws for an old request; otherwise returns the open's own checks.
     begin(seq = null) {
       if (seq != null) {
-        if (seq < newest) throw new Error(message);
+        if (seq < newest) throw new Error(text());
         newest = seq;
       }
       const mine = ++token;
@@ -34,7 +36,7 @@ export function createStaleGuard(message) {
       return {
         superseded,
         check() {
-          if (superseded()) throw new Error(message);
+          if (superseded()) throw new Error(text());
         },
       };
     },

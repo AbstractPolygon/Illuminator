@@ -10,6 +10,7 @@
 // The table of contents (LFM) is JSON. It points at content sections by their
 // sha1 reference. Version 1 files use the "picture.frameArray" layout,
 // version 2 files (ILLUM) use "frames" and "views" and put the LFM at the end.
+import { tr } from '../i18n.js';
 
 const FILE_MAGIC = [0x89, 0x4c, 0x46, 0x50, 0x0d, 0x0a, 0x1a, 0x0a];
 const SECTION_TAIL = [0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x00];
@@ -61,7 +62,7 @@ function sectionType(bytes) {
 // Returns [{ type, sha1, offset, length }] where offset points at the data.
 export async function indexSections(reader) {
   const head = await reader.read(0, HEADER_SIZE);
-  if (!isLfp(head)) throw new LfpError('Not a Lytro LFP/LFR file');
+  if (!isLfp(head)) throw new LfpError(tr('not_a_lytro_lfp_lfr_file'));
   const sections = [];
   let pos = HEADER_SIZE;
   while (pos + SECTION_HEADER_SIZE <= reader.size) {
@@ -80,12 +81,12 @@ export async function indexSections(reader) {
     let sha1 = '';
     for (let i = HEADER_SIZE; i < SECTION_HEADER_SIZE && header[i] !== 0; i++) sha1 += String.fromCharCode(header[i]);
     const offset = pos + SECTION_HEADER_SIZE;
-    if (offset + length > reader.size) throw new LfpError(`Truncated section ${sha1 || type}`);
+    if (offset + length > reader.size) throw new LfpError(tr('truncated_section_value', { value: sha1 || type }));
     sections.push({ type, sha1, offset, length });
     pos = offset + length;
     pos = Math.ceil(pos / 16) * 16;
   }
-  if (!sections.length) throw new LfpError('LFP file contains no sections');
+  if (!sections.length) throw new LfpError(tr('lfp_file_contains_no_sections'));
   return sections;
 }
 
@@ -124,7 +125,7 @@ export async function openContainer(reader) {
     if (s.sha1) json.set(s.sha1, parsed);
     if (s.type === 'LFM' && !toc) toc = parsed;
   }
-  if (!toc) throw new LfpError('LFP file has no table of contents');
+  if (!toc) throw new LfpError(tr('lfp_file_has_no_table_of'));
 
   const readSection = async (ref) => {
     const s = bySha.get(ref);

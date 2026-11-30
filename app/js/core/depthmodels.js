@@ -6,6 +6,7 @@
 // What they give is a relative depth (larger = nearer, in no unit); core/depthmodel.js fits it to the measured depth.
 
 import { sha256Hex } from './upscalemodels.js';
+import { tr } from '../i18n.js';
 
 const CACHE = 'illuminator-depth-models-v1';
 
@@ -13,7 +14,7 @@ export const DEPTH_MODELS = [
   {
     id: 'da2-small',
     name: 'Depth Anything V2 Small',
-    note: 'detailed edges, Apache-2.0',
+    get note() { return tr('detailed_edges_apache_2_0'); },
     url: 'https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx',
     size: 99060839,
     sha256: 'afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c',
@@ -25,7 +26,7 @@ export const DEPTH_MODELS = [
   {
     id: 'midas-small',
     name: 'MiDaS v2.1 Small',
-    note: 'fast, MIT',
+    get note() { return tr('fast_mit'); },
     url: 'https://huggingface.co/Heliosoph/midas-small-onnx/resolve/f3a5a5e4c852c7bfac10517767e5b0636cb42b92/midas_v21_small_256.onnx',
     size: 66389153,
     sha256: 'b0a5b3f12625137e626805167907fe0410665bec671685d59daaa2daab19f977',
@@ -64,9 +65,9 @@ export async function removeDepthModel(model) {
 // Downloads a model (`onProgress(0..1)`), checks it and keeps it. Throws when it cannot be downloaded or is not the file expected; nothing is kept then.
 export async function downloadDepthModel(model, onProgress = () => {}) {
   const cache = await openCache();
-  if (!cache) throw new Error('This browser cannot keep downloaded models.');
+  if (!cache) throw new Error(tr('this_browser_cannot_keep_downloaded_models'));
   const res = await fetch(model.url);
-  if (!res.ok) throw new Error(`Could not download ${model.name}: ${res.status}`);
+  if (!res.ok) throw new Error(tr('could_not_download_name_status', { name: model.name, status: res.status }));
   const total = +res.headers.get('content-length') || model.size;
   const parts = [];
   let got = 0;
@@ -84,13 +85,13 @@ export async function downloadDepthModel(model, onProgress = () => {}) {
     bytes.set(p, at);
     at += p.length;
   }
-  if (bytes.length !== model.size || (await sha256Hex(bytes)) !== model.sha256) throw new Error(`${model.name} did not download correctly. Try again.`);
+  if (bytes.length !== model.size || (await sha256Hex(bytes)) !== model.sha256) throw new Error(tr('name_did_not_download_correctly_try', { name: model.name }));
   await cache.put(model.url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream', 'x-sha256': model.sha256 } }));
 }
 
 export async function readDepthModel(model) {
   const cache = await openCache();
   const hit = cache && (await cache.match(model.url));
-  if (!hit || hit.headers.get('x-sha256') !== model.sha256) throw new Error(`${model.name} is not downloaded (Settings > Depth models).`);
+  if (!hit || hit.headers.get('x-sha256') !== model.sha256) throw new Error(tr('name_is_not_downloaded_settings_depth', { name: model.name }));
   return new Uint8Array(await hit.arrayBuffer());
 }

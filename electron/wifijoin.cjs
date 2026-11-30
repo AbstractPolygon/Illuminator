@@ -10,6 +10,7 @@ const { execFile } = require('node:child_process');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { tr } = require('./i18n.cjs');
 
 const run = (cmd, args, { timeout = 20000 } = {}) => new Promise((resolve, reject) => {
   execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
@@ -138,8 +139,8 @@ async function listNetworks({ platform = process.platform, exec = run } = {}) {
 async function joinNetwork(name, password = '', { platform = process.platform, exec = run, tmpdir = os.tmpdir } = {}) {
   name = String(name || '');
   password = String(password || '');
-  if (!name || name.length > 32) throw new Error('Choose the camera\'s Wi-Fi network.');
-  if (password && (password.length < 8 || password.length > 63)) throw new Error('A Wi-Fi password is 8 to 63 characters long.');
+  if (!name || name.length > 32) throw new Error(tr('choose_the_camera_s_wi_fi'));
+  if (password && (password.length < 8 || password.length > 63)) throw new Error(tr('a_wi_fi_password_is_8'));
   if (platform === 'win32') {
     // The profile holds the password: written to a private temporary file, added, then the file is deleted.
     const dir = await fsp.mkdtemp(path.join(tmpdir(), 'illuminator-wifi-'));

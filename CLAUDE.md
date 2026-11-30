@@ -26,7 +26,8 @@
 - **Hosted pages: use the scripts in `scripts/pages/`** (`sync-test-page.mjs` for the test page, `plan-sync.mjs` after editing the plan's text); don't hand-copy files or rebuild the plan's `edit-src` by hand.
 - **Tooltips are short**: one line, about 100 characters at most; detail belongs in the wiki.
 - **The app's words live in the language files** (`app/lang/en.json`; see `docs/translations.md`): new text in the page is a key (`data-t="key"`, `data-t-title="key"`, ...)
-  with its words in `app/lang/en.json`, and code uses `tr('key', { values })` from `app/js/i18n.js`. Never write words into `index.html` itself; `test/i18n.test.mjs` checks it.
+  with its words in `app/lang/en.json`, and code uses `tr('key', { values })` from `app/js/i18n.js` (the desktop app's code: `electron/i18n.cjs`). Never write words into `index.html` itself; `test/i18n.test.mjs` checks it.
+  Outside `main.js` and `ui/`, read words when they are used (in a function or a getter), not in a constant made when the module loads: workers get their words after their modules load.
 - **Gallery images: update the depth renders with the photos.** Whenever a gallery photo is re-rendered, re-render its depth pictures too (Lytro-style depth, Illuminator depth and Lytro's own), so every view of a photo comes from the same release. The tag in the gallery names the version that made each picture (the `version` field per photo in the gallery data); keep it accurate. Lytro's framing is the reference: Lytro's own saved picture (`edof_preview.jpg`) is the same frame as the app's render.
 - **Light L16 support: never name, link or credit the outside project that documents the `.lri` format** (or its author) in commits, code comments, docs, release notes or the website. The owner asked for this explicitly.
 - **About popup credits: name the model, its source and its license only.** No notes on how a model was converted or prepared for the app, and no details such as variant names.

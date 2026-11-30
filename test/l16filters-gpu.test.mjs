@@ -20,7 +20,7 @@ test('the L16 detail filters on the graphics card match the processor’s', asyn
     const hires = await import('/js/core/l16hires.js');
     const { l16FiltersGpu, l16FilterTextures } = await import('/js/gpu/l16filters.js');
     // the processor's filters, from a copy of core/l16hires.js that exports them
-    const code = (await (await fetch('/js/core/l16hires.js')).text()).replace(/from '\.\/([^']+)'/g, (m, f) => `from '${globalThis.location.origin}/js/core/${f}'`);
+    const code = (await (await fetch('/js/core/l16hires.js')).text()).replace(/from '(\.\.?\/[^']+)'/g, (m, f) => `from '${new URL(f, `${globalThis.location.origin}/js/core/`).href}'`);
     const names = ['gaussCpu', 'boxBlur1Cpu', 'localBoundsCpu'];
     const missing = names.filter((n) => !new RegExp(`(function |const )${n}\\b`).test(code));
     if (missing.length) return { missing };

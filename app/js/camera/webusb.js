@@ -8,6 +8,7 @@
 // for that interface on Windows (Zadig).
 
 import { encodeJson, refFor, writeContainer } from '../core/lfp.js';
+import { tr } from '../i18n.js';
 
 export const LYTRO_VENDOR = 0x24cf;
 export const FIRST_GENERATION_PRODUCT = 0x00a1;
@@ -39,7 +40,7 @@ const withTimeout = (promise, what, ms = IO_TIMEOUT_MS, abort = null) => {
       if (abort) {
         try { await abort(); } catch { /* the device may be gone */ }
       }
-      reject(new Error(`${what}: the camera did not answer in time`));
+      reject(new Error(tr('what_the_camera_did_not_answer', { what })));
     }, ms);
   });
   promise.catch(() => {}); // a transfer cancelled by the abort rejects late
@@ -99,16 +100,16 @@ export class WebUsbTransport {
   async out(data) {
     const res = await withTimeout(this.device.transferOut(this.epOut, data), 'send', this.timeoutMs, () => this.abortPending());
     if (res.status === 'stall') await this.clearHalt('out', this.epOut);
-    if (res.status !== 'ok') throw new Error(`USB send failed (${res.status})`);
+    if (res.status !== 'ok') throw new Error(tr('usb_send_failed_status', { status: res.status }));
   }
 
   async in(length) {
     const res = await withTimeout(this.device.transferIn(this.epIn, length), 'receive', this.timeoutMs, () => this.abortPending());
     if (res.status === 'stall') {
       await this.clearHalt('in', this.epIn);
-      throw new Error('USB receive stalled');
+      throw new Error(tr('usb_receive_stalled'));
     }
-    if (res.status === 'babble') throw new Error('USB receive overflowed');
+    if (res.status === 'babble') throw new Error(tr('usb_receive_overflowed'));
     return new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength);
   }
 
@@ -126,9 +127,9 @@ export class WebUsbTransport {
   // One status wrapper, checked to answer command `tag`.
   async readStatus(tag) {
     const csw = await this.in(13);
-    if (csw.length !== 13 || latin1(csw.subarray(0, 4)) !== 'USBS') throw new Error('The camera sent an unexpected status');
+    if (csw.length !== 13 || latin1(csw.subarray(0, 4)) !== 'USBS') throw new Error(tr('the_camera_sent_an_unexpected_status'));
     const got = view(csw).getUint32(4, true);
-    if (got !== tag) throw new Error(`The camera answered another command (status tag ${got}, expected ${tag})`);
+    if (got !== tag) throw new Error(tr('the_camera_answered_another_command_status', { got, tag }));
     return { code: csw[12], residue: view(csw).getUint32(8, true) };
   }
 
@@ -143,9 +144,9 @@ export class WebUsbTransport {
     }
     if (csw.code === 2) {
       await this.resetRecovery();
-      throw new Error('The camera reported a phase error');
+      throw new Error(tr('the_camera_reported_a_phase_error'));
     }
-    if (csw.code !== 0) throw new Error(`The camera refused the command (status ${csw.code})`);
+    if (csw.code !== 0) throw new Error(tr('the_camera_refused_the_command_status', { code: csw.code }));
     return csw;
   }
 
@@ -248,7 +249,7 @@ export class LytroCamera {
     }
     const size = view(await this.query(0, 4)).getUint32(0, true);
     this.log(`load ${type}${name ? ` ${name}` : ''}: ${size} bytes`);
-    if (!size) throw new Error(`The camera has no ${name || type}`);
+    if (!size) throw new Error(tr('the_camera_has_no_value', { value: name || type }));
     const out = new Uint8Array(size);
     let got = 0;
     let empty = 0;
@@ -269,7 +270,7 @@ export class LytroCamera {
       out.set(part.subarray(0, want), got);
       got += Math.min(part.length, want);
     }
-    if (got < size) throw new Error(`The camera sent only ${got} of ${size} bytes of ${name || type}`);
+    if (got < size) throw new Error(tr('the_camera_sent_only_got_of', { got, size, value: name || type }));
     return out;
   }
 
@@ -281,7 +282,7 @@ export class LytroCamera {
   async pictureList() {
     const b = await this.download('picture_list');
     const v = view(b);
-    if (b.length < 12 || v.getUint32(0, true) !== 1) throw new Error('Unexpected picture list from the camera');
+    if (b.length < 12 || v.getUint32(0, true) !== 1) throw new Error(tr('unexpected_picture_list_from_the_camera'));
     const recordsPerItem = v.getUint32(8, true);
     const declared = v.getUint32(4, true);
     const RECORD = declared >= 124 && declared <= 512 ? declared : 128;
@@ -331,7 +332,7 @@ export function candidateInterfaces(infos) {
 }
 
 export function describe(infos) {
-  return infos.map((i) => `${i.number}: class ${i.cls.toString(16)}/${i.sub.toString(16)}/${i.proto.toString(16)} ${KIND_NAMES[i.kind] || 'other'}${i.bulkIn && i.bulkOut ? '' : ' (no bulk endpoints)'}`).join('; ');
+  return infos.map((i) => `${i.number}: class ${i.cls.toString(16)}/${i.sub.toString(16)}/${i.proto.toString(16)} ${KIND_NAMES[i.kind] || 'other'}${i.bulkIn && i.bulkOut ? '' : tr('no_bulk_endpoints')}`).join('; ');
 }
 
 // Opens the device and finds the interface that answers the camera protocol:
@@ -348,7 +349,7 @@ export async function connectWebUsb(device, log = () => {}) {
     await device.open();
     if (!device.configuration) await device.selectConfiguration(1);
   } catch (err) {
-    throw fail(`The camera could not be opened by the browser (${err.message}).`);
+    throw fail(tr('the_camera_could_not_be_opened', { message: err.message }));
   }
   note(`device ${device.vendorId.toString(16)}:${device.productId.toString(16)} ${device.productName || ''}`.trim());
   const infos = describeInterfaces(device);
@@ -357,17 +358,17 @@ export async function connectWebUsb(device, log = () => {}) {
   if (!candidates.length) {
     try { await device.close(); } catch { /* already closed */ }
     throw fail(infos.some((i) => i.kind === 'adb')
-      ? 'This camera offers a vendor interface only for Android debugging (adb). The browser version cannot use that: use the desktop app, or USB debugging with adb.'
+      ? tr('this_camera_offers_a_vendor_interface')
       : infos.some((i) => i.kind === 'mass')
-        ? `This camera is a USB drive${infos.some((i) => i.cls === 3) ? ' with a HID (control) interface' : ''} to the computer. A browser cannot claim either over USB (it keeps drives and HID devices from pages), so its photos are read from its drive: choose the drive's DCIM folder. The desktop app reads the camera over USB itself.`
-        : `The camera has no interface a browser can use (${describe(infos) || 'none listed'}).`);
+        ? tr('this_camera_is_a_usb_drive', { value: infos.some((i) => i.cls === 3) ? tr('with_a_hid_control_interface') : '' })
+        : tr('the_camera_has_no_interface_a', { value: describe(infos) || tr('none_listed') }));
   }
   const failures = [];
   for (const c of candidates) {
     try {
       await device.claimInterface(c.number);
     } catch (err) {
-      failures.push(`interface ${c.number} cannot be claimed (${err.message})`);
+      failures.push(tr('interface_number_cannot_be_claimed_message', { number: c.number, message: err.message }));
       note(failures[failures.length - 1]);
       continue;
     }
@@ -385,14 +386,14 @@ export async function connectWebUsb(device, log = () => {}) {
       };
       return { camera, info, pictures, product: device.productId, interfaceNumber: c.number, report: lines.join('\n'), close };
     } catch (err) {
-      failures.push(`interface ${c.number}: ${err.message}`);
+      failures.push(tr('interface_number_message', { number: c.number, message: err.message }));
       note(failures[failures.length - 1]);
       try { await device.releaseInterface(c.number); } catch { /* not claimed */ }
     }
   }
   try { await device.close(); } catch { /* already closed */ }
   const windows = /windows/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : '');
-  throw fail(`The camera did not answer (${failures.join('; ')}).${windows ? ' On Windows the interface needs its WinUSB driver (Zadig), for the ILLUM interface 1, not the mass storage one.' : ''}`);
+  throw fail(tr('the_camera_did_not_answer_value', { value: failures.join('; '), value2: windows ? tr('on_windows_the_interface_needs_its') : '' }));
 }
 
 // A picture off the camera as the file the app opens: the ILLUM's .LFR file

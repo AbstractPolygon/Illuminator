@@ -12,6 +12,7 @@ import { parseLri } from './lri.js';
 import { measureDepth, measureDepthPooled } from './l16depth.js';
 import { classicDepth } from './l16classic.js';
 import { fuse } from './l16fusion.js';
+import { tr } from '../i18n.js';
 
 // Half the distance the viewpoint may travel, in mm (the wide modules are about 70 mm apart at most).
 export const RIG_RADIUS_MM = 24;
@@ -189,7 +190,7 @@ export function encodePicture(rgb, w, h, gain, matrix = null) {
 
 export function developL16(bytes, parsed, depth, ref, colorOptions, onProgress = () => {}, merged = null) {
   const color = merged || fuse(bytes, parsed, depth, colorOptions, (stage, p) => onProgress(stage, 0.9 * p), { grid: 2 });
-  onProgress('Developing the picture', 0.95);
+  onProgress(tr('developing_the_picture'), 0.95);
   const { width: w, height: h } = color;
   const colorMatrix = colorMatrixOf(parsed, ref);
   // (the merged picture itself stays as the cameras recorded it, the zoomed-in views are made from it; the color matrix is applied to a copy for the picture shown)
@@ -221,10 +222,10 @@ function photoDepth(bytes, parsed, ref, hot, onProgress, fallback = true) {
 // kept (`cache`), it is decodeL16.
 export async function decodeL16Pooled(bytes, onProgress = () => {}, { hot = true, cache = null, pool = null } = {}) {
   if (!pool) return decodeL16(bytes, onProgress, { hot, cache });
-  onProgress('Reading the camera pictures', 0.02);
+  onProgress(tr('reading_the_camera_pictures'), 0.02);
   const parsed = parseLri(bytes);
   const ref = parsed.header.image_reference_camera;
-  if (!parsed.modules[ref]) throw new Error('This photo has no picture from its reference camera');
+  if (!parsed.modules[ref]) throw new Error(tr('this_photo_has_no_picture_from'));
   // (what an earlier opening kept, when it is for this photo and these settings: nothing to measure)
   if (cache && cache.key === l16CacheKey(l16PhotoId(parsed.header), hot)) return decodeL16(bytes, onProgress, { hot, cache, parsed });
   // (Classic Depth is measured here, the helpers only take the earlier way's steps when it fails)
@@ -241,11 +242,11 @@ export async function decodeL16Pooled(bytes, onProgress = () => {}, { hot = true
 // `hot`: hot and dead pixels taken out of the camera pictures (Remove hot pixels). `cache`: what an earlier opening measured (decodeL16Cache), used when its key is the
 // photo's; otherwise the result carries `cacheOut`, the bytes to keep with the photo.
 export function decodeL16(bytes, onProgress = () => {}, { hot = true, cache = null, parsed: given = null, depth: measured = null } = {}) {
-  onProgress('Reading the camera pictures', 0.02);
+  onProgress(tr('reading_the_camera_pictures'), 0.02);
   // (`parsed` and `depth` can be given: the depth measured by helper workers side by side, decodeL16Pooled)
   const parsed = given || parseLri(bytes);
   const ref = parsed.header.image_reference_camera;
-  if (!parsed.modules[ref]) throw new Error('This photo has no picture from its reference camera');
+  if (!parsed.modules[ref]) throw new Error(tr('this_photo_has_no_picture_from'));
   const awb = (parsed.header.view_preferences && parsed.header.view_preferences.awb_gains) || {};
   const sd = parsed.header.sensor_data && parsed.header.sensor_data[0] && parsed.header.sensor_data[0].data;
   const black = sd && sd.black_level !== undefined ? sd.black_level : 42;
@@ -265,7 +266,7 @@ export function decodeL16(bytes, onProgress = () => {}, { hot = true, cache = nu
   const k = 2 * RIG_RADIUS_MM * f;
   const lambda = new Float32Array(dw * dh);
   for (let i = 0; i < lambda.length; i++) lambda[i] = k * (depth.invZ[i] - inv0);
-  onProgress('Done', 1);
+  onProgress(tr('done'), 1);
   return {
     header: parsed.header,
     picture,

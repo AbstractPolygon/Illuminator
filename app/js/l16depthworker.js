@@ -1,6 +1,7 @@
 // A helper worker for a Light L16 photo's depth (js/l16depthpool.js): makes depth steps of the cost volume with the same function the single worker uses
 // (core/l16depth.js depthCostStep), so the depth is the same.
 import { depthCostStep } from './core/l16depth.js';
+import { tr } from './i18n.js';
 
 let job = null;
 
@@ -20,4 +21,4 @@ self.onmessage = (event) => {
 };
 
 // A message that cannot be read never reaches onmessage; answer so the pool stops instead of waiting forever.
-self.onmessageerror = () => self.postMessage({ type: 'error', message: 'The helper could not read a message.' });
+self.onmessageerror = () => self.postMessage({ type: 'error', message: tr('the_helper_could_not_read_a') });

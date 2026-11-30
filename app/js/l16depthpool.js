@@ -1,6 +1,7 @@
 // Helper workers (js/l16depthworker.js) that make the depth steps of a Light L16 photo's depth side by side (core/l16depth.js measureDepthPooled): each step is
 // an independent pass over the camera pictures, so they are shared out, and the depth is the same as when one worker makes them in turn. Each helper gets a
 // copy of the reduced camera pictures (about 16 MB); they are shut down when the depth is done.
+import { tr, sendWords } from './i18n.js';
 
 // How many helpers for this many processor cores: none with fewer than 3, otherwise one less than the cores, at most 6.
 export function l16DepthHelperCount(cores) {
@@ -13,7 +14,7 @@ export function createL16DepthPool(count) {
   const workers = [];
   try {
     const url = new URL('./l16depthworker.js', import.meta.url);
-    for (let i = 0; i < count; i++) workers.push(new Worker(url, { type: 'module' }));
+    for (let i = 0; i < count; i++) workers.push(sendWords(new Worker(url, { type: 'module' })));
   } catch {
     for (const w of workers) w.terminate();
     return null;
@@ -31,7 +32,7 @@ export function createL16DepthPool(count) {
         const fail = (message) => {
           if (failed) return;
           failed = true;
-          reject(new Error(message || 'A depth helper failed.'));
+          reject(new Error(message || tr('a_depth_helper_failed')));
         };
         const feed = (w) => {
           if (next < steps) w.postMessage({ type: 'step', zi: next++ });

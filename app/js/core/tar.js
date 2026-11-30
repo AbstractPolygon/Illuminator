@@ -4,6 +4,7 @@
 //
 // `file` is anything with `size` and `slice(start, end).arrayBuffer()` (a
 // File, or the desktop app's NativeFile).
+import { tr } from '../i18n.js';
 
 const decoder = new TextDecoder();
 const MAX_ENTRIES = 1000000;
@@ -34,12 +35,12 @@ export async function scanTar(file) {
   let offset = 0;
   let longName = null;
   while (offset + 512 <= file.size) {
-    if (entries.length >= MAX_ENTRIES) throw new Error('The archive has too many entries.');
+    if (entries.length >= MAX_ENTRIES) throw new Error(tr('the_archive_has_too_many_entries'));
     const header = new Uint8Array(await file.slice(offset, offset + 512).arrayBuffer());
     if (header.every((b) => b === 0)) break;
     const size = number(header, 124, 136);
-    if (!Number.isFinite(size) || size < 0) throw new Error('The archive has an invalid entry size.');
-    if ((type0(header) === 'L' || type0(header) === 'x') && size > MAX_META) throw new Error('The archive has an oversized extended header.');
+    if (!Number.isFinite(size) || size < 0) throw new Error(tr('the_archive_has_an_invalid_entry'));
+    if ((type0(header) === 'L' || type0(header) === 'x') && size > MAX_META) throw new Error(tr('the_archive_has_an_oversized_extended'));
     const type = String.fromCharCode(header[156] || 48);
     const prefix = text(header, 345, 500);
     let name = (prefix ? `${prefix}/` : '') + text(header, 0, 100);
@@ -59,7 +60,7 @@ export async function scanTar(file) {
       if (type === '0' || type === '7') entries.push({ name: name.replace(/^\.\//, ''), size, offset: data });
     }
     const next = data + Math.ceil(size / 512) * 512;
-    if (next <= offset) throw new Error('The archive is damaged.');
+    if (next <= offset) throw new Error(tr('the_archive_is_damaged'));
     offset = next;
   }
   return entries;

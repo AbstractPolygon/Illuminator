@@ -1,6 +1,7 @@
 // Helper workers (js/depthworker.js) that score the CPU path's trial depths side by side: each trial depth is an independent pass over the views, so they are shared out
 // and the scores are the same as when one worker makes them one after the other. Each helper gets a copy of the views' detail images, so a few are used (see
 // depthHelperCount), and they are shut down when the measurement is done. Any problem leaves the measurement to the caller.
+import { tr, sendWords } from './i18n.js';
 
 // How many helpers to use for `viewCount` views of `pixels` pixels: none for few cores, at most 3, and fewer when the copies would take too much memory (256 MB in all).
 export function depthHelperCount(cores, viewCount, pixels) {
@@ -14,7 +15,7 @@ export async function createDepthPool(count) {
   const workers = [];
   try {
     const url = new URL('./depthworker.js', import.meta.url);
-    for (let i = 0; i < count; i++) workers.push(new Worker(url, { type: 'module' }));
+    for (let i = 0; i < count; i++) workers.push(sendWords(new Worker(url, { type: 'module' })));
   } catch {
     for (const w of workers) w.terminate();
     return null;
@@ -26,8 +27,8 @@ export async function createDepthPool(count) {
     // The picture the next scores are for (sent to every helper).
     async load(shared) {
       await Promise.all(workers.map((w) => new Promise((resolve, reject) => {
-        w.onmessage = (e) => (e.data.type === 'loaded' ? resolve() : reject(new Error(e.data.message || 'helper failed')));
-        w.onerror = (e) => reject(new Error((e && e.message) || 'helper failed'));
+        w.onmessage = (e) => (e.data.type === 'loaded' ? resolve() : reject(new Error(e.data.message || tr('helper_failed'))));
+        w.onerror = (e) => reject(new Error((e && e.message) || tr('helper_failed')));
         w.postMessage({ type: 'load', ...shared });
       })));
     },
@@ -51,7 +52,7 @@ export async function createDepthPool(count) {
             done++;
             feed(w);
           };
-          w.onerror = (e) => reject(new Error((e && e.message) || 'helper failed'));
+          w.onerror = (e) => reject(new Error((e && e.message) || tr('helper_failed')));
           feed(w);
         }
       });

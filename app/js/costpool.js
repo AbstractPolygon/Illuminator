@@ -1,5 +1,6 @@
 // The engine's cost volume (core/enginedepth.js engineCostVolume), the largest step of the CPU path's engine depth, made by a few helper workers (js/costworker.js) that take
 // bands of rows each. The pixels are independent, so the bands together are exactly the volume one worker makes. Each helper gets a copy of the nine views.
+import { tr, sendWords } from './i18n.js';
 
 // How many helpers: none for few cores or a small job, at most 3, fewer when copies of the views would take too much memory (256 MB in all).
 export function costHelperCount(cores, pixels) {
@@ -13,10 +14,10 @@ export async function pooledCostVolume(views, w, h, labels, count, onProgress = 
   const workers = [];
   try {
     const url = new URL('./costworker.js', import.meta.url);
-    for (let i = 0; i < count; i++) workers.push(new Worker(url, { type: 'module' }));
+    for (let i = 0; i < count; i++) workers.push(sendWords(new Worker(url, { type: 'module' })));
     await Promise.all(workers.map((wk) => new Promise((resolve, reject) => {
-      wk.onmessage = (e) => (e.data.type === 'ready' ? resolve() : reject(new Error(e.data.message || 'helper failed')));
-      wk.onerror = (e) => reject(new Error((e && e.message) || 'helper failed'));
+      wk.onmessage = (e) => (e.data.type === 'ready' ? resolve() : reject(new Error(e.data.message || tr('helper_failed'))));
+      wk.onerror = (e) => reject(new Error((e && e.message) || tr('helper_failed')));
       wk.postMessage({ type: 'init', views, w, h, labels });
     })));
     const L = labels.length;
@@ -44,7 +45,7 @@ export async function pooledCostVolume(views, w, h, labels, count, onProgress = 
           onProgress(done / total);
           feed(wk);
         };
-        wk.onerror = (e) => reject(new Error((e && e.message) || 'helper failed'));
+        wk.onerror = (e) => reject(new Error((e && e.message) || tr('helper_failed')));
         feed(wk);
       }
     });

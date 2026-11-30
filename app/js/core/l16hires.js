@@ -9,6 +9,7 @@ import { cameraModel } from './l16geometry.js';
 import { relativePose } from './l16depth.js';
 import { demosaic, halfSize } from './l16fusion.js';
 import { bilinear3 as bilinear, boxBlur, l16Luma as luma } from './helpers.js';
+import { tr } from '../i18n.js';
 
 // The whole region on the graphics card (gpu/l16region.js l16RegionGpu's function), or null for the processor's (which uses the card for some of its steps where it can).
 let regionOnCard = null;
@@ -644,7 +645,7 @@ export function renderRegion(bytes, parsed, depth, wide, { x0, y0, w, h, scale, 
   const wsum = new Float32Array(W * H);
   let used = 0;
   for (const id of modules) {
-    onProgress('Adding telephoto detail', used / Math.max(1, modules.length));
+    onProgress(tr('adding_telephoto_detail'), used / Math.max(1, modules.length));
     const cam = cameraModel(parsed.header, parsed.modules[id][0]);
     const rel = relativePose(refCam, cam);
     const corr = corrections && corrections[id];

@@ -38,6 +38,7 @@ import { L16_CACHE_FILE } from '../core/l16-cache.js';
 import { STILL_INDEX_FILE, stillFileName, touchIndex, KEPT_INDEX_FILE, KEPT_PICTURES, keptFileName } from '../core/still-cache.js';
 
 import { PHOTO_FILE as LIGHT_FIELD } from '../core/photoformats.js';
+import { tr } from '../i18n.js';
 // A virtual copy's folder holds only its own edits and caches, and this note of which photo it is a copy of: its light field files are the master's.
 export const VIRTUAL_FILE = 'virtual.illuminator.json';
 
@@ -567,8 +568,8 @@ export class Library {
     if (!this.isListed(photo)) return null;
     const master = this.get(photo.master) || photo;
     const taken = new Set(this.photos.filter((p) => p.master === master.id).map((p) => p.name.toLowerCase()));
-    let name = `${master.name} copy`;
-    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${master.name} copy ${n}`;
+    let name = tr('name_copy', { name: master.name });
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = tr('name_copy_n', { name: master.name, n });
     const id = this.uniqueId(`${master.id}-copy`);
     const dir = `${PHOTOS}/${id}`;
     const created = new Date().toISOString();
@@ -617,7 +618,7 @@ export class Library {
   async addLook(name, look) {
     let n = this.looks.length + 1;
     while (this.looks.some((l) => l.id === `look-${n}`)) n++;
-    const entry = { id: `look-${n}`, name: String(name).trim() || look.name || 'Look' };
+    const entry = { id: `look-${n}`, name: String(name).trim() || look.name || tr('look') };
     await this.store.writeText(`${LOOKS}/${entry.id}.json`, JSON.stringify({ ...look, name: entry.name }, null, 2));
     this.looks.push(entry);
     await this.save();
@@ -660,7 +661,7 @@ export class Library {
   async createAlbum(name) {
     let n = this.albums.length + 1;
     while (this.albums.some((a) => a.id === `album-${n}`)) n++;
-    const album = { id: `album-${n}`, name: String(name).trim() || 'Untitled album', photos: [] };
+    const album = { id: `album-${n}`, name: String(name).trim() || tr('untitled_album'), photos: [] };
     this.albums.push(album);
     await this.save();
     return album;
@@ -759,9 +760,9 @@ export class Library {
   async importAlbum(src, { onProgress = () => {} } = {}) {
     const entries = await readZip(src);
     const indexFile = entries.get('album.json');
-    if (!indexFile) throw new Error('Not an Illuminator album (album.json is missing)');
+    if (!indexFile) throw new Error(tr('not_an_illuminator_album_album_json'));
     const index = JSON.parse(new TextDecoder().decode(await indexFile.arrayBuffer()));
-    if (index.format !== ARCHIVE_FORMAT) throw new Error('Not an Illuminator album');
+    if (index.format !== ARCHIVE_FORMAT) throw new Error(tr('not_an_illuminator_album'));
     const at = (folder, name) => (name ? entries.get(`${PHOTOS}/${folder}/${name}`) || null : null);
     const items = (index.photos || [])
       .map((p) => ({ meta: p, entry: { name: p.name, label: p.folder, file: at(p.folder, p.file), sidecar: at(p.folder, p.sidecar), thumb: at(p.folder, p.thumb), depthMap: at(p.folder, p.depthMap), depthRange: at(p.folder, p.depthRange), stack: at(p.folder, p.stack) } }))

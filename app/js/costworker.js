@@ -1,5 +1,6 @@
 // A helper worker for the CPU path's engine depth (js/costpool.js): makes the cost volume for the rows of pixels it is given, the same way engineCostVolume makes it for all.
 import { engineCostVolume } from './core/enginedepth.js';
+import { tr } from './i18n.js';
 
 let job = null;
 
@@ -19,4 +20,4 @@ self.onmessage = (event) => {
 };
 
 // A message that cannot be deserialized never reaches onmessage; answer so the pool rejects instead of waiting forever.
-self.onmessageerror = () => self.postMessage({ type: 'error', message: 'The helper could not read a message.' });
+self.onmessageerror = () => self.postMessage({ type: 'error', message: tr('the_helper_could_not_read_a') });

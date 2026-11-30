@@ -5,6 +5,7 @@
 import { loadOrt } from './ortload.js';
 import { aiUpscaleAvailable } from './aiupscale.js';
 import { nthSmallest, nthSmallestPair } from './typed.js';
+import { tr } from '../i18n.js';
 
 const sessions = new Map();
 
@@ -93,13 +94,13 @@ export function resampleMap(map, S, w, h) {
 
 // The model's relative depth for the picture (linear RGB, w x h), at w x h. Larger is nearer.
 export async function runDepthModel(model, readModel, rgb, w, h, onProgress = () => {}) {
-  onProgress('Loading the depth model', 0.1);
+  onProgress(tr('loading_the_depth_model'), 0.1);
   const { ort, session: s } = await session(model, readModel);
-  onProgress('Running the depth model', 0.4);
+  onProgress(tr('running_the_depth_model'), 0.4);
   const S = model.input;
   const out = await s.run({ [model.inputName]: new ort.Tensor('float32', modelInput(model, rgb, w, h), [1, 3, S, S]) });
   const data = out[s.outputNames[0]].data;
-  onProgress('Running the depth model', 0.9);
+  onProgress(tr('running_the_depth_model'), 0.9);
   return resampleMap(data, S, w, h);
 }
 

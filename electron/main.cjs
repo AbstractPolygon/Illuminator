@@ -18,6 +18,7 @@ const { isAllowedNavigation, classifyWindowOpen, installPermissions } = require(
 const { createOpenQueue } = require('./openpaths.cjs');
 const { readSettings, writeSettings } = require('./settingsfile.cjs');
 const { createScanner } = require('./scanner.cjs');
+const { tr, setLanguage } = require('./i18n.cjs');
 
 // The app was called ILLUMinator: the settings and library state kept under that name stay in use (a case-sensitive file system, as on Linux, tells the two names apart).
 if (app.getName() === 'Illuminator') {
@@ -113,7 +114,7 @@ async function videoMemory() {
     } else if (process.platform === 'darwin') {
       if (process.arch === 'arm64') {
         bytes = total;
-        source = 'unified memory';
+        source = tr('unified_memory');
       } else {
         const out = await run('system_profiler', ['SPDisplaysDataType', '-json']);
         for (const gpu of JSON.parse(out || '{}').SPDisplaysDataType || []) {
@@ -140,7 +141,7 @@ async function videoMemory() {
   // an integrated card has little of its own and uses the computer's memory
   if (bytes < GB) {
     bytes = Math.round(total / 2);
-    source = 'half of the computer\'s memory (shared)';
+    source = tr('half_of_the_computer_s_memory');
   }
   videoMemoryFound = { vramBytes: bytes, vramSource: source };
   return videoMemoryFound;
@@ -157,35 +158,35 @@ function buildMenu() {
   const send = (id) => () => { const w = liveWin(); if (w) w.webContents.send('menu', id); };
   const template = [
     ...(mac ? [{ role: 'appMenu', submenu: [
-      { label: `About ${app.getName()}`, click: send('about') },
-      { label: 'Check for Updates…', click: send('check-update') }, { type: 'separator' },
+      { label: tr('about_getname', { app: app.getName() }), click: send('about') },
+      { label: tr('check_for_updates'), click: send('check-update') }, { type: 'separator' },
       { role: 'services' }, { type: 'separator' },
       { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
       { type: 'separator' }, { role: 'quit' },
     ] }] : []),
-    { label: 'File', submenu: [
-      { label: 'Import Lytro File…', accelerator: 'CmdOrCtrl+O', click: send('open') },
-      { label: 'Import Lytro Library…', click: send('import-library') },
+    { label: tr('file'), submenu: [
+      { label: tr('import_lytro_file'), accelerator: 'CmdOrCtrl+O', click: send('open') },
+      { label: tr('import_lytro_library_2'), click: send('import-library') },
       ...(mac ? [] : [{ type: 'separator' }, { role: 'quit' }]),
     ] },
     // Undo and redo step through a photo's edits (text fields keep their
     // own); the page decides which.
-    { label: 'Edit', submenu: [
-      { label: 'Undo', accelerator: 'CmdOrCtrl+Z', click: send('undo') },
-      { label: 'Redo', accelerator: process.platform === 'darwin' ? 'Shift+Cmd+Z' : 'Ctrl+Y', click: send('redo') },
+    { label: tr('edit'), submenu: [
+      { label: tr('undo'), accelerator: 'CmdOrCtrl+Z', click: send('undo') },
+      { label: tr('redo'), accelerator: process.platform === 'darwin' ? 'Shift+Cmd+Z' : 'Ctrl+Y', click: send('redo') },
       { type: 'separator' },
       { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
     ] },
-    { label: 'View', submenu: [
+    { label: tr('view'), submenu: [
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
       { type: 'separator' },
       { role: 'togglefullscreen' },
     ] },
     { role: 'windowMenu' },
     { role: 'help', submenu: [
-      { label: 'Check for Updates…', click: send('check-update') },
-      { label: 'About', click: send('about') },
-      { label: 'Wiki', click: () => shell.openExternal('https://github.com/AbstractPolygon/Illuminator/wiki') },
+      { label: tr('check_for_updates'), click: send('check-update') },
+      { label: tr('about'), click: send('about') },
+      { label: tr('wiki'), click: () => shell.openExternal('https://github.com/AbstractPolygon/Illuminator/wiki') },
     ] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -285,12 +286,12 @@ async function offerLinuxMenuEntry() {
   const res = await dialog.showMessageBox(...withWin({
     type: 'question',
     title: app.getName(),
-    message: `Add ${app.getName()} to your applications menu?`,
-    detail: 'This copies a launcher and an icon into your home folder; nothing outside it is changed. You can remove them by deleting illuminator.desktop from ~/.local/share/applications.',
-    buttons: ['Add to menu', 'Not now', 'Don\'t ask again'],
+    message: tr('add_getname_to_your_applications_menu', { app: app.getName() }),
+    detail: tr('this_copies_a_launcher_and_an'),
+    buttons: [tr('add_to_menu'), tr('not_now'), tr('don_t_ask_again')],
     defaultId: 0,
     cancelId: 1,
-    checkboxLabel: 'Add to desktop',
+    checkboxLabel: tr('add_to_desktop'),
     checkboxChecked: true,
   }));
   if (res.response === 2) {
@@ -329,7 +330,7 @@ async function offerLinuxMenuEntry() {
     settings.menuEntry = 'added';
     await saveSettings();
   } catch (err) {
-    dialog.showErrorBox(app.getName(), `The menu entry could not be added: ${err.message}`);
+    dialog.showErrorBox(app.getName(), tr('the_menu_entry_could_not_be', { message: err.message }));
   }
 }
 
@@ -358,6 +359,8 @@ if (CLI_AT < 0) {
 }
 
 app.whenReady().then(async () => {
+  // The menus and dialogs in the system's language, when there is a file for it (electron/i18n.cjs).
+  setLanguage(app.getPreferredSystemLanguages ? app.getPreferredSystemLanguages() : [app.getLocale()]);
   await loadSettings();
   const handleApp = createAppProtocolHandler({ appDir: APP_DIR, fetchFile: (file) => net.fetch(pathToFileURL(file).href) });
   protocol.handle('app', async (request) => {

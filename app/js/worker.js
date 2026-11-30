@@ -104,6 +104,7 @@ import { mapF32, nthSmallestPair } from './core/typed.js';
 import * as cacheKeys from './core/cachekeys.js';
 import { createStaleGuard } from './core/openseq.js';
 import { makeJobGuard } from './core/jobguard.js';
+import { tr } from './i18n.js';
 
 // Requests whose picture is wanted at 16 bits per channel (see finishGpu).
 const bits16Ids = new Set();
@@ -839,7 +840,7 @@ function finishGpu(tex, w, h, packed, message, cs = state, distortionCorrected =
         return;
       } catch (e) {
         state.gpuNr = false;
-        gpuFellBack('The noise reduction', e);
+        gpuFellBack(tr('the_noise_reduction'), e);
       }
     }
     if (mode !== 'final' && !bits16 && message.type === 'result' && message.id != null) {
@@ -983,7 +984,7 @@ function summary() {
     radius: apertureRadius(),
     settings: state.settings,
     fringeAuto: state.fringeAuto,
-    renderer: state.gpu ? `GPU (${state.gpu.name})` : 'CPU',
+    renderer: state.gpu ? tr('gpu_name', { name: state.gpu.name }) : 'CPU',
   };
 }
 
@@ -993,8 +994,7 @@ function requireRaw() {
 
 // The page numbers its opens (`openSeq`, increasing): a request older than one already received is refused, and one overtaken while it waits stops at its next check. Every cache,
 // kept picture and depth message of a photo carries the `openSeq` it was opened with, so the page can tell them from a previous photo's.
-const STALE_OPEN = 'This photo was replaced by one opened after it.';
-const openGuard = createStaleGuard(STALE_OPEN);
+const openGuard = createStaleGuard(() => tr('this_photo_was_replaced_by_one'));
 
 // Lets go of what belongs to the photo that was open, before another is set up (and for the 'release' request): the raw sensor data and everything made from it on the CPU and
 // on the graphics card. What a photo opened again needs (its sampler, in samplerCache) stays unless `all`.
@@ -1080,7 +1080,7 @@ async function open({ id, bytes, synthetic, userDepth = null, depthCache = null,
   const onProgress = (stage, p) => post({ id, type: 'progress', stage, progress: p });
   let data = bytes ? new Uint8Array(bytes) : null;
   if (synthetic) {
-    onProgress('Generating sample', 0);
+    onProgress(tr('generating_sample'), 0);
     data = await makeSyntheticLfr(synthetic);
     checkOpen();
   }
@@ -1163,7 +1163,7 @@ async function open({ id, bytes, synthetic, userDepth = null, depthCache = null,
   state.openGrid = decoded.grid ? JSON.stringify(decoded.grid) : null;
   lap('decode');
   if (!state.lf.raw && (state.lf.stacks.length || state.lf.l16 || state.lf.photo)) {
-    onProgress('Decoding images', 0.5);
+    onProgress(tr('decoding_images'), 0.5);
     const built = await buildProcessed(state.lf, onProgress);
     checkOpen();
     state.pp = built;
@@ -1206,7 +1206,7 @@ async function open({ id, bytes, synthetic, userDepth = null, depthCache = null,
         if (!/sensor exceeds GPU texture size/.test(String(e && e.message))) throw e;
         // The renderer was made for an earlier, smaller sensor: this photo is rendered on the CPU, and the next one that fits gets the renderer back.
         holdGpu();
-        post({ id, type: 'notice', message: 'This photo\'s sensor is larger than the graphics card can hold, so it is rendered on the CPU, which is slower.' });
+        post({ id, type: 'notice', message: tr('this_photo_s_sensor_is_larger') });
       }
     }
     lap('uploadRaw');
@@ -1331,7 +1331,7 @@ async function ensureRefocusViews(id) {
       // focus measuring all work there.
       if (state.gpu) {
         state.gpu.buildViews(samples, state.settings.detail, highlightSamples());
-        for (const l of listeners) post({ id: l, type: 'progress', stage: 'Preparing refocus', progress: 1 });
+        for (const l of listeners) post({ id: l, type: 'progress', stage: tr('preparing_refocus'), progress: 1 });
         await tick();
         return state.sampler === sampler ? state.gpu.views : null;
       }
@@ -1348,7 +1348,7 @@ async function ensureRefocusViews(id) {
           onView: (index, r) => {
             made[index] = r;
             count++;
-            for (const l of listeners) post({ id: l, type: 'progress', stage: 'Preparing refocus', progress: count / jobs.length });
+            for (const l of listeners) post({ id: l, type: 'progress', stage: tr('preparing_refocus'), progress: count / jobs.length });
           },
         });
         if (state.sampler !== sampler) return null;
@@ -1370,7 +1370,7 @@ async function ensureRefocusViews(id) {
         const q = new Uint16Array(rgb.length);
         for (let k = 0; k < rgb.length; k++) q[k] = Math.min(65535, rgb[k] * VIEW_SCALE + 0.5);
         views.push({ u, v, rgb: q, gain: 1 / VIEW_SCALE, detail: state.settings.detail, trust });
-        for (const l of listeners) post({ id: l, type: 'progress', stage: 'Preparing refocus', progress: (i + 1) / samples.length });
+        for (const l of listeners) post({ id: l, type: 'progress', stage: tr('preparing_refocus'), progress: (i + 1) / samples.length });
         await tick();
       }
       const ring = [];
@@ -1441,7 +1441,7 @@ async function buildAllInFocusBase(id, u, v) {
       out[3 * i + 1] += w * rgb[3 * i + 1];
       out[3 * i + 2] += w * rgb[3 * i + 2];
     }
-    post({ id, type: 'progress', stage: 'Focusing every depth', progress: (k + 1) / (steps + 1) });
+    post({ id, type: 'progress', stage: tr('focusing_every_depth'), progress: (k + 1) / (steps + 1) });
     await tick();
   }
   return out;
@@ -1613,14 +1613,14 @@ function checkRenderMemory(sampler, scale, { cpu = !state.gpu, quiet = false } =
 }
 function checkRenderMemoryNow(sampler, scale, cpu) {
   const { W, H } = superResParams(sampler, { scale });
-  const what = `A ${W}×${H} full sensor render`;
-  const hint = 'Lower the Scale (Render Settings > Quality) or raise the limit in Settings > Memory.';
-  if (state.gpu && !fitsMemory('vram', superResVram(W, H))) throw new Error(`This picture is too large for the memory available. ${memoryProblem('vram', superResVram(W, H), what, hint)}`);
-  if (cpu && !fitsMemory('ram', superResRam(W, H))) throw new Error(`This picture is too large for the memory available. ${memoryProblem('ram', superResRam(W, H), what, hint)}`);
+  const what = tr('a_w_h_full_sensor_render', { W, H });
+  const hint = tr('lower_the_scale_render_settings_quality_2');
+  if (state.gpu && !fitsMemory('vram', superResVram(W, H))) throw new Error(tr('this_picture_is_too_large_for', { memoryProblem: memoryProblem('vram', superResVram(W, H), what, hint) }));
+  if (cpu && !fitsMemory('ram', superResRam(W, H))) throw new Error(tr('this_picture_is_too_large_for', { memoryProblem: memoryProblem('ram', superResRam(W, H), what, hint) }));
 }
 
 // (what the progress says when the picture comes from one kept before, not from the sensor)
-const KEPT_LABEL = 'Applying change';
+const keptLabel = () => tr('applying_change');
 
 // The smooth (Natural) blur of the processor blurs about twice as far as the graphics card's at the same strength (two box passes of the radius, against the card's
 // ball of the radius; measured on noise at radius 5 to 40): a processed photo's blur on the card is made twice as strong there, so it looks as it did on the
@@ -1976,7 +1976,7 @@ async function l16Detail({ id, job, gx0, gy0, gw, gh, zs, u = 0, v = 0, alpha = 
   return undefined;
 }
 
-async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0, dof = 0, bokeh, passes = 0, masks = null, color = null, quiet = false, label = 'Rendering from the full sensor' }) {
+async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0, dof = 0, bokeh, passes = 0, masks = null, color = null, quiet = false, label = tr('rendering_from_the_full_sensor') }) {
   // a Light L16 photo: the final render, in tiles, with the telephoto cameras' detail
   if (state.lf && state.lf.l16) return l16Still({ id, job, scale, u, v, alpha, dof, bokeh, color });
   // (a full sensor render keeps to the views the sensor recorded: a viewpoint past the lens edge is taken at the edge)
@@ -2004,7 +2004,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
   if (!checkRenderMemory(sampler, scale, { cpu: !state.gpu, quiet })) return { cancelled: true };
   const progress = (stage, p) => post({ id, type: 'progress', stage, progress: p });
   if (!state.vignetting) {
-    progress('Measuring lens vignetting', 0);
+    progress(tr('measuring_lens_vignetting'), 0);
     state.vignetting = estimateVignetting(lf.raw, lf.cam, dev, lf.grid);
   }
   if (!(await ensureDepth(id)) || samplerJob.stale()) return { cancelled: true };
@@ -2017,7 +2017,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
     applyDepthSmoothing();
   }
   if (allInFocus && state.depth && state.focusOffset === undefined) {
-    progress('Finding the focus', 0);
+    progress(tr('finding_the_focus'), 0);
     const probeBase = await allInFocusBase(id, u, v);
     // Another photo was opened (or the grid changed) while the base was built: its focus offset and cache are not this picture's to set.
     if (samplerJob.stale()) return { cancelled: true };
@@ -2036,7 +2036,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
   // Each lens's center is measured once per photo from an all-in-focus
   // render (core/superres.js LENS_CAL), then used by every render.
   if (!state.lensOffsets && !allInFocus) {
-    progress('Measuring lens centers', 0);
+    progress(tr('measuring_lens_centers'), 0);
     await renderFullSensor({ alpha: 0, allInFocus: true, u: 0, v: 0, scale, passes: 0, base: await allInFocusBase(id, 0, 0) }, () => {});
     if (state.jobs.superres !== job || samplerJob.stale()) return { cancelled: true };
   }
@@ -2059,7 +2059,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
       baseKey = superResBaseKey(scale, passes, u, v, csKept);
     }
     if (state.keptStill && state.keptStill.key === keepStill && state.keptStill.w === keptW && state.keptStill.h === keptH) {
-      progress(KEPT_LABEL, 1);
+      progress(keptLabel(), 1);
       finishGpu(state.keptStill.tex, keptW, keptH, packedKept, { id, type: 'result', kept: true }, csKept, true, stillCtx, undefined);
       return undefined;
     }
@@ -2071,7 +2071,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
       if (state.jobs.superres !== job) return { cancelled: true };
       if (disk) {
         state.keptStill = { key: keepStill, tex: state.gpu.keep(state.gpu.uploadRGB(disk, keptW, keptH, { full: bits16Ids.has(id) }), keptW, keptH, 'still'), w: keptW, h: keptH };
-        progress(KEPT_LABEL, 1);
+        progress(keptLabel(), 1);
         finishGpu(state.keptStill.tex, keptW, keptH, packedKept, { id, type: 'result', kept: true }, csKept, true, stillCtx, undefined);
         return undefined;
       }
@@ -2081,7 +2081,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
   // views, focusing every depth and splatting every ray once more.
   if (baseKept(state.keptBase, baseKey)) {
     const { tex: baseTex, w: baseW, h: baseH } = state.keptBase;
-    progress(KEPT_LABEL, 0.5);
+    progress(keptLabel(), 0.5);
     await presentGpu(id, baseTex, baseW, baseH, { alpha, dof, bokeh, color, pxPerUnit: 14 * scale, masks: stillCtx, keepStill, distortionCorrected: true }, { id, type: 'result', get kept() { return !!(keepStill && state.keptStill && state.keptStill.key === keepStill); } });
     return undefined;
   }
@@ -2131,7 +2131,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
     await presentGpu(id, tex, sr.width, sr.height, { alpha, dof, bokeh, color, pxPerUnit: 14 * scale, masks: { focus: alpha, ref: aperture > 0 ? alpha : 0, overrides: masks, view: viewOf(u, v) }, distortionCorrected: sr.distortionCorrected }, { id, type: 'result' });
     return undefined;
   }
-  if (dof > 0) progress('Applying depth of field', 1);
+  if (dof > 0) progress(tr('applying_depth_of_field'), 1);
   const rgb = await withDepthOfField(id, sr.rgb, sr.width, sr.height, alpha, dof, scale / state.settings.detail, bokeh, sr.distortionCorrected);
   const pixels = toPixels(rgb, sr.width, sr.height, { focus: alpha, ref: aperture > 0 ? alpha : 0, overrides: masks, view: viewOf(u, v) }, cs, sr.distortionCorrected);
   post({ id, type: 'result', width: sr.width, height: sr.height, pixels: pixels.buffer }, [pixels.buffer]);
@@ -2182,7 +2182,7 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
   if (!checkRenderMemory(sampler, scale, { cpu: true, quiet })) return { cancelled: true };
   const progress = (stage, p) => post({ id, type: 'progress', stage, progress: p });
   if (!state.vignetting) {
-    progress('Measuring lens vignetting', 0);
+    progress(tr('measuring_lens_vignetting'), 0);
     state.vignetting = estimateVignetting(lf.raw, lf.cam, dev, lf.grid);
   }
   if (!(await ensureDepth(id)) || samplerJob.stale()) return { cancelled: true };
@@ -2196,7 +2196,7 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
   const presentBlur = (tex, w, h) => presentGpu(id, tex, w, h, { alpha: blur.alpha, dof: blur.dof, bokeh: blur.bokeh, color, pxPerUnit: 14 * scale, masks: blurCtx, distortionCorrected: true }, { id, type: 'result' });
   if (blur && baseKept(state.keptBase, blurBaseKey)) {
     const { tex: baseTex, w: baseW, h: baseH } = state.keptBase;
-    progress(KEPT_LABEL, 0.5);
+    progress(keptLabel(), 0.5);
     await presentBlur(baseTex, baseW, baseH);
     return undefined;
   }
@@ -2209,7 +2209,7 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
   const diskHash = keepKey && !reuse && state.stillStore && state.lf.photoId && !dbg.dumpField && !dbg.cmpDepth ? keptHashFor(['edof', scale], ['details']) : null;
   let disk = null;
   if (diskHash) {
-    progress('Looking for the kept picture', 0);
+    progress(tr('looking_for_the_kept_picture'), 0);
     disk = await loadKeptPicture(diskHash, W, H);
     if (state.jobs.superres !== job) return { cancelled: true };
   }
@@ -2217,7 +2217,7 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
   if (reuse || disk) {
     out = reuse ? state.keptEdof.out : disk;
     if (disk) state.keptEdof = { key: keepKey, out: disk, W, H };
-    progress('Splatting the rays', 1);
+    progress(tr('splatting_the_rays'), 1);
   } else {
     if (dbg.dumpField && lf.rayWarpBytes) {
       const rw = parseRayWarp(lf.rayWarpBytes, lf.cam.width, lf.cam.height, { tilt: false, chief: true });
@@ -2295,7 +2295,7 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
       }
     }
     if (exactDepth) depth5 = state.depthExact.up;
-    progress('Splatting the rays', 0);
+    progress(tr('splatting_the_rays'), 0);
     if (state.modulation === undefined) {
       const loaded = lf.readModulation ? await loadModulation(lf) : null;
       // Another photo was opened while the frame was read: it is not this photo's modulation to keep.
@@ -2310,7 +2310,7 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
       raw: lf.raw, cam: lf.cam, dev, grid: exactGeo ? engineLatticeIdx(lf) : probeGrid(lf.grid, dbg), sampleGrid: { ...lf.grid, ox: 0, oy: 0, rotation: 0 }, sampler, vignetting: state.vignetting, depth: depthUsed, scale, lens: cs.lens, W, H,
       // As the engine loads the table: the chief ray angle is removed and the spatial scale applied, but not the focus plane offset (cfg 0x26c0 is off), so the table keeps its defocus term and the engine depth maps apply as they are.
       rayWarp: dbg.noTable || !lf.rayWarpBytes ? null : (state.rayWarpEdof ||= parseRayWarp(lf.rayWarpBytes, lf.cam.width, lf.cam.height, { tilt: false, chief: true })),
-      onProgress: (p) => progress('Splatting the rays', p),
+      onProgress: (p) => progress(tr('splatting_the_rays'), p),
     }, {
       ...LYTRO_SPLAT,
       exact: exactGeo,
@@ -2319,17 +2319,17 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
       // The sensor side (corrected plane, demosaic, luma boost, ray splat) on the GPU when there is one; the CPU does it otherwise.
       gpu: state.gpu && !dbg.noGpuEngine ? (input) => {
         try {
-          const acc = lytroSplatGpu(state.gpu, input, (p) => progress('Splatting the rays', p));
+          const acc = lytroSplatGpu(state.gpu, input, (p) => progress(tr('splatting_the_rays'), p));
           if (acc) state.lytroGpu = true;
           return acc;
         } catch (e) {
-          gpuFellBack('Rendering the sensor rays', e);
+          gpuFellBack(tr('rendering_the_sensor_rays'), e);
           return null;
         }
       } : null,
     });
     if (state.jobs.superres !== job) return { cancelled: true };
-    progress('Filling holes', 0);
+    progress(tr('filling_holes'), 0);
     const filled = dbg.noFill ? null : fillHoles(sp.acc, W, H);
     const img = new Float32Array(W * H * 3);
     for (let p = 0; p < W * H; p++) {
@@ -2347,7 +2347,7 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
     out = img;
     // The engine's JointAdaptiveFilter (method 10) runs the photo's own reconstruction kernel PNG; the designed filters are only its fallback for photos without one.
     if (!dbg.noBank && !lf.reconFilter) {
-      progress('Reconstructing with the filter bank', 0);
+      progress(tr('reconstructing_with_the_filter_bank'), 0);
       let lo = Infinity;
       let hi = -Infinity;
       for (let p = 0; p < W * H; p++) {
@@ -2363,7 +2363,7 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
       out = r.rgb;
       for (let p = 0; p < W * H; p++) if (r.wsum[p] > 0) for (let c = 0; c < 3; c++) out[3 * p + c] /= r.wsum[p];
     } else if (!dbg.noBank && lf.reconFilter) {
-      progress('Reconstructing with the filter bank', 0);
+      progress(tr('reconstructing_with_the_filter_bank'), 0);
       if (!state.reconSource) {
         const source = bankKernels(await decodePngRgb(new Uint8Array(lf.reconFilter.png)), lf.reconFilter.meta);
         if (lfJob.stale()) return { cancelled: true };
@@ -2398,7 +2398,7 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
   }
   if (blur) {
     if (state.jobs.superres !== job) return { cancelled: true };
-    progress('Applying depth of field', 0);
+    progress(tr('applying_depth_of_field'), 0);
     const tex = state.gpu.uploadRGB(out, W, H, { full: bits16Ids.has(id) });
     state.keptBase = { key: blurBaseKey, tex: state.gpu.keep(tex, W, H, 'stillbase'), w: W, h: H };
     await presentBlur(tex, W, H);
@@ -2771,7 +2771,7 @@ async function ensureModelDepth(id) {
       state.modelDepth = { id: model.id, sampler, rel, shaped: null };
     } catch (e) {
       state.modelDepth = null;
-      post({ id, type: 'notice', message: `The depth model could not run: ${(e && e.message) || e}` });
+      post({ id, type: 'notice', message: tr('the_depth_model_could_not_run_2', { value: (e && e.message) || e }) });
       return;
     }
   }
@@ -2813,7 +2813,7 @@ async function ensureProcessedModel(id) {
         }
         rel = await runDepthModel(model, readDepthModel, rgb, w, h, (stage, p) => post({ id, type: 'progress', stage, progress: p }));
       } catch (e) {
-        post({ id, type: 'notice', message: `The depth model could not run: ${(e && e.message) || e}` });
+        post({ id, type: 'notice', message: tr('the_depth_model_could_not_run_2', { value: (e && e.message) || e }) });
         return;
       }
       if (state.pp !== pp) return;
@@ -2891,7 +2891,7 @@ async function settings({ id, settings: s }) {
         l16.colorOptions = { ...l16.colorOptions, hot: s.hotPixels !== false };
         const d = developL16(l16.bytes, l16.parsed, l16.measured, l16.ref, l16.colorOptions, progress);
         Object.assign(l16, { picture: d.picture, gain: d.gain, colorMatrix: d.colorMatrix, wide: d.wide, corrections: null });
-      } else progress('Removing hot pixels', null);
+      } else progress(tr('removing_hot_pixels'), null);
       const built = await buildProcessed(state.lf, progress);
       state.pp = built;
       ppSmoothing(state.settings.depthSmoothing ?? 0.3);
@@ -2944,7 +2944,7 @@ async function setGrid({ id, grid, mode }) {
   if (mode === 'metadata') {
     lf.grid = lf.metadataGrid;
   } else if (mode === 'auto') {
-    const cal = calibrateGrid(lf.raw, lf.cam, lf.metadataGrid, (p) => post({ id, type: 'progress', stage: 'Locating microlenses', progress: p }));
+    const cal = calibrateGrid(lf.raw, lf.cam, lf.metadataGrid, (p) => post({ id, type: 'progress', stage: tr('locating_microlenses'), progress: p }));
     lf.grid = cal.grid;
   } else {
     lf.grid = normalizeGrid(grid, lf.cam);
@@ -3144,7 +3144,7 @@ async function findObjects(id) {
     state.objects = { w: outW, h: outH, labels };
     return state.objects.labels;
   } catch (e) {
-    post({ id, type: 'notice', message: `Object edges are not available: ${e.message}` });
+    post({ id, type: 'notice', message: tr('object_edges_are_not_available_message', { message: e.message }) });
     return null;
   }
 }
@@ -3180,13 +3180,13 @@ async function ensureDepth(id) {
 
 // The speed report: a stage's time, and where it ran.
 function postTiming(stage, ms) {
-  post({ type: 'timing', stage, ms, where: state.gpu ? (hardwareGpu() ? 'graphics card' : 'software renderer') : 'processor' });
+  post({ type: 'timing', stage, ms, where: state.gpu ? (hardwareGpu() ? tr('graphics_card') : tr('software_renderer')) : tr('processor') });
 }
 
 // What the speed report says about this computer.
 function speedFacts() {
   return {
-    renderer: state.gpu ? `GPU (${state.gpu.name})` : 'CPU',
+    renderer: state.gpu ? tr('gpu_name', { name: state.gpu.name }) : 'CPU',
     hardware: hardwareGpu(),
     depth: state.depthReport ? { ...state.depthReport, stages: state.depthReport.stages.map(({ stage, alpha, w, h }) => ({ stage, ...depthStats(alpha, w, h) })) } : null,
     fallbacks: [...(state.cpuFallbacks || new Map())].map(([step, error]) => [step, String(error).slice(0, 120)]),
@@ -3264,7 +3264,7 @@ async function measureDepthTimed(id) {
     DEPTH_REGIONS.objects = state.settings.depthObjects ? await findObjects(id) : null;
     await tick();
     if (samplerJob.stale()) return false; // another photo was opened meanwhile: stop at this stage boundary
-    const report = (from, to) => (p) => post({ id, type: 'progress', stage: 'Measuring depth', progress: from + (to - from) * p });
+    const report = (from, to) => (p) => post({ id, type: 'progress', stage: tr('measuring_depth'), progress: from + (to - from) * p });
     if (style === 'combined' || style === 'match') {
       const kept = state.depthCacheIn && state.depthCacheIn.alpha.length && state.depthCacheIn.key === depthCacheKey() && style === 'match' && engineDepthAvailable() ? state.depthCacheIn : null;
       // With the processed version kept, the depth views are not rendered again; only their raster size is needed.
@@ -3327,9 +3327,9 @@ async function measureDepthTimed(id) {
     // Where the time went, and a warning when a GPU step fell back to the CPU.
     console.info(`Depth measured in ${((Date.now() - tDepth) / 1000).toFixed(1)} s (${style}; ${state.gpu ? `GPU ${state.gpu.name || ''}${hardwareGpu() ? '' : ' (software)'}` : 'no GPU'}): ${JSON.stringify(lap)}`);
     if (state.cpuFallbacks && state.cpuFallbacks.size) {
-      post({ id, type: 'notice', message: `The depth was measured partly on the CPU, which is slow: ${[...state.cpuFallbacks].map(([k, v]) => `${k} (${v})`).join('; ')}.` });
+      post({ id, type: 'notice', message: tr('the_depth_was_measured_partly_on', { value: [...state.cpuFallbacks].map(([k, v]) => `${k} (${v})`).join('; ') }) });
     } else if (state.gpu && !hardwareGpu()) {
-      post({ id, type: 'notice', message: 'This computer has no graphics card the app can use (a software renderer was found), so depth is measured on the CPU, which is slow.' });
+      post({ id, type: 'notice', message: tr('this_computer_has_no_graphics_card') });
     }
   }
   if (hook('depthOverride') && state.depth) state.depth = { ...state.depth, alpha: hook('depthOverride') };
@@ -3347,7 +3347,7 @@ function gpuCostVolume(views, w, h, labels) {
   try {
     return engineCostVolumeGpu(state.gpu, views, w, h, labels);
   } catch (e) {
-    gpuFellBack('The depth cost volume', e);
+    gpuFellBack(tr('the_depth_cost_volume'), e);
     throw e;
   }
 }
@@ -3514,7 +3514,7 @@ async function prepareEngineViews(id) {
     geoTable: parseGeometryTable(lf.geometryBytes),
     raw: lf.raw, cam: lf.cam, dev, grid: engineLatticeIdx(lf), sampleGrid: { ...lf.grid, ox: 0, oy: 0, rotation: 0 }, sampler, vignetting: state.vignetting, depth: new Float32Array(W * H), scale: 1, lens: null, W, H,
     rayWarp: (state.rayWarpEdof ||= parseRayWarp(lf.rayWarpBytes, lf.cam.width, lf.cam.height, { tilt: false, chief: true })),
-    onProgress: (p) => post({ id, type: 'progress', stage: 'Rendering the depth views', progress: p }),
+    onProgress: (p) => post({ id, type: 'progress', stage: tr('rendering_the_depth_views'), progress: p }),
   }, { ...LYTRO_SPLAT, exact: true, bisg: !dbg.noBisg, aperture: engineAperture(lf.cam, EXACT_APERTURE_FRACTION), gpu: state.gpu && !dbg.noGpuEngine && !dbg.noGpuViews ? (input) => {
       try {
         // the blur after the splat runs there too, before the read-back
@@ -3522,7 +3522,7 @@ async function prepareEngineViews(id) {
         const ky = VIEW_KERNEL;
         const onGpu = !dbg.noGpuBlur;
         const blur = onGpu ? { kx, ky, keepRaw: !!dbg.blurCheck } : null;
-        const acc = lytroSplatGpu(state.gpu, blur ? { ...input, viewBlur: blur } : input, (p) => post({ id, type: 'progress', stage: 'Rendering the depth views', progress: p }));
+        const acc = lytroSplatGpu(state.gpu, blur ? { ...input, viewBlur: blur } : input, (p) => post({ id, type: 'progress', stage: tr('rendering_the_depth_views'), progress: p }));
         if (acc && blur && blur.raw) {
           // test hook (dbg.blurCheck): the GPU's blurred views against the CPU's blur of the same unblurred views
           let worst = 0;
@@ -3546,7 +3546,7 @@ async function prepareEngineViews(id) {
         }
         return acc;
       } catch (e) {
-        gpuFellBack('Rendering the depth views', e);
+        gpuFellBack(tr('rendering_the_depth_views'), e);
         return null;
       }
     } : null, views, sensorRaster: raster, sharpen: { ...LYTRO_SPLAT.sharpen, amount: VIEW_SHARPEN } });
@@ -3683,7 +3683,7 @@ async function measureLytro(progress) {
     }
     // Another photo was opened (or the grid changed) while the helpers ran: this depth belongs to a picture that is gone, and its cache must not carry the new photo's key.
     if (samplerJob.stale()) return null;
-    const lam = engineDepthMap(ordered, outW, outH, labelValues, (stage, p) => progress(p), state.gpu && !debugFlags().noGpuCost ? gpuCostVolume : sharedCost ? () => sharedCost : null, state.gpu && !debugFlags().noGpuSolve ? (cost, guide, w, h, labels, prog) => { try { return engineSolveGpu(state.gpu, cost, guide, w, h, labels, prog); } catch (e) { gpuFellBack('The depth solver', e); throw e; } } : null);
+    const lam = engineDepthMap(ordered, outW, outH, labelValues, (stage, p) => progress(p), state.gpu && !debugFlags().noGpuCost ? gpuCostVolume : sharedCost ? () => sharedCost : null, state.gpu && !debugFlags().noGpuSolve ? (cost, guide, w, h, labels, prog) => { try { return engineSolveGpu(state.gpu, cost, guide, w, h, labels, prog); } catch (e) { gpuFellBack(tr('the_depth_solver'), e); throw e; } } : null);
     // pixels of blown-out highlights have no cost to solve from: they take their surroundings' depth (core/enginedepth.js fillBlownDepth)
     const filled = fillBlownDepth(lam, ordered[8], outW, outH);
     measured = { alpha: mapF32(filled, (v) => v * LAMBDA_TO_ALPHA), cost: null, meanCost: null };
@@ -3696,7 +3696,7 @@ async function measureLytro(progress) {
     try {
       measured = measureMatchGpu(state.gpu, depthViews(), outW, outH, { onProgress: progress });
     } catch (e) {
-      gpuFellBack('Matching the depth views', e);
+      gpuFellBack(tr('matching_the_depth_views'), e);
     }
   }
   if (!measured) measured = measureMatch(depthViews(), outW, outH, { onProgress: progress });
@@ -3893,7 +3893,7 @@ function applyDepthSmoothing() {
   if (!state.depthRaw) return;
   const { outW, outH } = state.sampler;
   // For the speed report: what the depth looked like at each step (dots in the depth view show there as spikes or values that are not numbers).
-  const report = { style: resolveDepthStyle(state.settings.depthStyle), quality: state.settings.depthQuality ?? 'normal', smoothing: state.gpu ? 'graphics card' : 'processor', stages: [] };
+  const report = { style: resolveDepthStyle(state.settings.depthStyle), quality: state.settings.depthQuality ?? 'normal', smoothing: state.gpu ? tr('graphics_card') : tr('processor'), stages: [] };
   // (the stages' statistics are worked out only when the speed report asks for them: they look at every pixel's neighbors, three times, which slowed every change of a depth setting)
   const note = (stage, a) => report.stages.push({ stage, alpha: a, w: outW, h: outH });
   note('measured', state.depthRaw.alpha);
@@ -3951,7 +3951,7 @@ function applyDepthSmoothing() {
 // measured for raw photos, from the file for processed ones.
 async function depthSource(id) {
   if (state.pp) {
-    if (!state.pp.hasDepth) throw new Error('This file has no depth map');
+    if (!state.pp.hasDepth) throw new Error(tr('this_file_has_no_depth_map'));
     if (!state.pp.alpha) state.pp.alpha = state.pp.alphaMap();
     return { alpha: state.pp.alpha, w: state.pp.width, h: state.pp.height };
   }
@@ -4374,7 +4374,7 @@ async function buildProcessed(lf, onProgress = () => {}) {
   const stacks = [...lf.stacks].sort((a, b) => rank(b) - rank(a));
   const stack = stacks[0];
   if (!stack || rank(stack) < 0) {
-    throw new Error('This .lfp file stores its pictures as H.264 video, which Illuminator cannot show yet.');
+    throw new Error(tr('this_lfp_file_stores_its_pictures'));
   }
   const first = await decodeImage(stack.images[0].bytes, stack.images[0].mime);
   const images = [];

@@ -1,5 +1,6 @@
 // A baseline JPEG decoder for the one kind of picture the Light L16's stacked captures carry: one 8-bit gray component, 1 x 1 sampling, Huffman coded (core/lri.js decodeFrame). It reads the
 // quantization and Huffman tables the file gives and the restart interval, and returns the samples. Progressive, arithmetic coded, 12-bit and color pictures are refused.
+import { tr } from '../i18n.js';
 
 const ZIGZAG = [0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63];
 
@@ -31,7 +32,7 @@ function buildHuffman(counts, symbols) {
 export function decodeGrayJpeg(bytes, start = 0, length = bytes.length - start) {
   const end = start + length;
   let p = start;
-  if (bytes[p] !== 0xff || bytes[p + 1] !== 0xd8) throw new Error('This is not a JPEG picture');
+  if (bytes[p] !== 0xff || bytes[p + 1] !== 0xd8) throw new Error(tr('this_is_not_a_jpeg_picture'));
   p += 2;
   const quant = [];
   const dcTables = [];
@@ -42,7 +43,7 @@ export function decodeGrayJpeg(bytes, start = 0, length = bytes.length - start) 
   let scanTables = null;
   let quantId = 0;
   while (p + 4 <= end) {
-    if (bytes[p] !== 0xff) throw new Error('The JPEG picture is damaged');
+    if (bytes[p] !== 0xff) throw new Error(tr('the_jpeg_picture_is_damaged'));
     const marker = bytes[p + 1];
     if (marker === 0xff) {
       p++;
@@ -64,14 +65,14 @@ export function decodeGrayJpeg(bytes, start = 0, length = bytes.length - start) 
         quant[id] = table;
       }
     } else if (marker === 0xc0) {
-      if (bytes[seg] !== 8) throw new Error('Only 8-bit JPEG pictures are supported');
+      if (bytes[seg] !== 8) throw new Error(tr('only_8_bit_jpeg_pictures_are'));
       height = (bytes[seg + 1] << 8) | bytes[seg + 2];
       width = (bytes[seg + 3] << 8) | bytes[seg + 4];
-      if (bytes[seg + 5] !== 1) throw new Error('Only gray JPEG pictures are supported');
-      if (bytes[seg + 7] !== 0x11) throw new Error('Only JPEG pictures without subsampling are supported');
+      if (bytes[seg + 5] !== 1) throw new Error(tr('only_gray_jpeg_pictures_are_supported'));
+      if (bytes[seg + 7] !== 0x11) throw new Error(tr('only_jpeg_pictures_without_subsampling_are'));
       quantId = bytes[seg + 8];
     } else if (marker === 0xc1 || marker === 0xc2 || (marker >= 0xc3 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)) {
-      throw new Error('Only baseline JPEG pictures are supported');
+      throw new Error(tr('only_baseline_jpeg_pictures_are_supported'));
     } else if (marker === 0xc4) {
       let q = seg;
       while (q < p + 2 + len) {
@@ -88,16 +89,16 @@ export function decodeGrayJpeg(bytes, start = 0, length = bytes.length - start) 
     } else if (marker === 0xdd) {
       restart = (bytes[seg] << 8) | bytes[seg + 1];
     } else if (marker === 0xda) {
-      if (bytes[seg] !== 1) throw new Error('Only gray JPEG pictures are supported');
+      if (bytes[seg] !== 1) throw new Error(tr('only_gray_jpeg_pictures_are_supported'));
       scanTables = { dc: dcTables[bytes[seg + 2] >> 4], ac: acTables[bytes[seg + 2] & 15] };
       p = p + 2 + len;
       break;
     }
     p += 2 + len;
   }
-  if (!scanTables || !width || !height) throw new Error('The JPEG picture has no scan');
+  if (!scanTables || !width || !height) throw new Error(tr('the_jpeg_picture_has_no_scan'));
   const q = quant[quantId];
-  if (!q || !scanTables.dc || !scanTables.ac) throw new Error('The JPEG picture is missing a table');
+  if (!q || !scanTables.dc || !scanTables.ac) throw new Error(tr('the_jpeg_picture_is_missing_a'));
 
   // the entropy coded data: bits MSB first, 0xFF 0x00 is a 0xFF, a restart marker ends a segment
   let bitBuf = 0;
@@ -140,7 +141,7 @@ export function decodeGrayJpeg(bytes, start = 0, length = bytes.length - start) 
       const off = code - t.first[len];
       if (off >= 0 && off < t.count[len]) return t.symbols[t.index[len] + off];
     }
-    throw new Error('The JPEG picture is damaged');
+    throw new Error(tr('the_jpeg_picture_is_damaged'));
   };
 
   const bw = (width + 7) >> 3;

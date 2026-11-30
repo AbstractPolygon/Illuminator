@@ -6,6 +6,7 @@
 import { COLOR_SPACES } from './colorspace.js';
 import { VIDEO_FORMATS, VIDEO_CODECS } from './video-format.js';
 import { fNumberAt } from './fstops.js';
+import { tr } from '../i18n.js';
 
 export const STATUS = ['waiting', 'running', 'done', 'failed', 'cancelled'];
 
@@ -18,7 +19,7 @@ export class RenderQueue {
   }
 
   add(spec, { kind = 'photo', title = '' } = {}) {
-    const job = { id: this.nextId++, kind, title: title || (spec && spec.name) || `Job ${this.nextId - 1}`, status: 'waiting', progress: 0, stage: '', spec, error: null, output: null, added: Date.now(), started: null, finished: null };
+    const job = { id: this.nextId++, kind, title: title || (spec && spec.name) || tr('job_value', { value: this.nextId - 1 }), status: 'waiting', progress: 0, stage: '', spec, error: null, output: null, added: Date.now(), started: null, finished: null };
     this.jobs.push(job);
     this.onChange();
     return job;
@@ -124,13 +125,13 @@ export class RenderQueue {
   // One line saying where the queue stands.
   summary() {
     const c = this.counts();
-    if (!this.jobs.length) return 'Nothing queued';
+    if (!this.jobs.length) return tr('nothing_queued');
     const parts = [];
-    if (c.running) parts.push('1 running');
-    if (c.waiting) parts.push(`${c.waiting} waiting`);
-    if (c.done) parts.push(`${c.done} done`);
-    if (c.failed) parts.push(`${c.failed} failed`);
-    if (c.cancelled) parts.push(`${c.cancelled} cancelled`);
+    if (c.running) parts.push(tr('1_running'));
+    if (c.waiting) parts.push(tr('waiting_waiting', { waiting: c.waiting }));
+    if (c.done) parts.push(tr('done_done', { done: c.done }));
+    if (c.failed) parts.push(tr('failed_failed', { failed: c.failed }));
+    if (c.cancelled) parts.push(tr('cancelled_cancelled', { cancelled: c.cancelled }));
     return `${parts.join(', ')}${this.paused && c.waiting ? ' (paused)' : ''}`;
   }
 }
@@ -155,7 +156,7 @@ export function phasesFor(spec) {
   return [{ name: 'open', weight: 0.4 }, { name: 'export', weight: 0.6 }];
 }
 
-const PHOTO_FORMATS = { png: 'PNG', png16: 'PNG 16-bit', jpeg: 'JPEG', jpeghdr: 'JPEG HDR', tiffhdr: 'TIFF HDR' };
+const PHOTO_FORMATS = { png: 'PNG', get png16() { return tr('png_16_bit'); }, jpeg: 'JPEG', get jpeghdr() { return tr('jpeg_hdr'); }, get tiffhdr() { return tr('tiff_hdr'); } };
 
 // The export settings of a job as short phrases, for its card: what is made, in what format and size, and how.
 export function describeSettings(spec) {
@@ -166,24 +167,24 @@ export function describeSettings(spec) {
   if (spec.kind === 'video') {
     const format = rendering['video-format'];
     const codec = rendering['video-codec'];
-    out.push([VIDEO_FORMATS[format] && VIDEO_FORMATS[format].name, VIDEO_CODECS[codec] && VIDEO_CODECS[codec].name].filter(Boolean).join(' · ') || 'Video');
+    out.push([VIDEO_FORMATS[format] && VIDEO_FORMATS[format].name, VIDEO_CODECS[codec] && VIDEO_CODECS[codec].name].filter(Boolean).join(' · ') || tr('video'));
     const size = String(rendering['video-size'] ?? '');
     if (/^\d+x\d+$/.test(size)) out.push(size.replace('x', ' × '));
     else if (/^\d+$/.test(size) && +size) out.push(`${size}p`);
     else if (size) out.push(size);
-    if (Number.isFinite(+rendering['video-quality']) && rendering['video-quality'] !== undefined) out.push(`${+rendering['video-quality']} Mbit/s`);
+    if (Number.isFinite(+rendering['video-quality']) && rendering['video-quality'] !== undefined) out.push(tr('value_mbit_s', { value: +rendering['video-quality'] }));
   } else {
     const e = spec.export || {};
     out.push(`${PHOTO_FORMATS[e.format] || 'PNG'}${e.format === 'jpeg' && Number.isFinite(e.quality) ? ` ${e.quality}%` : ''}`);
     if (e.colorSpace && e.colorSpace !== 'srgb' && COLOR_SPACES[e.colorSpace]) out.push(COLOR_SPACES[e.colorSpace].label);
-    out.push(e.size && e.size !== 1 ? `${e.size}×` : 'Native size');
+    out.push(e.size && e.size !== 1 ? `${e.size}×` : tr('native_size'));
   }
-  if (spec.fullSensor) out.push(`Full sensor ${spec.fullSensor.scale}×${spec.fullSensor.passes ? `, recovery ${spec.fullSensor.passes}` : ''}`);
+  if (spec.fullSensor) out.push(tr('full_sensor_scale_value', { scale: spec.fullSensor.scale, value: spec.fullSensor.passes ? tr('recovery_passes', { passes: spec.fullSensor.passes }) : '' }));
   // (a job without an aperture says none; one between the stops, to two decimals)
   const f = camera.fstop === undefined || camera.fstop === null || camera.fstop === '' || !Number.isFinite(+camera.fstop) ? null : fNumberAt(camera.fstop);
   if (f) out.push(`f/${+f.toFixed(2)}`);
-  if (spec.animation) out.push('Animation of the open photo');
-  if (spec.look && spec.look.name) out.push(`Look: ${spec.look.name}`);
+  if (spec.animation) out.push(tr('animation_of_the_open_photo'));
+  if (spec.look && spec.look.name) out.push(tr('look_name_2', { name: spec.look.name }));
   return out;
 }
 
