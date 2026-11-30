@@ -2,6 +2,7 @@
 import { connectWebUsb } from '../camera/webusb.js';
 import { pickCameraFolder, rememberCameraFolder, native } from '../platform.js';
 import { readThumbnail, blobReader } from '../core/lfp.js';
+import { tr } from '../i18n.js';
 
 export function initCameraImport({ $, state, setCameraSection, showError, webCameraLabel, importCameraFiles, openItem }) {
   // Shows the photos found on a camera with thumbnails; `onImport(picked)`
@@ -23,7 +24,7 @@ export function initCameraImport({ $, state, setCameraSection, showError, webCam
       const name = document.createElement('div');
       name.className = 'name';
       const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true, value: i });
-      name.append(cb, document.createTextNode(`${f.name} · ${(f.size / 1e6).toFixed(0)} MB`));
+      name.append(cb, document.createTextNode(tr('name_value_mb', { name: f.name, value: (f.size / 1e6).toFixed(0) })));
       label.append(ph, name);
       thumb(f).then((t) => {
         if (!t) return;
@@ -59,14 +60,14 @@ export function initCameraImport({ $, state, setCameraSection, showError, webCam
       await state.webUsbConn.close().catch(() => {});
       state.webUsbConn = null;
     }
-    setCameraSection({ note: 'Reading the camera…' });
+    setCameraSection({ note: tr('reading_the_camera') });
     try {
       state.webUsbConn = await connectWebUsb(device, (line) => console.log('camera:', line));
       state.webUsbDevice = device;
       state.webUsbReport = state.webUsbConn.report;
       const { info, pictures } = state.webUsbConn;
       const files = pictures.map((p) => ({ id: p.id, name: p.name, folder: p.folder, size: 0, picture: p }));
-      setCameraSection({ cam: { kind: 'webusb', id: `webusb:${info.serial || device.serialNumber || 'camera'}`, label: `Lytro camera${info.serial ? ` ${info.serial}` : ''} (USB)`, files } });
+      setCameraSection({ cam: { kind: 'webusb', id: `webusb:${info.serial || device.serialNumber || 'camera'}`, label: tr('lytro_camera_value_usb', { value: info.serial ? ` ${info.serial}` : '' }), files } });
       return true;
     } catch (err) {
       state.webUsbReport = err.report || '';
@@ -94,8 +95,8 @@ export function initCameraImport({ $, state, setCameraSection, showError, webCam
     $('camera-select-row').hidden = true;
     $('camera-dest').hidden = true;
     $('camera-dialog-source').textContent = files.length
-      ? `${files.length} light field photo(s) found on ${source}.`
-      : `No .LFR files found on ${source}. Open the camera's drive and choose its DCIM folder.`;
+      ? tr('value_light_field_photo_s_found', { value: files.length, source })
+      : tr('no_lfr_files_found_on_source', { source });
     showCameraDialog({
       files,
       thumb: (f) => readThumbnail(blobReader(f.file)),
@@ -118,8 +119,8 @@ export function initCameraImport({ $, state, setCameraSection, showError, webCam
     $('camera-dest').hidden = false;
     if (!cameras.length) {
       $('camera-select-row').hidden = true;
-      $('camera-dialog-source').textContent = 'No Lytro camera found. Connect it with its USB cable and switch it on: it appears as a drive with a DCIM folder. ' +
-        '(Cameras with USB debugging enabled are also found if adb is installed.)';
+      $('camera-dialog-source').textContent = tr('no_lytro_camera_found_connect_it') +
+        tr('cameras_with_usb_debugging_enabled_are');
       showCameraDialog({ files: [], thumb: async () => null, onImport: () => {} });
       return;
     }
@@ -129,7 +130,7 @@ export function initCameraImport({ $, state, setCameraSection, showError, webCam
     if (preferred >= 0) select.value = String(preferred);
     const show = () => {
       const cam = cameras[+select.value || 0];
-      $('camera-dialog-source').textContent = `${cam.files.length} light field photo(s) on ${cam.label}.`;
+      $('camera-dialog-source').textContent = tr('value_light_field_photo_s_on', { value: cam.files.length, label: cam.label });
       showCameraDialog({
         files: cam.files,
         thumb: (f) => native.cameraThumbnail(cam.id, f.id),

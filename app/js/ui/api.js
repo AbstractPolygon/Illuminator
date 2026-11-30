@@ -7,6 +7,7 @@
 
 import { EDIT_GROUPS } from '../edits.js';
 import { COLOR_SPACE_IDS } from '../core/colorspace.js';
+import { tr } from '../i18n.js';
 
 export const API_VERSION = 1;
 
@@ -21,7 +22,7 @@ export function coerce(el, value) {
   if (el.type === 'checkbox') return typeof value === 'string' ? /^(1|true|yes|on)$/i.test(value) : !!value;
   if (el.type === 'range' || el.type === 'number') {
     const n = +value;
-    if (!Number.isFinite(n)) throw new Error(`${el.id} needs a number, not ${JSON.stringify(value)}`);
+    if (!Number.isFinite(n)) throw new Error(tr('id_needs_a_number_not_stringify', { id: el.id, stringify: JSON.stringify(value) }));
     return n;
   }
   return typeof value === 'string' ? value : JSON.stringify(value);
@@ -47,20 +48,20 @@ export function initScriptingApi(host) {
     const start = performance.now();
     let quiet = 0;
     while (quiet < 5) {
-      if (performance.now() - start > timeoutMs) throw new Error('Timed out waiting for the picture');
+      if (performance.now() - start > timeoutMs) throw new Error(tr('timed_out_waiting_for_the_picture'));
       await new Promise((r) => setTimeout(r, 120));
       quiet = [...engine.pending.values()].every((p) => BACKGROUND.has(p.type)) ? quiet + 1 : 0;
     }
   }
 
   const need = () => {
-    if (!state.info) throw new Error('No photo is open: call open() first');
+    if (!state.info) throw new Error(tr('no_photo_is_open_call_open'));
   };
 
   function control(id) {
-    if (!SETTABLE.has(id)) throw new Error(`"${id}" is not a setting (see controls())`);
+    if (!SETTABLE.has(id)) throw new Error(tr('id_is_not_a_setting_see', { id }));
     const el = $(id);
-    if (!el) throw new Error(`"${id}" is not in this page`);
+    if (!el) throw new Error(tr('id_is_not_in_this_page', { id }));
     return el;
   }
 
@@ -77,7 +78,7 @@ export function initScriptingApi(host) {
 
     use(plugin) {
       const entry = typeof plugin === 'function' ? { name: plugin.name || 'plugin', setup: plugin } : plugin;
-      if (!entry || typeof entry.setup !== 'function') throw new Error('A plugin is a function, or { name, setup(api) }');
+      if (!entry || typeof entry.setup !== 'function') throw new Error(tr('a_plugin_is_a_function_or'));
       plugins.push(entry.name || 'plugin');
       return entry.setup(api);
     },
@@ -87,7 +88,7 @@ export function initScriptingApi(host) {
     // Opens a photo from its bytes (an .LFR or .LFP file). Its saved edits are not read; the ones in the file (Lytro Desktop's, or in `sidecar`, the stack file kept beside it) are, and `edits` (an edits document, see getEdits) goes on top.
     async open(name, bytes, { edits = null, sidecar = null, userDepth = null, depthCache = null } = {}) {
       await openBytes(name, bytes, sidecar, { userDepth, depthCache });
-      if (!state.info) throw new Error(`${name} could not be opened`);
+      if (!state.info) throw new Error(tr('name_could_not_be_opened', { name }));
       if (edits) await applyEdits(state.info, edits);
       await settled();
       return api.info();
@@ -159,7 +160,7 @@ export function initScriptingApi(host) {
     // Full sensor render (Render Settings > Full sensor): `scale` and `passes` as in the controls.
     async fullSensor({ scale, passes } = {}) {
       need();
-      if (!state.info.hasRaw && !(state.info.processed && state.info.processed.hires)) throw new Error('This file has no raw light field to render');
+      if (!state.info.hasRaw && !(state.info.processed && state.info.processed.hires)) throw new Error(tr('this_file_has_no_raw_light'));
       setFullResMode(true);
       const values = {};
       if (scale != null) values['still-scale'] = scale;
@@ -172,7 +173,7 @@ export function initScriptingApi(host) {
     // The picture as a file: { format: 'png' | 'png16' | 'jpeg' | 'jpeghdr' | 'tiffhdr', quality (50-100), colorSpace, size (Photo Size, 1 to 4) }. Resolves { name, type, bytes }.
     async export({ format = 'png', quality, colorSpace = 'srgb', size = 1 } = {}) {
       need();
-      if (!COLOR_SPACE_IDS.includes(colorSpace)) throw new Error(`Unknown color space ${colorSpace}`);
+      if (!COLOR_SPACE_IDS.includes(colorSpace)) throw new Error(tr('unknown_color_space_colorspace', { colorSpace }));
       const values = { 'photo-format': format, 'photo-colorspace': colorSpace, 'photo-size': size };
       if (quality != null) values['photo-quality'] = quality;
       await api.set(values);

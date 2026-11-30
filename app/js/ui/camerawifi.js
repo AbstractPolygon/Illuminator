@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 // + Connect over Wi-Fi (the sidebar, under the library; desktop app): the camera's Wi-Fi (electron/lytro-wifi.cjs; first generation, and the ILLUM
 // where it speaks the same protocol or offers Android debugging). The person turns
 // Wi-Fi on in the camera, chooses its network here and types its password; the app joins that network (electron/wifijoin.cjs) and reaches the
@@ -34,18 +35,18 @@ export function initCameraWifi({ $, native, importFromCamera }) {
   async function loadNetworks() {
     busy = true;
     show();
-    status('Looking for Wi-Fi networks…');
+    status(tr('looking_for_wi_fi_networks'));
     try {
       networks = await native.cameraWifiNetworks();
       const keep = select.value;
       select.replaceChildren(...networks.map((n) => new Option(`${n.name}${n.current ? ' (joined)' : ''}${n.secure ? '' : ' (open)'}`, n.name)));
       if (networks.some((n) => n.name === keep)) select.value = keep;
-      if (!networks.length) status('No Wi-Fi networks found. Turn on the camera\'s Wi-Fi, then press Refresh.', true);
-      else status(connectedId ? 'A camera is connected over Wi-Fi.' : '');
+      if (!networks.length) status(tr('no_wi_fi_networks_found_turn'), true);
+      else status(connectedId ? tr('a_camera_is_connected_over_wi') : '');
     } catch (err) {
       networks = [];
       select.replaceChildren();
-      status(`The Wi-Fi networks could not be listed: ${message(err)}`, true);
+      status(tr('the_wi_fi_networks_could_not', { message: message(err) }), true);
     }
     busy = false;
     show();
@@ -55,13 +56,13 @@ export function initCameraWifi({ $, native, importFromCamera }) {
   function camerasChanged(cams) {
     const wifi = (cams || []).find((c) => String(c.id).startsWith(WIFI_CAMERA_PREFIX));
     connectedId = wifi ? wifi.id : null;
-    if (dialog.open && !busy && wifi) status(`Connected to ${wifi.label}: ${wifi.files.length} photo${wifi.files.length === 1 ? '' : 's'}.`);
+    if (dialog.open && !busy && wifi) status(tr('connected_to_label_value_photo_value2', { label: wifi.label, value: wifi.files.length, value2: wifi.files.length === 1 ? '' : 's' }));
     show();
   }
 
   function open() {
     $('camera-wifi-password').value = '';
-    status(connectedId ? 'A camera is connected over Wi-Fi.' : '');
+    status(connectedId ? tr('a_camera_is_connected_over_wi') : '');
     show();
     dialog.showModal();
     loadNetworks();
@@ -72,20 +73,20 @@ export function initCameraWifi({ $, native, importFromCamera }) {
     if (busy || !net) return;
     busy = true;
     show();
-    status(net.current ? 'Connecting to the camera…' : `Joining ${net.name}, then connecting to the camera…`);
+    status(net.current ? tr('connecting_to_the_camera') : tr('joining_name_then_connecting_to_the', { name: net.name }));
     const password = $('camera-wifi-password').value;
     $('camera-wifi-password').value = '';
     try {
       const got = await native.connectCameraWifi({ network: net.name, password, join: !net.current });
       if (got.via === 'adb') {
         // (Android debugging: the camera shows in the Camera section once its photos have been listed)
-        status('Connected through Android debugging over Wi-Fi. The camera\'s photos show in the Camera section in a moment.');
+        status(tr('connected_through_android_debugging_over_wi'));
         busy = false;
         show();
         return;
       }
       connectedId = got.id;
-      status(`Connected to ${got.label}: ${got.count} photo${got.count === 1 ? '' : 's'}.`);
+      status(tr('connected_to_label_count_photo_value', { label: got.label, count: got.count, value: got.count === 1 ? '' : 's' }));
       busy = false;
       show();
       // Straight to the camera's photos.
@@ -102,7 +103,7 @@ export function initCameraWifi({ $, native, importFromCamera }) {
     if (!connectedId) return;
     await native.disconnectCameraWifi(connectedId).catch(() => {});
     connectedId = null;
-    status('Disconnected. This computer stays on the camera\'s network until you join another.');
+    status(tr('disconnected_this_computer_stays_on_the'));
     show();
   }
 

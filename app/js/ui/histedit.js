@@ -1,13 +1,14 @@
+import { tr } from '../i18n.js';
 // Editing in the histogram: its width is split into five zones (Blacks, Shadows, Exposure, Highlights, Whites, dark to light); the zone
 // under the pointer is lit and named, and dragging left or right moves that zone's slider (a drag across the whole histogram sweeps its whole range);
 // a double-click puts the slider back. It moves the slider itself, so the picture, saving, undo and keyframes follow as from the slider.
 
 export const HIST_ZONES = [
-  { from: 0, to: 0.1, id: 'tone-blacks', name: 'Blacks' },
-  { from: 0.1, to: 0.33, id: 'tone-shadows', name: 'Shadows' },
-  { from: 0.33, to: 0.66, id: 'ev', name: 'Exposure' },
-  { from: 0.66, to: 0.9, id: 'tone-highlights', name: 'Highlights' },
-  { from: 0.9, to: 1, id: 'tone-whites', name: 'Whites' },
+  { from: 0, to: 0.1, id: 'tone-blacks', name: tr('blacks') },
+  { from: 0.1, to: 0.33, id: 'tone-shadows', name: tr('shadows') },
+  { from: 0.33, to: 0.66, id: 'ev', name: tr('exposure') },
+  { from: 0.66, to: 0.9, id: 'tone-highlights', name: tr('highlights') },
+  { from: 0.9, to: 1, id: 'tone-whites', name: tr('whites') },
 ];
 
 // The zone at x (0..1 across the histogram).

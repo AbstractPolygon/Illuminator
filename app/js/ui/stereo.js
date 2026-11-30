@@ -3,6 +3,7 @@ import { toImageData } from '../engine.js';
 import { geometry } from '../core/geometry.js';
 import { showInVr, vrSupported } from '../vr.js';
 import { fillPicture, hasHoles } from '../core/fillmodel.js';
+import { tr } from '../i18n.js';
 
 export function initStereo({ $, state, canDrag, engine, showProgress, backToCamera, setFullRes, refresh, cameraParams, withPivotZoom, pivotFor, cropValues, drawGeometry, canRender, savePhoto, baseName, showError, hideProgress, showSliderValue }) {
   // Show 3D: the live picture in the chosen 3D type.
@@ -79,13 +80,13 @@ export function initStereo({ $, state, canDrag, engine, showProgress, backToCame
     const eyes = [p.u - b, p.u + b];
     const shots = [];
     for (const u of eyes) {
-      showProgress('Rendering 3D', shots.length / 2);
+      showProgress(tr('rendering_3d'), shots.length / 2);
       // (Camera > Perspective > Fill with AI: the parts past the lens's opening no view saw, painted by MI-GAN)
       const fill = $('view-fill').checked && !$('view-fill').disabled;
       const msg = await engine.request('view', { ...eyeParams(p, u), holes: fill }, { onProgress: () => {} });
-      if (!msg || !(msg.pixels || msg.bitmap)) throw new Error('3D rendering was cancelled.');
+      if (!msg || !(msg.pixels || msg.bitmap)) throw new Error(tr('3d_rendering_was_cancelled'));
       if (fill && hasHoles(msg.holes)) {
-        showProgress('Filling with AI', shots.length / 2);
+        showProgress(tr('filling_with_ai'), shots.length / 2);
         const img = toImageData(msg);
         shots.push(await fillPicture(img, msg.holes));
         if (!(img instanceof ImageData) && img.close) img.close();

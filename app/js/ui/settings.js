@@ -9,6 +9,7 @@ import { UPSCALE_MODELS, modelState, downloadModel, SHARPEN_MODELS, removeModel,
 import { setMemoryLimits } from '../core/memorybudget.js';
 import { updateCheckOn } from './updates.js';
 import { VERSION } from '../version.js';
+import { tr } from '../i18n.js';
 
 export function initSettings({ state, $, showError, showNotice, startNoticeTimer, importPhotos, showGrid, engine, showDepthBlend, showDepthMethods, showUpscaleControls, scheduleSave, useLibrary }) {
 
@@ -21,9 +22,9 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     if (kind === 'folder') {
       $('library-path').textContent = await native.libraryDir();
     } else if (kind === 'browser') {
-      $('library-path').textContent = 'This browser’s storage';
+      $('library-path').textContent = tr('this_browser_s_storage');
     } else {
-      $('library-path').textContent = 'Not available';
+      $('library-path').textContent = tr('not_available');
     }
   }
 
@@ -35,7 +36,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       showDesktopOnly();
       return;
     }
-    const picked = await pickFolder('Import a Lytro Desktop library or a folder of photos').catch((err) => {
+    const picked = await pickFolder(tr('import_a_lytro_desktop_library_or')).catch((err) => {
       showError(err);
       return null;
     });
@@ -43,7 +44,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     const entries = groupPhotos(picked.files);
     if ($('settings-dialog').open) $('settings-dialog').close();
     if (!entries.length) {
-      showNotice(`No Lytro photos found in ${picked.name}.`);
+      showNotice(tr('no_lytro_photos_found_in_name', { name: picked.name }));
       startNoticeTimer();
       return;
     }
@@ -56,8 +57,8 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     state.cameraView = false;
     showGrid(true);
     const withEdits = entries.filter((e) => e.sidecar).length;
-    showNotice(`Added ${added.length} photo${added.length === 1 ? '' : 's'} from ${picked.name} to the album “${album.name}”.`,
-      withEdits ? `${withEdits === 1 ? 'One carries' : `${withEdits} carry`} Lytro Desktop edits, applied when ${withEdits === 1 ? 'it is' : 'each is'} first opened.` : '');
+    showNotice(tr('added_value_photo_value2_from_name', { value: added.length, value2: added.length === 1 ? '' : 's', name: picked.name, name2: album.name }),
+      withEdits ? tr('value_lytro_desktop_edits_applied_when', { value: withEdits === 1 ? tr('one_carries') : tr('withedits_carry', { withEdits }), value2: withEdits === 1 ? 'it is' : 'each is' }) : '');
     startNoticeTimer();
   }
 
@@ -99,35 +100,35 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     for (const k of kept) {
       const li = document.createElement('li');
       const name = document.createElement('span');
-      name.textContent = `Camera ${k.serial}${k.hotPixels ? ' · hot pixel list' : ''}${k.whites && k.whites.length ? ` · ${k.whites.length} white images` : ''}`;
+      name.textContent = `Camera ${k.serial}${k.hotPixels ? tr('hot_pixel_list') : ''}${k.whites && k.whites.length ? tr('value_white_images', { value: k.whites.length }) : ''}`;
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'link';
-      del.textContent = 'Remove';
+      del.textContent = tr('remove');
       del.onclick = async () => {
         await removeCalibration(state.lib.store, k.serial);
-        $('cal-note').textContent = `Removed the calibration for camera ${k.serial}.`;
+        $('cal-note').textContent = tr('removed_the_calibration_for_camera_serial', { serial: k.serial });
         showCalibrations();
       };
       li.append(name, del);
       ul.append(li);
     }
-    if (!kept.length) $('cal-note').textContent ||= 'No camera calibration added yet.';
+    if (!kept.length) $('cal-note').textContent ||= tr('no_camera_calibration_added_yet');
   }
 
   async function addCalibration(source) {
     if (!source) return;
     await state.libReady;
-    $('cal-note').textContent = 'Reading calibration data…';
+    $('cal-note').textContent = tr('reading_calibration_data');
     try {
       const info = await importCalibration(source, state.lib.store, {
-        onProgress: (p, name) => { $('cal-note').textContent = `Reading ${name}…`; },
+        onProgress: (p, name) => { $('cal-note').textContent = tr('reading_name_2', { name }); },
         // The white images are measured in the render worker.
         measure: (bytes, meta) => engine.request('measureWhite', { bytes: bytes.buffer, meta }, { transfer: [bytes.buffer] }),
       });
-      $('cal-note').textContent = `Added camera ${info.serial}: ${info.saved} files kept` +
-        (info.hotPixels ? `, its hot pixel list` : '') +
-        (info.whites.length ? ` and ${info.whites.length} white images` : '') +
+      $('cal-note').textContent = tr('added_camera_serial_saved_files_kept', { serial: info.serial, saved: info.saved }) +
+        (info.hotPixels ? tr('its_hot_pixel_list', {  }) : '') +
+        (info.whites.length ? tr('and_value_white_images', { value: info.whites.length }) : '') +
         '. Photos from this camera use it the next time they are opened.';
       await showCalibrations();
     } catch (err) {
@@ -135,7 +136,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     }
   }
 
-  const CALIBRATION_ONLY = ['Add camera calibration', 'Adding camera calibration data needs the Illuminator desktop app, for Windows, macOS and Linux. Backups are over a gigabyte, so the desktop app reads them on your computer and keeps the calibration in your library.'];
+  const CALIBRATION_ONLY = [tr('add_camera_calibration'), tr('adding_camera_calibration_data_needs_the')];
   $('cal-lens-source').value = lensSource();
   $('cal-lens-source').onchange = () => {
     try {
@@ -148,7 +149,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
   $('cal-add').onclick = async () => (!native ? showDesktopOnly(...CALIBRATION_ONLY) : addCalibration(await openCalibrationFile().catch(() => null)));
   $('cal-folder').onclick = async () => {
     if (!native) return showDesktopOnly(...CALIBRATION_ONLY);
-    const picked = await pickFolder('Choose the camera’s calibration folder', { calibration: true }).catch(() => null);
+    const picked = await pickFolder(tr('choose_the_camera_s_calibration_folder'), { calibration: true }).catch(() => null);
     if (picked && picked.files.length) addCalibration(picked.files.map((f) => ({ path: f.path, file: f.file })));
   };
 
@@ -169,7 +170,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
         const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
         box.dataset.model = m.id;
         const text = document.createElement('span');
-        text.textContent = `${m.name}, ${m.note} (${Math.round(m.size / 1e6)} MB)`;
+        text.textContent = tr('name_note_value_mb', { name: m.name, note: m.note, value: Math.round(m.size / 1e6) });
         const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
         row.append(box, text, status);
         list.append(row);
@@ -182,8 +183,8 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
           box.disabled = true;
           try {
             if (box.checked) {
-              status.textContent = 'Downloading… 0%';
-              await downloadDepthModel(m, (p) => { status.textContent = `Downloading… ${Math.round(p * 100)}%`; });
+              status.textContent = tr('downloading_0');
+              await downloadDepthModel(m, (p) => { status.textContent = tr('downloading_value', { value: Math.round(p * 100) }); });
             } else {
               await removeDepthModel(m);
               // The worker keeps the model's session (tens of megabytes) until told to let it go.
@@ -231,7 +232,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
       box.dataset.model = FILL_MODEL.id;
       const text = document.createElement('span');
-      text.textContent = `${FILL_MODEL.name}, ${FILL_MODEL.note} (${Math.round(FILL_MODEL.size / 1e6)} MB)`;
+      text.textContent = tr('name_note_value_mb', { name: FILL_MODEL.name, note: FILL_MODEL.note, value: Math.round(FILL_MODEL.size / 1e6) });
       const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
       row.append(box, text, status);
       list.append(row);
@@ -244,8 +245,8 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
         box.disabled = true;
         try {
           if (box.checked) {
-            status.textContent = 'Downloading… 0%';
-            await downloadFillModel((p) => { status.textContent = `Downloading… ${Math.round(p * 100)}%`; });
+            status.textContent = tr('downloading_0');
+            await downloadFillModel((p) => { status.textContent = tr('downloading_value', { value: Math.round(p * 100) }); });
           } else {
             await removeFillModel();
           }
@@ -289,23 +290,23 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     const list = $('models-intro-list');
     const gpuOk = await aiUpscaleAvailable();
     const groups = [
-      { title: 'Depth models', where: 'Camera > Depth > Depth method', items: DEPTH_MODELS.map((m) => ({ m, have: () => depthModelState(m), get: (p) => downloadDepthModel(m, p) })), refresh: refreshDepthModels },
-      { title: 'Upscaling models', where: 'Render Settings > Upscaling > Method', gpu: true, items: UPSCALE_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshUpscaleModels },
-      { title: 'Sharpening models', where: 'Render Settings > Upscaling > Sharpening model', gpu: true, items: SHARPEN_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshSharpenModels },
-      { title: 'Fill model', where: 'Camera > Perspective > Fill with AI', items: [{ m: FILL_MODEL, have: () => fillModelState(), get: (p) => downloadFillModel(p) }], refresh: refreshFillModel },
+      { title: tr('depth_models'), where: tr('camera_depth_depth_method'), items: DEPTH_MODELS.map((m) => ({ m, have: () => depthModelState(m), get: (p) => downloadDepthModel(m, p) })), refresh: refreshDepthModels },
+      { title: tr('upscaling_models'), where: tr('render_settings_upscaling_method'), gpu: true, items: UPSCALE_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshUpscaleModels },
+      { title: tr('sharpening_models'), where: tr('render_settings_upscaling_sharpening_model'), gpu: true, items: SHARPEN_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshSharpenModels },
+      { title: tr('fill_model'), where: tr('camera_perspective_fill_with_ai'), items: [{ m: FILL_MODEL, have: () => fillModelState(), get: (p) => downloadFillModel(p) }], refresh: refreshFillModel },
     ];
     const rows = [];
     for (const g of groups) {
       const head = document.createElement('h3');
       head.textContent = g.title;
-      const where = Object.assign(document.createElement('p'), { className: 'hint', textContent: `Used in ${g.where}.` });
+      const where = Object.assign(document.createElement('p'), { className: 'hint', textContent: tr('used_in_where', { where: g.where }) });
       list.append(head, where);
       for (const it of g.items) {
         const row = document.createElement('label');
         row.className = 'check model-row';
         const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
         const text = document.createElement('span');
-        text.textContent = `${it.m.name}, ${it.m.note} (${Math.round(it.m.size / 1e6)} MB)`;
+        text.textContent = tr('name_note_value_mb', { name: it.m.name, note: it.m.note, value: Math.round(it.m.size / 1e6) });
         const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
         row.append(box, text, status);
         list.append(row);
@@ -313,10 +314,10 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
         if (have) {
           box.checked = true;
           box.disabled = true;
-          status.textContent = 'Downloaded';
+          status.textContent = tr('downloaded');
         } else if (g.gpu && !gpuOk) {
           box.disabled = true;
-          status.textContent = 'Needs a GPU';
+          status.textContent = tr('needs_a_gpu');
         }
         rows.push({ g, it, box, status, have });
       }
@@ -339,8 +340,8 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       for (const r of wanted) {
         r.box.disabled = true;
         try {
-          await r.it.get((p) => { r.status.textContent = `Downloading… ${Math.round(p * 100)}%`; });
-          r.status.textContent = 'Downloaded';
+          await r.it.get((p) => { r.status.textContent = tr('downloading_value', { value: Math.round(p * 100) }); });
+          r.status.textContent = tr('downloaded');
         } catch (err) {
           failed++;
           r.box.checked = false;
@@ -348,7 +349,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
         }
       }
       for (const g of new Set(wanted.map((r) => r.g))) await g.refresh().catch(() => {});
-      $('models-intro-status').textContent = failed ? 'Some models could not be downloaded; try again in Settings.' : wanted.length ? 'Done. Find them any time in Settings.' : '';
+      $('models-intro-status').textContent = failed ? tr('some_models_could_not_be_downloaded') : wanted.length ? tr('done_find_them_any_time_in') : '';
       go.disabled = false;
       if (wanted.length && !failed) dialog.close();
     };
@@ -369,7 +370,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
         const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
         box.dataset.model = m.id;
         const text = document.createElement('span');
-        text.textContent = `${m.name}, ${m.note} (${Math.round(m.size / 1e6)} MB)`;
+        text.textContent = tr('name_note_value_mb', { name: m.name, note: m.note, value: Math.round(m.size / 1e6) });
         const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
         row.append(box, text, status);
         list.append(row);
@@ -382,8 +383,8 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
           box.disabled = true;
           try {
             if (box.checked) {
-              status.textContent = 'Downloading… 0%';
-              await downloadModel(m, (p) => { status.textContent = `Downloading… ${Math.round(p * 100)}%`; });
+              status.textContent = tr('downloading_0');
+              await downloadModel(m, (p) => { status.textContent = tr('downloading_value', { value: Math.round(p * 100) }); });
             } else {
               await removeModel(m);
             }
@@ -405,14 +406,14 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       if (state === 'stale' && !modelBusy && !updatingModels.has(m.id)) {
         updatingModels.add(m.id);
         const status = box.parentElement.querySelector('.model-state');
-        status.textContent = 'Updating…';
-        downloadModel(m, (p) => { status.textContent = `Updating… ${Math.round(p * 100)}%`; })
+        status.textContent = tr('updating');
+        downloadModel(m, (p) => { status.textContent = tr('updating_value', { value: Math.round(p * 100) }); })
           .then(() => { status.textContent = ''; }, (err) => { status.textContent = err && err.message ? err.message : String(err); })
           .finally(() => { updatingModels.delete(m.id); refreshUpscaleModels().catch(() => {}); });
       }
       box.checked = have || state === 'stale';
       box.disabled = !gpuOk && !have;
-      box.title = gpuOk ? '' : 'Needs a GPU';
+      box.title = gpuOk ? '' : tr('needs_a_gpu');
       const value = modelMethod(m.id);
       const option = [...select.options].find((o) => o.value === value);
       if (have && !option) select.append(new Option(m.name, value));
@@ -443,7 +444,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
         const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
         box.dataset.model = m.id;
         const text = document.createElement('span');
-        text.textContent = `${m.name}, ${m.note} (${Math.round(m.size / 1e6)} MB)`;
+        text.textContent = tr('name_note_value_mb', { name: m.name, note: m.note, value: Math.round(m.size / 1e6) });
         const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
         row.append(box, text, status);
         list.append(row);
@@ -456,8 +457,8 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
           box.disabled = true;
           try {
             if (box.checked) {
-              status.textContent = 'Downloading… 0%';
-              await downloadModel(m, (p) => { status.textContent = `Downloading… ${Math.round(p * 100)}%`; });
+              status.textContent = tr('downloading_0');
+              await downloadModel(m, (p) => { status.textContent = tr('downloading_value', { value: Math.round(p * 100) }); });
             } else {
               await removeModel(m);
             }
@@ -476,7 +477,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       const box = list.querySelector(`input[data-model="${m.id}"]`);
       box.checked = have;
       box.disabled = !gpuOk && !have;
-      box.title = gpuOk ? '' : 'Needs a GPU';
+      box.title = gpuOk ? '' : tr('needs_a_gpu');
       const value = sharpenMethod(m.id);
       const option = [...select.options].find((o) => o.value === value);
       if (have && !option) select.append(new Option(m.name, value));
@@ -503,8 +504,8 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     const sys = await native.systemMemory();
     const top = (bytes, reserve) => Math.max(1, Math.floor(((bytes - reserve) / GIB) * 2) / 2);
     const rows = [
-      { key: 'ramGb', input: $('mem-ram'), out: $('mem-ram-out'), max: top(sys.ramBytes, sys.ramReserveBytes), title: `This computer has ${(sys.ramBytes / GIB).toFixed(1)} GB of RAM; 4 GB are left for the system. Applies when the app starts.` },
-      { key: 'vramGb', input: $('mem-vram'), out: $('mem-vram-out'), max: top(sys.vramBytes, sys.vramReserveBytes), title: `Video memory found: ${(sys.vramBytes / GIB).toFixed(1)} GB (${sys.vramSource}); 512 MB are left for the system. Applies when the app starts.` },
+      { key: 'ramGb', input: $('mem-ram'), out: $('mem-ram-out'), max: top(sys.ramBytes, sys.ramReserveBytes), title: tr('this_computer_has_value_gb_of', { value: (sys.ramBytes / GIB).toFixed(1) }) },
+      { key: 'vramGb', input: $('mem-vram'), out: $('mem-vram-out'), max: top(sys.vramBytes, sys.vramReserveBytes), title: tr('video_memory_found_value_gb_vramsource', { value: (sys.vramBytes / GIB).toFixed(1), vramSource: sys.vramSource }) },
     ];
     const apply = (save) => {
       const gb = Object.fromEntries(rows.map((r) => [r.key, +r.input.value]));
@@ -520,9 +521,9 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       r.input.value = saved ? Math.min(saved, r.max) : r.max;
       r.input.disabled = r.max <= 1;
       r.input.title = r.title;
-      r.out.textContent = `${r.input.value} GB`;
+      r.out.textContent = tr('value_gb', { value: r.input.value });
       r.input.oninput = () => {
-        r.out.textContent = `${r.input.value} GB`;
+        r.out.textContent = tr('value_gb', { value: r.input.value });
         apply(false);
       };
       r.input.onchange = () => apply(true);
@@ -554,12 +555,12 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     $('output-path').hidden = mode !== 'folder' || !folder;
     $('output-path').textContent = folder || '';
     $('output-choose').hidden = !outputChoices.folder || mode !== 'folder';
-    $('output-choose').textContent = folder ? 'Choose another folder…' : 'Choose folder…';
+    $('output-choose').textContent = folder ? tr('choose_another_folder') : tr('choose_folder');
     $('output-forget').hidden = !folder;
     $('output-hint').textContent =
-      mode === 'folder' ? (folder ? 'A file with a name already there is saved as "name (2)".' : 'No folder chosen yet: choose one.')
-      : mode === 'downloads' ? (outputChoices.folder ? "Where the browser's settings say. A folder can be chosen instead." : "Where the browser's settings say: this browser cannot save to a folder of your choice.")
-      : native ? 'A save window opens for each picture and video, in your Pictures folder. The render queue still needs a folder.' : 'A save window opens for each picture and video.';
+      mode === 'folder' ? (folder ? tr('a_file_with_a_name_already') : tr('no_folder_chosen_yet_choose_one'))
+      : mode === 'downloads' ? (outputChoices.folder ? tr('where_the_browser_s_settings_say') : tr('where_the_browser_s_settings_say_2'))
+      : native ? tr('a_save_window_opens_for_each') : tr('a_save_window_opens_for_each_2');
   }
   $('output-mode').onchange = async () => {
     const mode = $('output-mode').value;
@@ -597,7 +598,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     const on = !!document.fullscreenElement;
     const b = $('fullscreen-btn');
     b.setAttribute('aria-pressed', String(on));
-    b.title = on ? 'Exit full screen' : 'Full screen';
+    b.title = on ? tr('exit_full_screen') : tr('full_screen');
     b.setAttribute('aria-label', b.title);
     b.querySelector('.fs-enter').hidden = on;
     b.querySelector('.fs-exit').hidden = !on;

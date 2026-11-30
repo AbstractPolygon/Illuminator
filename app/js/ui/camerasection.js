@@ -4,6 +4,7 @@ import { native, NativeFile, listCameraFolder, recallCameraFolder, pickCameraFol
 import { downloadPicture } from '../camera/webusb.js';
 import { groupPhotos } from '../library/scan.js';
 import { partialImport } from '../core/partialimport.js';
+import { tr } from '../i18n.js';
 
 export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showGrid, openItem, showProgress, showError, hideProgress, importPhotos, importFromConnectedCamera, importFromCameraFolder, showCameraDialog, showNotice = () => {} }) {
   // The Camera section above the library: the connected camera's photos.
@@ -43,12 +44,12 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
     $('camera-section-note').textContent = cam ? '' : note;
     $('camera-section-note').hidden = !!cam || !note;
     $('camera-show').hidden = !show || !!cam;
-    $('camera-show').textContent = state.rememberedFailed ? 'Choose DCIM folder…' : 'Show photos…';
-    const rows = cam || note ? [{ name: cam ? cam.label : 'Lytro camera', count: cam ? cam.files.length : '' }] : [];
+    $('camera-show').textContent = state.rememberedFailed ? tr('choose_dcim_folder') : tr('show_photos');
+    const rows = cam || note ? [{ name: cam ? cam.label : tr('lytro_camera'), count: cam ? cam.files.length : '' }] : [];
     $('camera-rows').replaceChildren(...rows.map((row) => {
       const li = document.createElement('li');
       li.classList.toggle('current', !!state.cameraView);
-      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'album', title: 'Show the photos on the camera' });
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'album', title: tr('show_the_photos_on_the_camera') });
       b.append(
         Object.assign(document.createElement('span'), { className: 'name', textContent: row.name }),
         Object.assign(document.createElement('span'), { className: 'count', textContent: row.count }),
@@ -68,8 +69,8 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
     if (!state.grid) return;
     const { cam } = state.cameraSection;
     const files = cam ? cam.files : [];
-    $('grid-title').textContent = cam ? cam.label : 'Lytro camera';
-    $('grid-count').textContent = cam ? `${files.length} photo${files.length === 1 ? '' : 's'} on the camera` : '';
+    $('grid-title').textContent = cam ? cam.label : tr('lytro_camera');
+    $('grid-count').textContent = cam ? tr('value_photo_value2_on_the_camera', { value: files.length, value2: files.length === 1 ? '' : 's' }) : '';
     $('grid-import-all').hidden = !files.length || files.every(importedAs);
     $('photo-grid').replaceChildren(...files.map((f) => {
       const tile = document.createElement('div');
@@ -77,8 +78,8 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
       tile.className = inLib ? 'tile imported' : 'tile';
       tile.tabIndex = 0;
       tile.setAttribute('role', 'button');
-      tile.setAttribute('aria-label', inLib ? `Open ${f.name}` : `Import and open ${f.name}`);
-      tile.title = inLib ? `${f.name} (in the library)` : `${f.name} · ${(f.size / 1e6).toFixed(0)} MB`;
+      tile.setAttribute('aria-label', inLib ? tr('open_name', { name: f.name }) : tr('import_and_open_name', { name: f.name }));
+      tile.title = inLib ? tr('name_in_the_library', { name: f.name }) : tr('name_value_mb', { name: f.name, value: (f.size / 1e6).toFixed(0) });
       const frame = Object.assign(document.createElement('div'), { className: 'frame' });
       const key = `${cam.id}|${f.id || f.path}`;
       if (cameraThumbs.has(key)) frame.append(Object.assign(document.createElement('img'), { src: cameraThumbs.get(key), alt: '' }));
@@ -111,9 +112,9 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
     $('grid-camera-choose-row').hidden = !!cam || native !== null;
     $('grid-empty').hidden = files.length > 0;
     $('grid-empty').textContent = cam
-      ? `No photos found on ${cam.label}.`
-      : native ? 'Looking for the photos on the camera…'
-      : 'To see the photos on the camera, open the camera\'s drive in the folder picker and choose its DCIM folder. (Browsers read a camera only through a folder you choose, and do not let a page choose a whole drive.) It is remembered for next time.';
+      ? tr('no_photos_found_on_label', { label: cam.label })
+      : native ? tr('looking_for_the_photos_on_the')
+      : tr('to_see_the_photos_on_the');
   }
 
   // Imports photos from a camera into the library: a camera drive (desktop
@@ -131,7 +132,7 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
       entries = [];
       try {
         for (let i = 0; i < picked.length; i++) {
-          showProgress(`Copying ${picked[i].name} from the camera (${i + 1} of ${picked.length})`, i / picked.length);
+          showProgress(tr('copying_name_from_the_camera_value', { name: picked[i].name, value: i + 1, value2: picked.length }), i / picked.length);
           const got = await downloadPicture(state.webUsbConn.camera, picked[i].picture, state.webUsbConn.product);
           entries.push({ path: got.name, file: new File([got.data], got.name) });
         }
@@ -142,7 +143,7 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
         hideProgress();
       }
     } else {
-      const stop = native.onImportProgress((p) => showProgress(`Copying ${p.file} from the camera (${Math.min(p.index + 1, p.count)} of ${p.count})`, p.total ? p.bytes / p.total : 0));
+      const stop = native.onImportProgress((p) => showProgress(tr('copying_file_from_the_camera_min', { file: p.file, min: Math.min(p.index + 1, p.count), count: p.count }), p.total ? p.bytes / p.total : 0));
       let partial = null;
       try {
         const result = await native.importFromCamera(cam.id, picked.map((f) => f.id));
@@ -181,7 +182,7 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
   // The name shown for a camera folder chosen in a browser: its DCIM folder
   // (what browsers let a page choose) reads as the camera.
   function webCameraLabel(source) {
-    return /^dcim$/i.test(source) ? 'Lytro camera' : source;
+    return /^dcim$/i.test(source) ? tr('lytro_camera') : source;
   }
 
   // Browser: lists a camera drive (a folder handle) in the Camera section.
@@ -266,7 +267,7 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
       $('camera-choose').hidden = true;
       $('camera-select-row').hidden = true;
       $('camera-dest').hidden = true;
-      $('camera-dialog-source').textContent = `${cam.files.length} light field photo(s) on ${cam.label}.`;
+      $('camera-dialog-source').textContent = tr('value_light_field_photo_s_on', { value: cam.files.length, label: cam.label });
       showCameraDialog({
         files: cam.files,
         thumb: async () => null,
@@ -282,10 +283,10 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
     $('camera-choose').hidden = false;
     $('camera-dialog-source').textContent = state.webUsbReport
       // What the camera answered over USB, to read and select here.
-      ? `The camera was found but could not be read over USB. ${state.cameraSection.note || ''}\n\n${state.webUsbReport}\n\nYou can still choose its drive's DCIM folder to list its photos.`
+      ? tr('the_camera_was_found_but_could', { value: state.cameraSection.note || '', webUsbReport: state.webUsbReport })
       : allowed
-        ? 'Camera allowed. Now choose its drive\'s DCIM folder to list its photos.'
-        : 'Switch the camera on and connect its USB cable, then choose its drive\'s DCIM folder to list its photos.';
+        ? tr('camera_allowed_now_choose_its_drive')
+        : tr('switch_the_camera_on_and_connect');
     showCameraDialog({ files: [], thumb: async () => null, onImport: () => {} });
   }
 

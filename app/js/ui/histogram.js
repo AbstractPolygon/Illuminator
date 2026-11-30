@@ -3,6 +3,7 @@ import { fNumberAt, F_STOPS } from '../core/fstops.js';
 import { watchExactSliders } from './exactslider.js';
 import { toImageData } from '../engine.js';
 import { geometry } from '../core/geometry.js';
+import { tr } from '../i18n.js';
 
 export function initHistogram({ engine, drawPeaking, refreshDepthRuler, $, canvas, state, ctx, hasDepth, openSeq, progressFor, hideProgress, geometrySettings, drawGeometry, showError }) {
 
@@ -206,14 +207,14 @@ export function initHistogram({ engine, drawPeaking, refreshDepthRuler, $, canva
     const r = (state.info && state.info.radius) || 1;
     const { u, v } = state.camera;
     const centered = Math.abs(u) < 1e-3 && Math.abs(v) < 1e-3;
-    $('viewpoint').textContent = centered ? 'Center' : `${Math.round((100 * u) / r)}%, ${Math.round((100 * v) / r)}%`;
+    $('viewpoint').textContent = centered ? tr('center') : `${Math.round((100 * u) / r)}%, ${Math.round((100 * v) / r)}%`;
     // (Reset shows only while the viewpoint is moved)
     $('view-center').hidden = centered;
   }
 
   function showFocusPoint() {
     const { x, y } = state.focusPoint;
-    $('focus-point').textContent = x === 0.5 && y === 0.5 ? 'Center' : `${Math.round(x * 100)}%, ${Math.round(y * 100)}%`;
+    $('focus-point').textContent = x === 0.5 && y === 0.5 ? tr('center') : `${Math.round(x * 100)}%, ${Math.round(y * 100)}%`;
   }
 
   // Show spread: tints what lies outside the sharp depth range, blue where
@@ -256,7 +257,7 @@ export function initHistogram({ engine, drawPeaking, refreshDepthRuler, $, canva
         }
       }
     } catch (err) {
-      if (!openSeq.superseded(gen)) showError(err, 'Could not show the spread');
+      if (!openSeq.superseded(gen)) showError(err, tr('could_not_show_the_spread'));
     } finally {
       spreadView.busy = false;
       if (spreadView.pending) {

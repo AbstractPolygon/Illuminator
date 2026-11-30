@@ -2,6 +2,7 @@
 import { VERSION } from '../version.js';
 import { releaseHighlights } from '../core/releasenotes.js';
 import { EXTRA } from '../extra.js';
+import { tr } from '../i18n.js';
 
 // Whether version `a` is newer than version `b` (dotted numbers).
 export function newerVersion(a, b) {
@@ -33,12 +34,12 @@ export function downloadHref(url) {
 
 const RELEASES_API = 'https://api.github.com/repos/AbstractPolygon/Illuminator/releases/latest';
 const BUILDS = [
-  { re: /-win-x64\.exe$/, os: 'win', arch: 'x64', name: 'Windows', detail: 'Intel and AMD' },
-  { re: /-win-arm64\.exe$/, os: 'win', arch: 'arm64', name: 'Windows', detail: 'ARM, such as Snapdragon' },
-  { re: /-mac-arm64\.dmg$/, os: 'mac', arch: 'arm64', name: 'macOS', detail: 'Apple Silicon' },
-  { re: /-mac-x64\.dmg$/, os: 'mac', arch: 'x64', name: 'macOS', detail: 'Intel' },
-  { re: /-linux-amd64\.deb$/, os: 'linux', arch: 'x64', name: 'Linux', detail: '.deb for Debian and Ubuntu' },
-  { re: /-linux-x86_64\.AppImage$/, os: 'linux', arch: 'x64', name: 'Linux', detail: 'AppImage for other distributions' },
+  { re: /-win-x64\.exe$/, os: 'win', arch: 'x64', name: tr('windows'), detail: tr('intel_and_amd') },
+  { re: /-win-arm64\.exe$/, os: 'win', arch: 'arm64', name: tr('windows'), detail: tr('arm_such_as_snapdragon') },
+  { re: /-mac-arm64\.dmg$/, os: 'mac', arch: 'arm64', name: 'macOS', detail: tr('apple_silicon') },
+  { re: /-mac-x64\.dmg$/, os: 'mac', arch: 'x64', name: 'macOS', detail: tr('intel') },
+  { re: /-linux-amd64\.deb$/, os: 'linux', arch: 'x64', name: tr('linux'), detail: '.deb for Debian and Ubuntu' },
+  { re: /-linux-x86_64\.AppImage$/, os: 'linux', arch: 'x64', name: tr('linux'), detail: tr('appimage_for_other_distributions') },
 ];
 
 // A release body is read line by line for its "What's new" list; a hostile or runaway one is cut so it cannot stall the page.
@@ -74,7 +75,7 @@ export function interpretRelease(release, { os = '', arch = '', current = VERSIO
 // Fetches the latest release; throws with a readable message when the network or GitHub fails or answers with something that is not JSON.
 export async function fetchLatestRelease(fetchImpl = fetch) {
   const r = await fetchImpl(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
-  if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+  if (!r.ok) throw new Error(tr('github_answered_status', { status: r.status }));
   return r.json();
 }
 
@@ -96,25 +97,25 @@ export function initUpdates({ showNotice, $ }) {
     if (!window.lytroNative || (!manual && !updateCheckOn())) return;
     // (a build whose releases this check cannot read, app/js/extra.js: new versions are downloaded by hand)
     if (EXTRA && EXTRA.updates === false) {
-      if (manual) showNotice('Updates are downloaded by hand', `This is version ${VERSION}. Download new versions from the releases of the repository this build comes from.`);
+      if (manual) showNotice(tr('updates_are_downloaded_by_hand'), tr('this_is_version_version_download_new', { VERSION }));
       return;
     }
     let release;
     try {
       release = await fetchLatestRelease();
     } catch (e) {
-      if (manual) showNotice('Could not check for a new release', `${e && e.message ? e.message : e}. Check the internet connection and try again.`);
+      if (manual) showNotice(tr('could_not_check_for_a_new'), tr('value_check_the_internet_connection_and', { value: e && e.message ? e.message : e }));
       return;
     }
     const os = thisOs();
     const arch = window.lytroNative.arch || '';
     const { status, latest, files, news } = interpretRelease(release, { os, arch });
     if (status === 'invalid') {
-      if (manual) showNotice('Could not check for a new release', 'GitHub sent a release this app could not read. Try again later.');
+      if (manual) showNotice(tr('could_not_check_for_a_new'), tr('github_sent_a_release_this_app'));
       return;
     }
     if (status === 'uptodate') {
-      if (manual) showNotice('Illuminator is up to date', `Version ${VERSION} is the latest release.`);
+      if (manual) showNotice(tr('illuminator_is_up_to_date'), tr('version_version_is_the_latest_release', { VERSION }));
       return;
     }
     // "Don't remind me" only stops the pop-up at start: the Update available!
@@ -126,14 +127,14 @@ export function initUpdates({ showNotice, $ }) {
       // No storage: ask every time.
     }
     if (status === 'nofiles') {
-      if (manual) showNotice(`Illuminator ${latest} is available`, 'No download for this computer is attached to the release yet. Try again later.');
+      if (manual) showNotice(tr('illuminator_latest_is_available', { latest }), tr('no_download_for_this_computer_is'));
       return;
     }
-    $('update-title').textContent = `Illuminator ${latest} is available`;
+    $('update-title').textContent = tr('illuminator_latest_is_available', { latest });
     $('update-note').replaceChildren(
-      `A new release is available (current: ${VERSION} | available: ${latest}).`,
+      tr('a_new_release_is_available_current', { VERSION, latest }),
       document.createElement('br'),
-      'Download and install for the latest features.',
+      tr('download_and_install_for_the_latest'),
     );
     // The release's short "What's new" list (core/releasenotes.js), shown above the downloads.
     $('update-news').replaceChildren(...news.map(({ lead, text }) => {
@@ -150,7 +151,7 @@ export function initUpdates({ showNotice, $ }) {
       const detail = Object.assign(document.createElement('span'), { className: 'size', textContent: `${f.arch} · ${f.detail}` });
       const spacer = Object.assign(document.createElement('span'), { className: 'spacer' });
       li.append(name, detail);
-      const button = Object.assign(document.createElement('a'), { className: 'download-btn', href: f.href, target: '_blank', rel: 'noopener', textContent: `Download (${Math.round(f.size / 1e6)} MB)` });
+      const button = Object.assign(document.createElement('a'), { className: 'download-btn', href: f.href, target: '_blank', rel: 'noopener', textContent: tr('download_value_mb', { value: Math.round(f.size / 1e6) }) });
       li.append(spacer, button);
       return li;
     }));
@@ -166,7 +167,7 @@ export function initUpdates({ showNotice, $ }) {
       $('update-skip').checked = false;
       if (!$('update-dialog').open) $('update-dialog').showModal();
     };
-    $('update-btn').textContent = `Update available! ${latest}`;
+    $('update-btn').textContent = tr('update_available_latest', { latest });
     $('update-btn').onclick = open;
     $('update-btn').hidden = false;
     if (!skipped || manual) open();

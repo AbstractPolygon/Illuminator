@@ -1,5 +1,6 @@
 // progress: moved out of main.js. initProgress() runs where the section used to, with what it uses from the rest of the page.
 import { createOpenSequencer } from '../core/openseq.js';
+import { tr } from '../i18n.js';
 
 export function initProgress({ $, state, canvas, showNotice, startNoticeTimer }) {
 
@@ -32,14 +33,14 @@ export function initProgress({ $, state, canvas, showNotice, startNoticeTimer })
   function beginProcessing(photo, my) {
     endProcessing();
     state.processing = { photo, my, drawn: false, prepared: false };
-    busy.set(photo.id, { stage: 'Opening', progress: null });
+    busy.set(photo.id, { stage: tr('opening'), progress: null });
     showBusy();
-    showProgress(`Opening ${photo.name}`, null);
+    showProgress(tr('opening_name', { name: photo.name }), null);
     // With no picture on show yet the area would stay blank until the first one is drawn.
     if (!state.info || canvas.classList.contains('hidden')) {
       const ph = $('placeholder');
       ph.hidden = false;
-      const text = Object.assign(document.createElement('p'), { textContent: `Opening ${photo.name}…` });
+      const text = Object.assign(document.createElement('p'), { textContent: tr('opening_name_2', { name: photo.name }) });
       ph.replaceChildren(Object.assign(document.createElement('div'), { className: 'spinner' }), text);
     }
   }
@@ -51,7 +52,7 @@ export function initProgress({ $, state, canvas, showNotice, startNoticeTimer })
   }
 
   // `what`: 'drawn' (the first picture is on screen) or 'prepared' (the background preparation is done). The mark goes when both are.
-  const FIRST_PICTURE = 'Processing';
+  const FIRST_PICTURE = tr('processing');
   function processingStep(my, what) {
     if (!state.processing || state.processing.my !== my) return;
     state.processing[what] = true;
@@ -114,7 +115,7 @@ export function initProgress({ $, state, canvas, showNotice, startNoticeTimer })
   const progressFor = (gen) => (stage, p) => { if (!openSeq.superseded(gen)) showProgress(stage, p); };
 
   // A failure that leaves the photo as it was (export, look, import, render, settings): a notice over the picture.
-  function showError(err, title = 'Something went wrong') {
+  function showError(err, title = tr('something_went_wrong')) {
     hideProgress();
     console.error(err);
     showNotice(title, (err && err.message) || String(err));

@@ -8,6 +8,7 @@ import { geometry } from '../core/geometry.js';
 import { toImageData } from '../engine.js';
 import { saveRender } from '../platform.js';
 import { fillPicture, hasHoles } from '../core/fillmodel.js';
+import { tr } from '../i18n.js';
 
 const STORE = 'illuminator.lenticular';
 // (the print type and depth are the photo's, saved with its edits; these are the sheet's, the printer's and the print's)
@@ -55,7 +56,7 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
     $('lent-focus-row').hidden = isAnimation(s.type);
     try {
       const plan = lenticularPlan(s);
-      $('lent-info').textContent = `${plan.views} pictures under each lens · ${plan.width} × ${plan.height} px at ${plan.dpi} DPI. Print at 100%, without scaling.`;
+      $('lent-info').textContent = tr('views_pictures_under_each_lens_width', { views: plan.views, width: plan.width, height: plan.height, dpi: plan.dpi });
       $('lent-info').classList.remove('error');
     } catch (err) {
       $('lent-info').textContent = err.message;
@@ -86,8 +87,8 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
     $('lent-focus-clear').disabled = !f;
     $('lent-focus-pick').classList.toggle('active', !!state.lentPick);
     $('lent-focus-info').textContent = state.lentPick
-      ? 'Click the picture where the print should be sharp (Esc cancels).'
-      : f ? `Focus: the depth at ${Math.round(f.x * 100)}% across, ${Math.round(f.y * 100)}% down.` : 'Focus: as the picture is now.';
+      ? tr('click_the_picture_where_the_print_2')
+      : f ? tr('focus_the_depth_at_value_across', { value: Math.round(f.x * 100), value2: Math.round(f.y * 100) }) : tr('focus_as_the_picture_is_now');
   }
   function cancelPick() {
     if (!state.lentPick) return;
@@ -97,19 +98,19 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
   }
   // main.js hands the next click on the picture to state.lentPick(viewX, viewY, fractionX, fractionY).
   $('lent-focus-pick').onclick = () => {
-    if (!(state.info && state.info.hasRaw)) return showNotice('Choosing a focus point needs a photo with its light field (a raw Lytro photo).');
+    if (!(state.info && state.info.hasRaw)) return showNotice(tr('choosing_a_focus_point_needs_a'));
     if (state.lentPick) return cancelPick();
     state.lentPick = async (x, y, fx, fy) => {
       state.lentPick = null;
       const gen = state.info;
       try {
-        showProgress('Finding the depth there', null);
+        showProgress(tr('finding_the_depth_there'), null);
         const res = await engine.request('focusAt', { x, y, u: state.camera.u, v: state.camera.v, depth: true }, { onProgress: () => {} });
         hideProgress();
         if (state.info === gen && res && typeof res.alpha === 'number') setFocus({ alpha: res.alpha, x: fx, y: fy });
       } catch (err) {
         hideProgress();
-        showError(err, 'Could not pick the focus');
+        showError(err, tr('could_not_pick_the_focus'));
       }
       showFocus();
     };
@@ -137,7 +138,7 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
   const aiFill = () => $('view-fill').checked && !$('view-fill').disabled;
   async function filled(img, holes, i, n) {
     if (!aiFill() || !hasHoles(holes)) return img;
-    showProgress(`Filling view ${i + 1} of ${n} with AI`, i / n);
+    showProgress(tr('filling_view_value_of_n_with', { value: i + 1, n }), i / n);
     const out = await fillPicture(img, holes);
     if (!(img instanceof ImageData) && img.close) img.close();
     return out;
@@ -145,7 +146,7 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
 
   // 3D: n views across the aperture, each through the crop, rotation and its pivot, as canvases (left viewpoint first).
   async function views3d(n, depth, axis = 'x') {
-    if (!(state.info && state.info.hasRaw)) throw new Error('A 3D lenticular print needs a photo with its light field (a raw Lytro photo).');
+    if (!(state.info && state.info.hasRaw)) throw new Error(tr('a_3d_lenticular_print_needs_a'));
     // The focus (the depth that sits on the sheet's surface) is the one picked for the print, or else the picture's.
     const p = { ...cameraParams(), ...(pickedFocus() ? { alpha: pickedFocus().alpha } : {}) };
     // (Movement past 100%: the views beyond the lens's opening are made by the worker from the edge view and the depth map)
@@ -160,7 +161,7 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
     const out = [];
     for (let i = 0; i < n; i++) {
       if (run && run.stopped) throw STOPPED;
-      showProgress(`Rendering view ${i + 1} of ${n}`, i / n);
+      showProgress(tr('rendering_view_value_of_n', { value: i + 1, n }), i / n);
       const msg = await engine.request('view', { ...viewParams(points[i]), holes: aiFill() }, { onProgress: () => {} });
       if (!msg || !(msg.pixels || msg.bitmap)) throw STOPPED;
       const img = await filled(toImageData(msg), msg.holes, i, n);
@@ -176,14 +177,14 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
   // Animation: n of the animation's frames, evenly spaced from its first frame to its last, each through its crop, rotation, pivot, pan and zoom. Only those frames are
   // rendered (in one 'frames' job, as the animation renders them), so the animation need not have been played or finished.
   async function viewsFlip(n) {
-    if (!$('anim-on').checked) throw new Error('An animation lenticular print uses the Animation section\'s animation: turn on Animation and set it up (a focus sweep refocuses as the print is tilted).');
+    if (!$('anim-on').checked) throw new Error(tr('an_animation_lenticular_print_uses_the'));
     const { list, pivots } = animationPlan();
-    if (list.length < 2) throw new Error('The animation has only one frame: add a second keyframe, or choose Viewpoint or Focus sweep in the Animation section.');
+    if (list.length < 2) throw new Error(tr('the_animation_has_only_one_frame'));
     const picks = pickFrames(list.length, n);
     const unique = [...new Set(picks)];
     const shots = new Array(unique.length);
     let done = 0;
-    showProgress('Rendering the animation frames', 0);
+    showProgress(tr('rendering_the_animation_frames'), 0);
     const holes = new Array(unique.length);
     const { promise } = engine.job('frames', 'frames', { path: unique.map((i) => list[i]), holes: aiFill() }, {
       onProgress: () => {},
@@ -191,14 +192,14 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
         holes[msg.index] = msg.holes || null;
         shots[msg.index] = msg.bitmap || (await createImageBitmap(toImageData(msg)));
         done++;
-        showProgress(`Rendering frame ${done} of ${unique.length}`, done / unique.length);
+        showProgress(tr('rendering_frame_done_of_value', { done, value: unique.length }), done / unique.length);
       },
     });
     await promise;
     // (the job takes the place of any animation frames still rendering for playback: those are made again when the animation plays)
     if ((state.frames || []).some((f) => !f)) invalidateAnimation();
     if (run && run.stopped) throw STOPPED;
-    if (shots.some((x) => !x)) throw new Error('Rendering the animation frames was stopped.');
+    if (shots.some((x) => !x)) throw new Error(tr('rendering_the_animation_frames_was_stopped'));
     const base = { orientation: +$('orientation').value || 1, angle: +$('straighten').value, crop: cropValues() };
     const made = new Map();
     for (let k = 0; k < unique.length; k++) {
@@ -216,7 +217,7 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
   let run = null;
   function begin(button) {
     run = { stopped: false, button, label: button.textContent };
-    button.textContent = 'Stop';
+    button.textContent = tr('stop');
     button.disabled = false;
     for (const id of ['lent-preview-btn', 'lent-btn']) if ($(id) !== button) $(id).disabled = true;
     return run;
@@ -237,7 +238,7 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
   // A failure, or nothing at all when it was stopped.
   function failed(err) {
     hideProgress();
-    if (err === STOPPED || (run && run.stopped)) showNotice('Lenticular rendering stopped.');
+    if (err === STOPPED || (run && run.stopped)) showNotice(tr('lenticular_rendering_stopped'));
     else showError(err);
   }
 
@@ -290,8 +291,8 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
       c.width = PW;
       c.height = PH;
       $('lent-preview-note').textContent = isAnimation(s.type)
-        ? `Animation, as the print is tilted ${a === 'y' ? 'up and down' : 'left and right'} · ${plan.views} frames sampled from the animation · ${lenses} lenses ${a === 'y' ? 'down' : 'across'} the ${s.width} × ${s.height} inch print.`
-        : `3D, as the print is tilted ${a === 'y' ? 'up and down' : 'left and right'} · ${plan.views} views · ${lenses} lenses ${a === 'y' ? 'down' : 'across'} the ${s.width} × ${s.height} inch print.${a === 'x' ? ' On the print each eye sees a different view, so the depth itself shows only there.' : ''}`;
+        ? tr('animation_as_the_print_is_tilted', { value: a === 'y' ? 'up and down' : 'left and right', views: plan.views, lenses, value2: a === 'y' ? 'down' : 'across', width: s.width, height: s.height })
+        : tr('3d_as_the_print_is_tilted', { value: a === 'y' ? 'up and down' : 'left and right', views: plan.views, lenses, value2: a === 'y' ? 'down' : 'across', width: s.width, height: s.height, value3: a === 'x' ? tr('on_the_print_each_eye_sees') : '' });
       $('lent-preview-tilt').value = 500;
       drawPreview();
       hideProgress();
@@ -321,11 +322,11 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
   function stopPlay() {
     if (preview.playing) cancelAnimationFrame(preview.playing);
     preview.playing = 0;
-    $('lent-preview-play').textContent = 'Play';
+    $('lent-preview-play').textContent = tr('play');
   }
   function play() {
     if (preview.playing) return stopPlay();
-    $('lent-preview-play').textContent = 'Stop';
+    $('lent-preview-play').textContent = tr('stop');
     const start = performance.now() - (+$('lent-preview-tilt').value / 1000) * 1500;
     const step = (now) => {
       // Back and forth across the whole tilt every 3 seconds.
@@ -369,7 +370,7 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
       sg.imageSmoothingQuality = 'high';
       const out = new Uint8ClampedArray(W * H * 4);
       for (let k = 0; k < pics.length; k++) {
-        showProgress('Interleaving the pictures', k / pics.length);
+        showProgress(tr('interleaving_the_pictures'), k / pics.length);
         // (yield, so the progress shows and Stop can be pressed)
         await new Promise((r) => setTimeout(r, 0));
         if (run && run.stopped) throw STOPPED;
@@ -382,7 +383,7 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
       const c = new OffscreenCanvas(W, H);
       const g = c.getContext('2d');
       g.putImageData(new ImageData(out, W, H), 0, 0);
-      showProgress('Saving the print', 1);
+      showProgress(tr('saving_the_print'), 1);
       await savePng(c, `${baseName()}-lenticular-${isAnimation(s.type) ? 'animation' : '3d'}-${plan.lpi}lpi-${plan.dpi}dpi.png`, plan.dpi);
     } catch (err) {
       failed(err);

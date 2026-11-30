@@ -70,11 +70,7 @@ import { initLenslets } from './ui/lenslets.js';
 import { initInfo } from './ui/info.js';
 import { initSpeedReport } from './ui/speedreport.js';
 import { initSettings } from './ui/settings.js';
-import { loadStrings, applyStrings } from './i18n.js';
-
-// The words of the page, from the language files (i18n.js), before anything reads or shows them.
-await loadStrings({ extra: EXTRA && EXTRA.strings ? EXTRA.strings : null });
-applyStrings();
+import { tr } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const engine = new Engine();
@@ -92,7 +88,7 @@ engine.onWorkerLost = () => {
   spreadView.pending = false;
   state.applyAgain = false;
   hideProgress();
-  showNotice('The rendering stopped unexpectedly', 'Open the photo again to keep working on it.');
+  showNotice(tr('the_rendering_stopped_unexpectedly'), tr('open_the_photo_again_to_keep'));
 };
 // (the new worker is told again to keep full sensor pictures)
 engine.onRecreate = () => { if (native) engine.request('stillStore', { on: true }).catch(() => {}); };
@@ -252,7 +248,7 @@ async function openItem(photo) {
   if (openSeq.superseded(my)) return;
   if (!file) {
     endProcessing(my);
-    showOpenError(new Error(`${photo.name} is missing from the library folder.`));
+    showOpenError(new Error(tr('name_is_missing_from_the_library', { name: photo.name })));
     return;
   }
   const sidecar = await state.lib.sidecar(photo).catch(() => null);
@@ -433,7 +429,7 @@ function closePhoto() {
   showPhotoNav();
   canvas.classList.add('hidden');
   $('placeholder').hidden = false;
-  $('placeholder').innerHTML = '<p>Drop a Lytro <code>.LFR</code> or <code>.LFP</code> file, or a Light L16 <code>.LRI</code> file, here.</p>';
+  $('placeholder').innerHTML = tr('p_drop_a_lytro_code_lfr');
   $('info').replaceChildren();
   $('speed').hidden = true;
   if (state.queueUi) setTimeout(() => state.queueUi.render(), 0);
@@ -465,7 +461,7 @@ async function openWith(args, transfer, my = openSeq.next()) {
     if (openSeq.superseded(my)) return;
     showAutoFringe();
     renderInfo();
-    if (!info.hasRaw && !info.processed) throw new Error('The file contains no light field image.');
+    if (!info.hasRaw && !info.processed) throw new Error(tr('the_file_contains_no_light_field'));
     setMode(state.mode);
     if (state.notice) showNotice(...state.notice);
     if (info.hasRaw) {
@@ -845,7 +841,7 @@ let recoveryToken = 0;
 async function runRecovery(gen, token) {
   state.recoveryRunning = true;
   try {
-    const { promise } = engine.job('superRes', 'superres', { ...cameraParams({ live: true }), scale: +$('detail').value, passes: +$('still-passes').value, label: 'Processing' }, { onProgress: progressFor(gen) });
+    const { promise } = engine.job('superRes', 'superres', { ...cameraParams({ live: true }), scale: +$('detail').value, passes: +$('still-passes').value, label: tr('processing') }, { onProgress: progressFor(gen) });
     const msg = await promise;
     if (openSeq.superseded(gen) || token !== recoveryToken) return;
     hideProgress();
@@ -854,7 +850,7 @@ async function runRecovery(gen, token) {
       if (msg.gpuMs != null) showGpuTime(msg.gpuMs);
     }
   } catch (err) {
-    if (!openSeq.superseded(gen) && token === recoveryToken) showError(err, 'Could not render the picture');
+    if (!openSeq.superseded(gen) && token === recoveryToken) showError(err, tr('could_not_render_the_picture'));
   } finally {
     state.recoveryRunning = false;
   }
@@ -918,7 +914,7 @@ async function renderCamera({ final = false } = {}) {
       if (msg && !final && (msg.nrDeferred || recovery)) state.nrFinalTimer = setTimeout(function again() { if (!seekSettled()) state.nrFinalTimer = setTimeout(again, seekWait()); else if (showsCamera()) renderCamera({ final: true }); }, 350);
     }
   } catch (err) {
-    if (!openSeq.superseded(gen)) showError(err, 'Could not render the picture');
+    if (!openSeq.superseded(gen)) showError(err, tr('could_not_render_the_picture'));
   } finally {
     v.busy = false;
     if (v.pending) {
@@ -983,7 +979,7 @@ async function runSharp() {
   const photo = state.current && state.current.photo;
   sharp.running = true;
   try {
-    const { promise } = engine.job('superRes', 'superres', { ...cameraParams({ live: true }), scale: SHARP_SCALE, passes: 0, label: 'Sharpening', quiet: true }, { onProgress: (stage, p) => { if (sharp.token === token) $('frame-label').textContent = `Sharpening ${Math.round((p ?? 0) * 100)}%`; } });
+    const { promise } = engine.job('superRes', 'superres', { ...cameraParams({ live: true }), scale: SHARP_SCALE, passes: 0, label: tr('sharpening'), quiet: true }, { onProgress: (stage, p) => { if (sharp.token === token) $('frame-label').textContent = tr('sharpening_value', { value: Math.round((p ?? 0) * 100) }); } });
     const msg = await promise;
     // A change since (or another photo) makes it stale.
     if (token === sharp.token && msg && (msg.pixels || msg.bitmap) && sharpWanted() && state.current && state.current.photo === photo) {
@@ -1064,7 +1060,7 @@ async function renderStill() {
   // The card's memory (Settings > Memory): a full sensor render of this size needs about this much.
   const size = state.info && state.info.stillSizes && state.info.stillSizes[scale];
   if (size && !fitsMemory('vram', superResVram(size[0], size[1]))) {
-    showNotice('Not rendered', memoryProblem('vram', superResVram(size[0], size[1]), `A ${size[0]}×${size[1]} full sensor render`, 'Lower the Scale (Render Settings > Quality) or raise the limit.'));
+    showNotice(tr('not_rendered'), memoryProblem('vram', superResVram(size[0], size[1]), tr('a_value_value2_full_sensor_render', { value: size[0], value2: size[1] }), tr('lower_the_scale_render_settings_quality')));
     setFullRes(false);
     return;
   }
@@ -1099,7 +1095,7 @@ async function renderStill() {
         if (finished || openSeq.superseded(gen) || !pv || !(pv.pixels || pv.bitmap) || !state.fullRes || state.depthShown) return;
         draw(toImageData(pv), gen);
         showAtPhotoSize();
-        $('frame-label').textContent = `${canvas.width}×${canvas.height} preview`;
+        $('frame-label').textContent = tr('width_height_preview', { width: canvas.width, height: canvas.height });
       }).catch(() => {});
     }
     // The animation frame on show renders as it is (its camera and local
@@ -1128,7 +1124,7 @@ async function renderStill() {
       }
     }
   } catch (err) {
-    if (!openSeq.superseded(gen)) showError(err, 'Could not render the full sensor picture');
+    if (!openSeq.superseded(gen)) showError(err, tr('could_not_render_the_full_sensor'));
   } finally {
     if (!openSeq.superseded(gen)) hideProgress();
   }
@@ -1221,7 +1217,7 @@ async function renderAtPhotoSize() {
   const k = +$('photo-size').value || 1;
   const sharp = sharpenParams();
   if (!(k > 1) && !sharp) {
-    showNotice('Photo Size is Native', 'Choose a larger Photo size (Render Settings > Upscaling) to enlarge the picture, or a Sharpening model to sharpen it.');
+    showNotice(tr('photo_size_is_native'), tr('choose_a_larger_photo_size_render'));
     return;
   }
   const model = methodModel($('upscale-method').value);
@@ -1284,7 +1280,7 @@ async function renderAtPhotoSize() {
   } catch (err) {
     hideProgress();
     state.skipEnlarge = false;
-    showNotice('Could not enlarge with the model', `${err && err.message ? err.message : err} The picture is enlarged with Lanczos instead.`);
+    showNotice(tr('could_not_enlarge_with_the_model'), tr('value_the_picture_is_enlarged_with', { value: err && err.message ? err.message : err }));
     draw(state.lastImage);
   } finally {
     renderingAtSize = false;
@@ -1358,14 +1354,14 @@ async function renderDepth() {
       onFrame: (f) => {
         if (openSeq.superseded(gen) || !state.depthShown || !f.pixels) return;
         draw(toImageData(f), gen);
-        showProgress('Measuring the full depth…', null);
+        showProgress(tr('measuring_the_full_depth'), null);
       },
     });
     if (openSeq.superseded(gen)) return;
     hideProgress();
     if (msg && msg.pixels && state.depthShown) draw(toImageData(msg), gen);
   } catch (err) {
-    if (!openSeq.superseded(gen)) showError(err, 'Could not show the depth map');
+    if (!openSeq.superseded(gen)) showError(err, tr('could_not_show_the_depth_map'));
   }
 }
 
@@ -1521,7 +1517,7 @@ async function pickDepthFromClick(event) {
     hideProgress();
     if (res && typeof res.alpha === 'number') pickDepthRange(res.alpha);
   } catch (err) {
-    if (!openSeq.superseded(gen)) showError(err, 'Could not pick the depth');
+    if (!openSeq.superseded(gen)) showError(err, tr('could_not_pick_the_depth'));
   }
   setDepthPick(false);
 }
@@ -1561,7 +1557,7 @@ async function focusAt(event) {
   try {
     await applyFocusAt(x, y, true);
   } catch (err) {
-    if (!openSeq.superseded(gen)) showError(err, 'Could not focus there');
+    if (!openSeq.superseded(gen)) showError(err, tr('could_not_focus_there'));
   }
 }
 
@@ -1729,7 +1725,7 @@ $('depth-smooth').oninput = () => {
 $('depth-smooth').onchange = () => {};
 // Normal or high quality depth: the depth map is measured again.
 $('depth-hq').onchange = () => {
-  if (canRender()) noteBusy($('depth-hq').checked ? 'Measuring the high quality depth…' : 'Switching to the normal depth…');
+  if (canRender()) noteBusy($('depth-hq').checked ? tr('measuring_the_high_quality_depth') : tr('switching_to_the_normal_depth'));
   applySettingsSoon();
 };
 // The mix of the two depth measurements, shown for Blended only; the worker recombines without measuring again.
@@ -1776,7 +1772,7 @@ for (const id of Object.values(DEPTH_MODEL_SLIDERS)) {
 }
 $('depth-style').onchange = () => {
   if (state.depthModelShown) rememberDepthModel(); // the old model's settings, still in the sliders
-  if (canRender()) noteBusy(`Switching to ${$('depth-style').selectedOptions[0]?.textContent || 'the depth method'}…`);
+  if (canRender()) noteBusy(tr('switching_to_value', { value: $('depth-style').selectedOptions[0]?.textContent || 'the depth method' }));
   showDepthBlend();
   applySettingsSoon();
 };
@@ -1790,7 +1786,7 @@ const showObjectSoft = () => { $('depth-objects-soft-row').hidden = !$('depth-ob
 $('depth-objects').onchange = () => {
   showObjectSoft();
   // (the depth is measured again with or without the object outlines: the depth map on show changes when that is done)
-  if (canRender()) noteBusy($('depth-objects').checked ? 'Finding objects and measuring the depth…' : 'Measuring the depth without object edges…');
+  if (canRender()) noteBusy($('depth-objects').checked ? tr('finding_objects_and_measuring_the_depth') : tr('measuring_the_depth_without_object_edges'));
   applySettingsSoon();
 };
 $('depth-objects-soft').oninput = () => {
@@ -1860,7 +1856,7 @@ function showBokehShape() {
   $('bokeh-streak-threshold-row').hidden = !(+$('bokeh-streak').value > 0);
   $('bokeh-spikes-row').hidden = !(+$('bokeh-star').value > 0);
   $('bokeh-image-row').hidden = shape !== 'custom';
-  $('bokeh-image-btn').textContent = $('bokeh-image').value ? 'Replace shape image…' : 'Load shape image…';
+  $('bokeh-image-btn').textContent = $('bokeh-image').value ? tr('replace_shape_image') : tr('load_shape_image');
   drawBokehPreview();
 }
 
@@ -1946,7 +1942,7 @@ $('bokeh-image-file').onchange = async () => {
     bmp.close();
     const text = encodeBokehImage(g.getImageData(0, 0, N, N).data);
     if (!text) {
-      showNotice('No shape in the image', 'The image is all black. White shows where light passes; use a white shape on black.');
+      showNotice(tr('no_shape_in_the_image'), tr('the_image_is_all_black_white'));
       return;
     }
     $('bokeh-image').value = text;
@@ -1954,7 +1950,7 @@ $('bokeh-image-file').onchange = async () => {
     showBokehShape();
     cameraChanged({ final: true });
   } catch (err) {
-    showNotice('Could not read the image', err && err.message ? err.message : String(err));
+    showNotice(tr('could_not_read_the_image'), err && err.message ? err.message : String(err));
   }
 };
 
@@ -2227,8 +2223,8 @@ function startCrop() {
   cropState.rect = cropValues();
   $('crop-btn').setAttribute('aria-pressed', 'true');
   // (the crop icon stays; pressed, it finishes the crop)
-  $('crop-btn').title = 'Finish cropping (Enter); Esc cancels';
-  $('crop-btn').setAttribute('aria-label', 'Finish cropping');
+  $('crop-btn').title = tr('finish_cropping_enter_esc_cancels');
+  $('crop-btn').setAttribute('aria-label', tr('finish_cropping'));
   viewer.classList.add('cropping');
   $('crop-box').hidden = false;
   if (state.lastImage) draw(state.lastImage);
@@ -2240,8 +2236,8 @@ function finishCrop(keep) {
   cropState.editing = false;
   if (keep) setCropValues(cropState.rect);
   $('crop-btn').setAttribute('aria-pressed', 'false');
-  $('crop-btn').title = 'Crop: drag the corners or edges of the frame (Enter to finish, Esc to cancel)';
-  $('crop-btn').setAttribute('aria-label', 'Crop');
+  $('crop-btn').title = tr('crop_drag_the_corners_or_edges');
+  $('crop-btn').setAttribute('aria-label', tr('crop'));
   viewer.classList.remove('cropping');
   $('crop-box').hidden = true;
   if (keep) geometryChanged();
@@ -2455,14 +2451,14 @@ async function exportAlbum(id) {
   const album = state.lib.album(id);
   if (!album) return;
   if (!album.photos.length) {
-    showNotice(`“${album.name}” has no photos to export.`);
+    showNotice(tr('name_has_no_photos_to_export', { name: album.name }));
     startNoticeTimer();
     return;
   }
   try {
-    showProgress(`Exporting “${album.name}”`, 0);
-    const blob = await state.lib.exportAlbum(id, { onProgress: (p) => showProgress(`Exporting “${album.name}”`, p) });
-    download(blob, `${album.name.replace(/[\\/:*?"<>|]+/g, '_') || 'Album'}${ARCHIVE_SUFFIX}`);
+    showProgress(tr('exporting_name', { name: album.name }), 0);
+    const blob = await state.lib.exportAlbum(id, { onProgress: (p) => showProgress(tr('exporting_name', { name: album.name }), p) });
+    download(blob, `${album.name.replace(/[\\/:*?"<>|]+/g, '_') || tr('album')}${ARCHIVE_SUFFIX}`);
   } catch (err) {
     showError(err);
   } finally {
@@ -2477,12 +2473,12 @@ async function importAlbumArchive(file) {
   try {
     const { album, photos } = await state.lib.importAlbum(file, {
       onProgress: (e, i, n) => {
-        if (e) showProgress(`Importing ${e.name} (${i + 1} of ${n})`, i / n);
+        if (e) showProgress(tr('importing_name_value_of_n', { name: e.name, value: i + 1, n }), i / n);
       },
     });
     state.album = album.id;
     state.cameraView = false;
-    showNotice(`Imported the album “${album.name}”: ${photos.length} photo${photos.length === 1 ? '' : 's'}.`);
+    showNotice(tr('imported_the_album_name_value_photo', { name: album.name, value: photos.length, value2: photos.length === 1 ? '' : 's' }));
     startNoticeTimer();
   } catch (err) {
     showError(err);
@@ -2589,7 +2585,7 @@ function showPlayIcon(playing) {
     const b = $(id);
     b.classList.toggle('active', playing);
     b.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
-    b.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    b.setAttribute('aria-label', playing ? tr('pause') : tr('play'));
     b.setAttribute('aria-pressed', String(playing));
   }
 }
@@ -2657,8 +2653,8 @@ $('pv-render').onclick = async () => {
 function updatePreviewStatus() {
   const n = state.frames.length;
   const ready = state.frames.filter(Boolean).length;
-  $('pv-render').textContent = state.previewing ? 'Cancel' : n && ready === n ? 'Render again' : 'Render preview';
-  $('pv-status').textContent = !n ? '' : ready === n ? `Ready · ${n} frames · ${(n / state.fps).toFixed(2)} s` : state.animKey ? `Rendering ${ready} / ${n}` : `Stopped at ${ready} / ${n}`;
+  $('pv-render').textContent = state.previewing ? tr('cancel') : n && ready === n ? tr('render_again') : tr('render_preview');
+  $('pv-status').textContent = !n ? '' : ready === n ? tr('ready_n_frames_value_s', { n, value: (n / state.fps).toFixed(2) }) : state.animKey ? tr('rendering_ready_n', { ready, n }) : tr('stopped_at_ready_n', { ready, n });
   $('pv-status').hidden = !$('pv-status').textContent;
   $('pv-scrub').max = $('scrub').max;
   $('pv-scrub').value = $('scrub').value;
@@ -2736,7 +2732,7 @@ $('png-btn').onclick = savePng;
   setCamera: async ({ fNumber, focus, u, v }) => {
     if (fNumber != null) {
       const i = F_STOPS.indexOf(+fNumber);
-      if (i < 0) throw new Error(`f/${fNumber} is not offered: ${F_STOPS.join(', ')}`);
+      if (i < 0) throw new Error(tr('f_fnumber_is_not_offered_value', { fNumber, value: F_STOPS.join(', ') }));
       $('fstop').value = i;
       showFNumber();
     }
@@ -2751,7 +2747,7 @@ $('png-btn').onclick = savePng;
   exportPhoto: () => new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       captureDownloads(null);
-      reject(new Error('The picture was not saved'));
+      reject(new Error(tr('the_picture_was_not_saved')));
     }, 20 * 60 * 1000);
     captureDownloads(async (blob, name) => {
       captureDownloads(null);
@@ -2764,7 +2760,7 @@ $('png-btn').onclick = savePng;
     let got = false;
     const timer = setTimeout(() => {
       captureDownloads(null);
-      reject(new Error('The video was not made'));
+      reject(new Error(tr('the_video_was_not_made')));
     }, 60 * 60 * 1000);
     captureDownloads(async (blob, name) => {
       got = true;
@@ -2776,7 +2772,7 @@ $('png-btn').onclick = savePng;
       if (!got) {
         captureDownloads(null);
         clearTimeout(timer);
-        reject(new Error('No video was made: Animation must be on and set up, and this computer must be able to record the chosen format'));
+        reject(new Error(tr('no_video_was_made_animation_must')));
       }
     }, reject);
   }),
@@ -2820,7 +2816,7 @@ function showQuickExport() {
     $(id).textContent = $(src).textContent;
     $(id).disabled = $(src).disabled;
   }
-  $('qe-video-btn').title = $('webm-btn').disabled ? 'Turn on Animation (in the Camera view) to export a video' : '';
+  $('qe-video-btn').title = $('webm-btn').disabled ? tr('turn_on_animation_in_the_camera') : '';
 }
 for (const id of QUICK_EXPORT) {
   const el = $(`qe-${id}`);
@@ -2965,7 +2961,7 @@ async function applySettings() {
     if (!openSeq.superseded(gen)) {
       clearBusy();
       hideProgress();
-      showError(err, 'Could not apply the settings');
+      showError(err, tr('could_not_apply_the_settings'));
     }
   }
 }
@@ -2984,7 +2980,7 @@ async function applySettingsNow(gen) {
   $('wb-temperature').disabled = settings.autoWb;
   $('wb-tint').disabled = settings.autoWb;
   $('mv-blend').disabled = !settings.mvDenoise.on;
-  $('fringe-radius-label').textContent = `${settings.defringe.radius} px`;
+  $('fringe-radius-label').textContent = tr('radius_px', { radius: settings.defringe.radius });
   showFringeHues();
   // Which sliders can be used decides which of their tracks show.
   renderTimeline();
@@ -3191,7 +3187,7 @@ async function lytroEdits(info, item) {
     delete edits.local;
     delete edits.lytroFilter;
   }
-  state.notice = ['Applied this photo\u2019s edits from Lytro Desktop.', unsupported.length ? `Not supported yet: ${unsupported.join(', ')}.` : ''];
+  state.notice = [tr('applied_this_photo_s_edits_from'), unsupported.length ? tr('not_supported_yet_value', { value: unsupported.join(', ') }) : ''];
   return edits;
 }
 
@@ -3359,7 +3355,7 @@ function applySettingsSoon() {
     state.applyAgain = true;
     return;
   }
-  applying = applySettings().catch((err) => showError(err, 'Could not apply the settings')).finally(() => {
+  applying = applySettings().catch((err) => showError(err, tr('could_not_apply_the_settings'))).finally(() => {
     applying = null;
     if (state.applyAgain) {
       state.applyAgain = false;
@@ -3377,7 +3373,7 @@ function showSliderValue(input) {
   const decimals = Math.min(6, (String(step).split('.')[1] || '').length + (onStep ? 0 : 2));
   const v = +raw.toFixed(decimals);
   const sign = v > 0 ? '+' : v < 0 ? '−' : '';
-  if (input.id === 'ev') out.textContent = `${sign}${Math.abs(v).toFixed(Math.max(2, decimals))} EV`;
+  if (input.id === 'ev') out.textContent = tr('sign_value_ev', { sign, value: Math.abs(v).toFixed(Math.max(2, decimals)) });
   else if (input.id === 'focus') out.textContent = `${sign}${Math.abs(v).toFixed(Math.max(2, decimals))}`;
   else if (input.id === 'tilt-rotation' || input.id === 'bokeh-rotation') out.textContent = `${v}°`;
   else if (input.id === 'straighten') out.textContent = `${v.toFixed(1)}°`;
@@ -3388,15 +3384,15 @@ function showSliderValue(input) {
   else if (input.id === 'frame-pan-x' || input.id === 'frame-pan-y') out.textContent = `${sign}${Math.abs(v)}`;
   else if (input.id === 'view-reach' || input.id === 'lent-depth') out.textContent = `${v}%`;
   else if (input.id === 'highlights') out.textContent = `${+(v * 100).toFixed(Math.max(0, decimals - 2))}%`;
-  else if (input.id === 'video-quality') out.textContent = `${v} Mbit/s`;
+  else if (input.id === 'video-quality') out.textContent = tr('v_mbit_s', { v });
   else if (['photo-quality', 'bokeh-blades', 'stereo-baseline', 'upscale-sharpen', 'upscale-strength', 'upscale-lobes', 'upscale-denoise', 'upscale-grain', 'depth-model-smooth', 'depth-model-curve', 'lattice-strength', 'lattice-detect'].includes(input.id)) out.textContent = `${v}`;
   else if (input.id === 'mx-strength' || input.id === 'lut-amount') out.textContent = `${v}%`;
-  else if (input.id === 'mx-exposure') out.textContent = `${sign}${Math.abs(v / 100).toFixed(2)} EV`;
+  else if (input.id === 'mx-exposure') out.textContent = tr('sign_value_ev', { sign, value: Math.abs(v / 100).toFixed(2) });
   else if (input.id === 'md-near' || input.id === 'md-far') out.textContent = `${sign}${Math.abs(v / 100).toFixed(2)}`;
   else if (input.closest('.mask-shape')) out.textContent = `${v}`;
   else if (input.id === 'wb-temperature') out.textContent = `${v} K`;
   else if (input.id === 'sharp-radius') out.textContent = v.toFixed(1);
-  else if (input.id === 'nr-speckle-size') out.textContent = `${v} px`;
+  else if (input.id === 'nr-speckle-size') out.textContent = tr('v_px', { v });
   else if (input.parentElement.closest('.details-panel')) out.textContent = `${v}`;
   else out.textContent = `${sign}${Math.abs(v)}`;
 }
@@ -3444,7 +3440,7 @@ $('flare-amount').oninput = () => {
   applySettingsSoon();
 };
 for (const id of ['awb', 'base-look', 'mv-on', 'nr-hot', 'detail', 'fringe-on', 'fringe-auto', 'fringe-radius', 'fringe-threshold', ...FRINGES.flatMap((k) => [`fringe-${k}`, `fringe-${k}-hue`])]) $(id).onchange = applySettings;
-$('fringe-radius').oninput = () => { $('fringe-radius-label').textContent = `${$('fringe-radius').value} px`; };
+$('fringe-radius').oninput = () => { $('fringe-radius-label').textContent = tr('value_px', { value: $('fringe-radius').value }); };
 for (const key of FRINGES) $(`fringe-${key}-hue`).oninput = showFringeHues;
 
 // A focused button or checkbox would also act on Space (on key up): not
@@ -3517,7 +3513,7 @@ document.addEventListener('drop', (e) => {
   const files = [...(e.dataTransfer ? e.dataTransfer.files : [])];
   if (!files.length) return;
   if (!files.some((f) => isLightFieldName(f.name))) {
-    showError(new Error(EXTRA ? `${files[0].name} is not a photo Illuminator can open. Drop ${EXTRA.dropHint}.` : `${files[0].name} is not a Lytro or Light L16 file. Drop an .LFR, .LFP, .LRI or .RAW file.`));
+    showError(new Error(EXTRA ? tr('name_is_not_a_photo_illuminator', { name: files[0].name, dropHint: EXTRA.dropHint }) : tr('name_is_not_a_lytro_or', { name: files[0].name })));
     return;
   }
   openPicked(files);
@@ -3547,13 +3543,13 @@ if (native && CAMERA_IMPORT) {
   const showCameras = () => {
     const count = lastCams.reduce((n, c) => n + c.files.length, 0);
     $('camera-status').textContent = lastCams.length
-      ? `Lytro camera connected · ${count} photo${count === 1 ? '' : 's'}`
-      : usbLytros ? 'Lytro camera connected · looking for photos…' : '';
+      ? tr('lytro_camera_connected_count_photo_value', { count, value: count === 1 ? '' : 's' })
+      : usbLytros ? tr('lytro_camera_connected_looking_for_photos') : '';
     $('camera-status').classList.toggle('connected', lastCams.length > 0 || usbLytros > 0);
     $('camera-btn').hidden = !(lastCams.length > 0 || usbLytros > 0);
     const c = lastCams.find((x) => x.files.length) || lastCams[0];
     setCameraSection(c ? { cam: { kind: c.kind, id: c.id, label: c.label, files: c.files } }
-      : usbProblem ? { note: usbProblem } : usbLytros ? { note: 'Lytro camera connected. Looking for its photos…' } : {});
+      : usbProblem ? { note: usbProblem } : usbLytros ? { note: tr('lytro_camera_connected_looking_for_its') } : {});
   };
   // A Lytro on USB the app could not use: say why (a driver, a protocol the
   // camera does not answer), instead of showing nothing.
@@ -3563,7 +3559,7 @@ if (native && CAMERA_IMPORT) {
       const next = problems && problems.length ? problems[0] : '';
       if (next === usbProblem) return;
       usbProblem = next;
-      if (!lastCams.length) setCameraSection(usbProblem ? { note: usbProblem } : usbLytros ? { note: 'Lytro camera connected. Looking for its photos…' } : {});
+      if (!lastCams.length) setCameraSection(usbProblem ? { note: usbProblem } : usbLytros ? { note: tr('lytro_camera_connected_looking_for_its') } : {});
     }).catch(() => {});
   };
   setInterval(refreshProblems, 5000);
@@ -3608,7 +3604,7 @@ if (!native && !navigator.usb && CAMERA_IMPORT) {
   // Firefox and Safari have no WebUSB: say so instead of hiding the button.
   $('usb-watch-btn').hidden = false;
   $('usb-watch-btn').onclick = () => {
-    showNotice('This browser cannot detect a camera being plugged in (it has no WebUSB). Use Chrome or Edge, or choose the camera\'s DCIM folder instead.');
+    showNotice(tr('this_browser_cannot_detect_a_camera'));
     startNoticeTimer();
   };
 }
@@ -3617,7 +3613,7 @@ if (!native && navigator.usb && CAMERA_IMPORT) {
   const allowedKey = 'illuminator.usbWatch';
   let connected = 0;
   const showUsbStatus = () => {
-    $('camera-status').textContent = connected ? 'Lytro camera connected' : '';
+    $('camera-status').textContent = connected ? tr('lytro_camera_connected') : '';
     $('camera-status').classList.toggle('connected', connected > 0);
     // Always shown, so the camera can be chosen again.
     $('usb-watch-btn').hidden = false;
@@ -3625,7 +3621,7 @@ if (!native && navigator.usb && CAMERA_IMPORT) {
   const arrived = async () => {
     showUsbStatus();
     if (state.cameraSection.cam) return;
-    setCameraSection({ note: 'Lytro camera connected.', show: true });
+    setCameraSection({ note: tr('lytro_camera_connected_2'), show: true });
     // The drive chosen last time, if the browser still lets the page read
     // it: list it (it can take a few seconds to mount).
     const dir = await recallCameraFolder();
@@ -3679,19 +3675,19 @@ if (!native && navigator.usb && CAMERA_IMPORT) {
         arrived();
       }
       showUsbStatus();
-      showNotice(state.webUsbReport ? `The camera was found but could not be read over USB. ${state.cameraSection.note || ''} ${state.webUsbReport.replace(/\n/g, ' · ')}` : 'Illuminator will now notice when this camera is plugged in.');
+      showNotice(state.webUsbReport ? `The camera was found but could not be read over USB. ${state.cameraSection.note || ''} ${state.webUsbReport.replace(/\n/g, ' · ')}` : tr('illuminator_will_now_notice_when_this'));
       startNoticeTimer();
       return true;
     } catch (err) {
       if (err.name === 'SecurityError') {
         // A page embedded in another (a preview frame) is not allowed to use USB.
-        showNotice('This page is not allowed to use USB because it is shown inside another page (a preview or an artifact viewer, even in a separate tab). Open Illuminator from its web address, such as the website\'s Try online link, in Chrome or Edge.');
+        showNotice(tr('this_page_is_not_allowed_to'));
         startNoticeTimer();
       } else if (err.name === 'NotFoundError') {
         // Also what a closed chooser gives. A first generation camera shows
         // itself to the computer only as a USB drive, a kind of device the
         // browser does not offer to pages, so it may not be listed at all.
-        showNotice('No camera was chosen. If none was listed: the browser only offers cameras that are not plain USB drives (a first generation camera may not be listed), and the camera must be plugged in and switched on.');
+        showNotice(tr('no_camera_was_chosen_if_none'));
         startNoticeTimer();
       } else showError(err);
     }

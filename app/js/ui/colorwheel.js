@@ -2,6 +2,7 @@
 // middle); the same two numbers are the Hue and Saturation sliders below, and Luminance is a slider only. The wheels and the sliders always show the same values (the sliders are the
 // settings: they are saved with the photo and read by the engine, see settingsmap.js).
 import { GRADE_ZONES } from '../settingsmap.js';
+import { tr } from '../i18n.js';
 
 const SIZE = 96; // CSS pixels
 
@@ -129,7 +130,7 @@ export function initColorGrading({ $, applySettingsSoon, showSliderValue }) {
     wheel.querySelector('.wheel-name').addEventListener('click', () => setActive(zone));
     // the sliders move the puck
     for (const what of ['hue', 'sat']) slider(zone, what).addEventListener('input', () => draw(zone));
-    canvas.setAttribute('aria-label', `${wheel.querySelector('.wheel-name').textContent} color wheel: drag to choose a color, double-click to clear`);
+    canvas.setAttribute('aria-label', tr('textcontent_color_wheel_drag_to_choose', { textContent: wheel.querySelector('.wheel-name').textContent }));
   }
 
   function resetZone(zone) {

@@ -3,6 +3,7 @@
 // its source), which can be dragged.
 import { parseSpots, defaultSpot, MAX_SPOTS } from '../core/retouch.js';
 import { bestSource } from '../core/autosource.js';
+import { tr } from '../i18n.js';
 
 export function initRetouch({ $, state, canvas, engine, applySettingsSoon, scheduleSave, viewPoint, sourceFraction, canRender, showError, applyMatrix, stillDepth, refocus }) {
   const getSpots = () => parseSpots($('retouch-spots').value);
@@ -32,8 +33,8 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
       if (!s.on) li.classList.add('off');
       const name = Object.assign(document.createElement('button'), { type: 'button', className: 'mask-name', textContent: spotName(s, i) });
       name.onclick = () => select(i);
-      const del = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-only mask-del', title: 'Delete spot', textContent: '×' });
-      del.setAttribute('aria-label', `Delete spot ${i + 1}`);
+      const del = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-only mask-del', title: tr('delete_spot'), textContent: '×' });
+      del.setAttribute('aria-label', tr('delete_spot_value', { value: i + 1 }));
       del.onclick = (e) => {
         e.stopPropagation();
         remove(i);
@@ -58,10 +59,11 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
   }
 
   // A spot's name: its kind and number among those of the kind.
+  const spotKind = (x) => (x.mode === 'redeye' ? tr('red_eye') : x.path ? tr('brush') : tr('spot'));
   function spotName(s, i) {
-    const kind = s.mode === 'redeye' ? 'Red-eye' : s.path ? 'Brush' : 'Spot';
-    const n = getSpots().slice(0, i + 1).filter((x) => (x.mode === 'redeye' ? 'Red-eye' : x.path ? 'Brush' : 'Spot') === kind).length;
-    return `${kind} ${n}${s.mode === 'clone' ? ' (clone)' : ''}`;
+    const kind = spotKind(s);
+    const n = getSpots().slice(0, i + 1).filter((x) => spotKind(x) === kind).length;
+    return tr(s.mode === 'clone' ? 'spot_name_clone' : 'spot_name', { kind, n });
   }
 
   function showOutputs() {
@@ -295,7 +297,7 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
   async function addSpot(kind, points) {
     const spots = getSpots();
     if (spots.length >= MAX_SPOTS) {
-      showError(new Error(`A photo can have ${MAX_SPOTS} spots.`), 'Too many spots');
+      showError(new Error(tr('a_photo_can_have_max_spots', { MAX_SPOTS })), tr('too_many_spots'));
       return;
     }
     const d = defaultSpot();
@@ -366,7 +368,7 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     if (!s || s.mode === 'redeye') return;
     const found = findSource(s);
     if (!found) {
-      showError(new Error('No place in the picture fits around this spot. Drag its source by hand.'), 'No source found');
+      showError(new Error(tr('no_place_in_the_picture_fits')), tr('no_source_found'));
       return;
     }
     Object.assign(s, found);
@@ -406,7 +408,7 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     const spots = getSpots();
     const room = MAX_SPOTS - spots.length;
     if (room <= 0) {
-      showError(new Error(`A photo can have ${MAX_SPOTS} spots.`), 'Too many spots');
+      showError(new Error(tr('a_photo_can_have_max_spots', { MAX_SPOTS })), tr('too_many_spots'));
       return;
     }
     // new ids, so a spot pasted twice is two spots
@@ -415,7 +417,7 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     state.retouchSel = spots.length - 1;
     setSpots(spots);
     renderList();
-    if (clip.length > room) showError(new Error(`Only ${room} of the ${clip.length} spots fit: a photo can have ${MAX_SPOTS}.`), 'Some spots left out');
+    if (clip.length > room) showError(new Error(tr('only_room_of_the_value_spots', { room, value: clip.length, MAX_SPOTS })), tr('some_spots_left_out'));
   };
   $('rt-visualize').onchange = drawOverlay;
   $('rt-vis-gain').oninput = () => {

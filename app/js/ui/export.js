@@ -12,6 +12,7 @@ import { convertRgba8, convertRgb16, tagPng, tagJpeg, iccProfile } from '../core
 import { VIDEO_FORMATS, videoType, VIDEO_CODECS, videoFrame, chooseVideoType, videoBitrate } from '../core/video-format.js';
 import { MIN_VIDEO_FRAMES, playOrder, recordFrames, cancelControl } from '../core/videoexport.js';
 import { toImageData } from '../engine.js';
+import { tr } from '../i18n.js';
 
 export function initExport({ ensureFullLevel = async () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag }) {
   function baseName() {
@@ -94,7 +95,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       if (notify) hideProgress();
       if (!sharpenFailed) {
         sharpenFailed = true;
-        showNotice('Could not sharpen with the model', `${err && err.message ? err.message : err} The picture is used without it.`);
+        showNotice(tr('could_not_sharpen_with_the_model'), tr('value_the_picture_is_used_without', { value: err && err.message ? err.message : err }));
       }
       return source;
     }
@@ -205,7 +206,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
     const format = $('photo-format').value;
     const hdr = isHdrFormat(format);
     const eightBit = (why) => {
-      showNotice(format === 'png16' ? 'Saved at 8 bits per channel' : format === 'jpeghdr' ? 'Saved as an ordinary JPEG' : format === 'tiffhdr' ? 'Saved as an ordinary PNG' : 'Saved without the upscaling model', why);
+      showNotice(format === 'png16' ? tr('saved_at_8_bits_per_channel') : format === 'jpeghdr' ? tr('saved_as_an_ordinary_jpeg') : format === 'tiffhdr' ? tr('saved_as_an_ordinary_png') : tr('saved_without_the_upscaling_model'), why);
       saveAs8Bit(canvas, name);
     };
     try {
@@ -215,11 +216,11 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       if ((state.fullRes && state.still) || (passes > 0 && state.info.hasRaw)) {
         const size = stillSizeFor(state.fullRes && state.still ? +$('still-scale').value : +$('detail').value);
         if (size && !fitsMemory('vram', superResVram(size[0], size[1]))) {
-          showNotice('Not saved', memoryProblem('vram', superResVram(size[0], size[1]), `A ${size[0]}×${size[1]} full sensor render`, 'Lower the Scale (Render Settings > Quality) or raise the limit.'));
+          showNotice(tr('not_saved'), memoryProblem('vram', superResVram(size[0], size[1]), tr('a_value_value2_full_sensor_render', { value: size[0], value2: size[1] }), tr('lower_the_scale_render_settings_quality')));
           return;
         }
         if (size && !fitsMemory('ram', exportRam(size[0], size[1], k))) {
-          showNotice('Not saved', memoryProblem('ram', exportRam(size[0], size[1], k), `Saving ${Math.round(size[0] * k)}×${Math.round(size[1] * k)} at 16 bits`, 'Lower the Photo Size or raise the limit.'));
+          showNotice(tr('not_saved'), memoryProblem('ram', exportRam(size[0], size[1], k), tr('saving_value_value2_at_16_bits', { value: Math.round(size[0] * k), value2: Math.round(size[1] * k) }), tr('lower_the_photo_size_or_raise')));
           return;
         }
       }
@@ -227,18 +228,18 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
         const { promise } = engine.job('superRes', 'superres', { ...(state.stillFrame || cameraParams()), scale: +$('still-scale').value, passes, bits16: true, hdr }, { onProgress: showProgress });
         msg = await promise;
       } else if (passes > 0 && state.info.hasRaw) {
-        const { promise } = engine.job('superRes', 'superres', { ...cameraParams(), scale: +$('detail').value, passes, label: 'Processing', bits16: true, hdr }, { onProgress: showProgress });
+        const { promise } = engine.job('superRes', 'superres', { ...cameraParams(), scale: +$('detail').value, passes, label: tr('processing'), bits16: true, hdr }, { onProgress: showProgress });
         msg = await promise;
       } else {
         msg = await engine.request('view', { ...cameraParams(), final: true, bits16: true, hdr }, { onProgress: showProgress });
       }
       hideProgress();
       if (!msg || !msg.pixels16) {
-        eightBit(`The picture needs the graphics card (and its noise reduction) to be made at ${hdr ? 'full precision with its highlights' : '16 bits'}; this one was made without it.`);
+        eightBit(tr('the_picture_needs_the_graphics_card', { value: hdr ? 'full precision with its highlights' : tr('16_bits') }));
         return;
       }
       if (hdr && !msg.gain) {
-        eightBit('The graphics card did not make the highlight map this file needs.');
+        eightBit(tr('the_graphics_card_did_not_make'));
         return;
       }
       const gain = hdr ? new Uint8Array(msg.gain) : null;
@@ -251,7 +252,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       const H = Math.round(height * k);
       // the memory limit (Settings > Memory): the 16-bit picture, its enlarged copy and the PNG's rows
       if (!fitsMemory('ram', exportRam(width, height, k))) {
-        showNotice('Not saved', memoryProblem('ram', exportRam(width, height, k), `Saving ${W}×${H} at 16 bits`, 'Lower the Photo Size or raise the limit.'));
+        showNotice(tr('not_saved'), memoryProblem('ram', exportRam(width, height, k), tr('saving_w_h_at_16_bits', { W, H }), tr('lower_the_photo_size_or_raise')));
         return;
       }
       // a sharpening model works at the picture's size, before any enlargement
@@ -260,7 +261,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
         try {
           rgb = await aiSharpen(sharp.model, () => readModel(sharp.model), rgb, width, height, sharp.amount, showProgress);
         } catch (err) {
-          showNotice('Could not sharpen with the model', `${err && err.message ? err.message : err} The picture is saved without it.`);
+          showNotice(tr('could_not_sharpen_with_the_model'), tr('value_the_picture_is_saved_without', { value: err && err.message ? err.message : err }));
         }
         hideProgress();
       }
@@ -280,13 +281,13 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
             big = finishModelEnlargement(big, rgb, width, height, P);
           } catch (err) {
             hideProgress();
-            showNotice('Could not enlarge with the model', `${err && err.message ? err.message : err} The picture is enlarged with Lanczos instead.`);
+            showNotice(tr('could_not_enlarge_with_the_model'), tr('value_the_picture_is_enlarged_with', { value: err && err.message ? err.message : err }));
           }
         }
         if (!big) {
           const plain = upscaleBits16(rgb, width, height, W, H, upscaleSettings());
           if (plain) big = { rgb: plain, width: W, height: H };
-          else showNotice('Saved at the picture\'s size', `The graphics card cannot enlarge a 16-bit picture to ${W}×${H}; it is saved at ${width}×${height}.`);
+          else showNotice(tr('saved_at_the_picture_s_size'), tr('the_graphics_card_cannot_enlarge_a', { W, H, width, height }));
         }
         if (big) ({ rgb, width, height } = big);
       }
@@ -294,7 +295,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
         // The HDR picture as linear light, 32-bit floats: the saved picture times the highlight map (all in sRGB colors), with the linear sRGB profile.
         // (12 bytes a pixel for the floats, and as much again for the compressed strips)
         if (!fitsMemory('ram', width * height * 24 + 64 * 1024 ** 2)) {
-          showNotice('Not saved', memoryProblem('ram', width * height * 24 + 64 * 1024 ** 2, `Saving ${width}×${height} as a 32-bit TIFF`, 'Lower the Photo Size or raise the limit.'));
+          showNotice(tr('not_saved'), memoryProblem('ram', width * height * 24 + 64 * 1024 ** 2, tr('saving_width_height_as_a_32', { width, height }), tr('lower_the_photo_size_or_raise')));
           return;
         }
         const light = hdrLinearRgb(rgb, width, height, gain, gainW, gainH);
@@ -365,7 +366,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
     for (const o of $('video-format').options) {
       const ok = VIDEO_FORMATS[o.value].codecs.some((c) => videoType(o.value, c, canRecord));
       o.disabled = !ok;
-      o.textContent = VIDEO_FORMATS[o.value].name + (ok ? '' : ' (not available here)');
+      o.textContent = VIDEO_FORMATS[o.value].name + (ok ? '' : tr('not_available_here'));
     }
     if ($('video-format').selectedOptions[0].disabled) {
       const usable = [...$('video-format').options].find((o) => !o.disabled);
@@ -378,7 +379,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       const ok = fits.includes(o.value) && !!videoType(format, o.value, canRecord);
       o.hidden = !fits.includes(o.value);
       o.disabled = !ok;
-      o.textContent = VIDEO_CODECS[o.value].name + (fits.includes(o.value) && !ok ? ' (not available here)' : '');
+      o.textContent = VIDEO_CODECS[o.value].name + (fits.includes(o.value) && !ok ? tr('not_available_here') : '');
     }
     const current = select.selectedOptions[0];
     if (!current || current.hidden || current.disabled) {
@@ -439,7 +440,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
     }
     $('upscale-lobes-row').hidden = method !== 'lanczos';
     for (const id of ['upscale-strength-row', 'upscale-denoise-row', 'upscale-grain-row']) $(id).hidden = !model;
-    $('upscale-sharpen-label').textContent = method === 'fsr' ? 'Sharpness (RCAS)' : 'Sharpen';
+    $('upscale-sharpen-label').textContent = method === 'fsr' ? tr('sharpness_rcas') : tr('sharpen');
   }
   $('upscale-method').addEventListener('change', () => {
     rememberUpscale(); // the old method's settings, still in the sliders
@@ -490,11 +491,11 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
         onProgress: () => {},
         onFrame: async (msg) => {
           shots[msg.index] = msg.bitmap || (await createImageBitmap(toImageData(msg)));
-          showProgress('Rendering 3D frames', shots.filter(Boolean).length / list.length);
+          showProgress(tr('rendering_3d_frames'), shots.filter(Boolean).length / list.length);
         },
       });
       await promise;
-      if (shots.some((x) => !x)) throw new Error('3D rendering was stopped');
+      if (shots.some((x) => !x)) throw new Error(tr('3d_rendering_was_stopped'));
     }
     return Array.from({ length: list.length / 2 }, (_, i) => ({ left: shots[2 * i], right: shots[2 * i + 1] }));
   }
@@ -505,13 +506,13 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
     const count = Math.min(n, list.length);
     const size = stillSizeFor(scale);
     if (size && !fitsMemory('vram', superResVram(size[0], size[1]))) {
-      throw new Error(memoryProblem('vram', superResVram(size[0], size[1]), `A ${size[0]}×${size[1]} full sensor render`, 'Lower the Scale (Render Settings > Quality) or raise the limit.'));
+      throw new Error(memoryProblem('vram', superResVram(size[0], size[1]), tr('a_value_value2_full_sensor_render', { value: size[0], value2: size[1] }), tr('lower_the_scale_render_settings_quality')));
     }
     const render = (i) => engine.job('superRes', 'superres', { ...list[i], scale, passes }, {
-      onProgress: (_, p) => showProgress(`Rendering frame ${i + 1} of ${n} from the full sensor`, (i + (p || 0)) / n),
+      onProgress: (_, p) => showProgress(tr('rendering_frame_value_of_n_from', { value: i + 1, n }), (i + (p || 0)) / n),
     }).promise;
     const encode = async (msg) => {
-      if (!msg || !(msg.pixels || msg.bitmap)) throw new Error('Full sensor rendering was stopped');
+      if (!msg || !(msg.pixels || msg.bitmap)) throw new Error(tr('full_sensor_rendering_was_stopped'));
       const img = toImageData(msg);
       const c = new OffscreenCanvas(img.width, img.height);
       const g = c.getContext('2d');
@@ -571,9 +572,9 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       sharpenFailed = false;
       const stream = c.captureStream(state.fps);
       const pick = chooseVideoType($('video-format').value, $('video-codec').value, canRecord);
-      if (!pick) throw new Error('This browser cannot record video.');
+      if (!pick) throw new Error(tr('this_browser_cannot_record_video'));
       const mime = pick.type;
-      if (pick.fallback) showNotice(`Recording as ${VIDEO_FORMATS[pick.format].name} ${VIDEO_CODECS[pick.codec].name}: this browser cannot record the chosen kind.`);
+      if (pick.fallback) showNotice(tr('recording_as_name_name2_this_browser', { name: VIDEO_FORMATS[pick.format].name, name2: VIDEO_CODECS[pick.codec].name }));
       const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: videoBitrate($('video-quality').value) });
       const chunks = [];
       recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -633,7 +634,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
         now: () => performance.now(),
         fps: state.fps,
         cancelled: cancel.isRequested,
-        onProgress: (p) => showProgress('Recording video', p),
+        onProgress: (p) => showProgress(tr('recording_video'), p),
       });
       if (!result.cancelled) await new Promise((r) => setTimeout(r, 1000 / state.fps));
       cancelBtn.hidden = true;
@@ -641,13 +642,13 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       await done;
       // A cancelled recording is dropped: no file, no error.
       if (cancel.stopped(result)) {
-        showNotice('Video export cancelled.');
+        showNotice(tr('video_export_cancelled'));
         return;
       }
       const ext = VIDEO_FORMATS[pick.format].ext;
       const made = new Blob(chunks, { type: mime });
       // A recording with no pictures in it is a few bytes of header: say so instead of saving an empty file.
-      if (made.size < 1024) throw new Error(`No video was recorded: this computer could not encode ${VIDEO_FORMATS[pick.format].name} ${VIDEO_CODECS[pick.codec].name}. Choose another format or codec under Render Settings > Video.`);
+      if (made.size < 1024) throw new Error(tr('no_video_was_recorded_this_computer', { name: VIDEO_FORMATS[pick.format].name, name2: VIDEO_CODECS[pick.codec].name }));
       await saveRender(made, `${baseName()}-${$('anim').value}${stereo ? stereoTag(mode) : ''}.${ext}`);
     } catch (err) {
       showError(err);

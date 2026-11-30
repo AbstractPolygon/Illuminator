@@ -1,11 +1,12 @@
 // local adjustments: moved out of main.js. initLocalAdjustments() runs where the section used to, with what it uses from the rest of the page.
 import { parseMasks, MAX_MASKS, MAX_STROKES, MAX_STROKE_POINTS, defaultMask } from '../core/local.js';
+import { tr } from '../i18n.js';
 
 export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state, clearSelection, saveAnimation, renderTimeline, showMenu, confirmInMenu, editName, canRender, showSliderValue, updateKeyButtons, autoKey, canvas, engine, sourceFraction, stillDepth, showError, retouchTool }) {
   // Masks (core/local.js) kept as JSON in a hidden field, so they are saved
   // with the photo's edits like every other control. The editor shows the
   // selected mask.
-  const MASK_NAMES = { radial: 'Radial', linear: 'Gradient', depth: 'Depth', brush: 'Brush' };
+  const MASK_NAMES = { radial: tr('radial'), linear: tr('gradient'), depth: tr('depth'), brush: tr('brush') };
   const SHAPE_SLIDERS = {
     radial: { x: ['mr-x', 100], y: ['mr-y', 100], w: ['mr-w', 100], h: ['mr-h', 100], feather: ['mr-feather', 100] },
     linear: { x: ['ml-x', 100], y: ['ml-y', 100], angle: ['ml-angle', 1], width: ['ml-width', 100] },
@@ -61,7 +62,7 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     const m = getMasks()[i];
     if (!m) return;
     showMenu(anchor, []);
-    confirmInMenu(`Delete ${maskLabel(m, i)}? Its effect is removed from the photo.`, 'Delete', () => deleteMask(i));
+    confirmInMenu(tr('delete_masklabel_its_effect_is_removed', { maskLabel: maskLabel(m, i) }), tr('delete_2'), () => deleteMask(i));
   }
 
   function renderMasks() {
@@ -77,7 +78,7 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
         renderMasks();
         applySettingsSoon();
       };
-      name.title = 'Double-click to rename';
+      name.title = tr('double_click_to_rename');
       const rename = () => editName(li, maskLabel(m, i), (text) => {
         if (text) {
           const list = getMasks();
@@ -86,18 +87,18 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
         }
         renderMasks();
         renderTimeline();
-      }, 'Mask name');
+      }, tr('mask_name'));
       name.ondblclick = rename;
-      const edit = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-only mask-rename', title: 'Rename' });
+      const edit = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-only mask-rename', title: tr('rename') });
       edit.innerHTML = PENCIL_ICON;
-      edit.setAttribute('aria-label', `Rename ${maskLabel(m, i)}`);
+      edit.setAttribute('aria-label', tr('rename_masklabel', { maskLabel: maskLabel(m, i) }));
       edit.onclick = (e) => {
         e.stopPropagation();
         rename();
       };
-      const del = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-only mask-del', title: 'Delete mask' });
+      const del = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-only mask-del', title: tr('delete_mask') });
       del.innerHTML = TRASH_ICON;
-      del.setAttribute('aria-label', `Delete ${maskLabel(m, i)}`);
+      del.setAttribute('aria-label', tr('delete_masklabel', { maskLabel: maskLabel(m, i) }));
       del.onclick = (e) => {
         e.stopPropagation();
         askDeleteMask(i, del);
@@ -174,12 +175,12 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
   // ---------------------------------------------------------------- brush masks
   // Adjustment brushes: a brush mask with its effect already set (the Brushes menu).
   const BRUSHES = {
-    soften: { name: 'Soften skin', fx: { denoise: 0.5, blur: 0.12, contrast: -0.15 } },
-    noise: { name: 'Reduce noise', fx: { denoise: 0.6 } },
-    teeth: { name: 'Whiten teeth', fx: { saturation: -0.5, exposure: 0.25 } },
-    iris: { name: 'Iris pop', fx: { contrast: 0.3, saturation: 0.3, exposure: 0.2 } },
-    dodge: { name: 'Dodge', fx: { exposure: 0.4 } },
-    burn: { name: 'Burn', fx: { exposure: -0.4 } },
+    soften: { name: tr('soften_skin'), fx: { denoise: 0.5, blur: 0.12, contrast: -0.15 } },
+    noise: { name: tr('reduce_noise'), fx: { denoise: 0.6 } },
+    teeth: { name: tr('whiten_teeth'), fx: { saturation: -0.5, exposure: 0.25 } },
+    iris: { name: tr('iris_pop'), fx: { contrast: 0.3, saturation: 0.3, exposure: 0.2 } },
+    dodge: { name: tr('dodge'), fx: { exposure: 0.4 } },
+    burn: { name: tr('burn'), fx: { exposure: -0.4 } },
   };
 
   const srcW = () => (state.info && state.info.width) || canvas.width;
@@ -251,7 +252,7 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     event.stopImmediatePropagation();
     event.preventDefault();
     if (m.strokes.length >= MAX_STROKES) {
-      showError(new Error(`A brush mask can have ${MAX_STROKES} strokes. Clear it, or add another mask.`), 'Too many strokes');
+      showError(new Error(tr('a_brush_mask_can_have_max', { MAX_STROKES })), tr('too_many_strokes'));
       return;
     }
     const [fx, fy] = sourceFraction(event);

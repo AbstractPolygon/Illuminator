@@ -1,5 +1,6 @@
 // libraries and the albums list: moved out of main.js. initAlbums() runs where the section used to, with what it uses from the rest of the page.
 import { listLibraries, switchLibrary, librariesAreFolders, addLibrary, renameLibrary, removeLibrary } from '../library/libraries.js';
+import { tr } from '../i18n.js';
 
 export function initAlbums({ $, editName, showError, flushSave, flushProcessed, state, closePhoto, setSelectMode, openLibrary, sendCalibrations, showGrid, confirmInMenu, showMenu, albumMenu, PHOTO_DRAG, renderLibrary }) {
 
@@ -16,7 +17,7 @@ export function initAlbums({ $, editName, showError, flushSave, flushProcessed, 
   function showAlbumsToggle() {
     const b = $('albums-toggle');
     b.setAttribute('aria-expanded', String(!albumsCollapsed));
-    const label = albumsCollapsed ? 'Show the albums' : 'Collapse the albums';
+    const label = albumsCollapsed ? tr('show_the_albums') : tr('collapse_the_albums');
     b.title = label;
     b.setAttribute('aria-label', label);
   }
@@ -44,8 +45,8 @@ export function initAlbums({ $, editName, showError, flushSave, flushProcessed, 
       libraryInfo = null;
     }
     const cur = libraryInfo && libraryInfo.list.find((l) => l.id === libraryInfo.current);
-    $('library-name').textContent = cur ? cur.name : 'Library';
-    $('library-switch').title = cur && cur.detail ? `${cur.detail}\nLibraries: switch, add or rename. Each is a separate set of photos and albums` : 'Libraries: switch, add or rename. Each is a separate set of photos and albums';
+    $('library-name').textContent = cur ? cur.name : tr('library');
+    $('library-switch').title = cur && cur.detail ? tr('detail_libraries_switch_add_or_rename', { detail: cur.detail }) : tr('libraries_switch_add_or_rename_each');
   }
 
   // A text field in the sidebar's heading, for the name of a library (restored when done).
@@ -88,29 +89,29 @@ export function initAlbums({ $, editName, showError, flushSave, flushProcessed, 
       const memory = state.lib && state.lib.store.kind === 'memory';
       const items = [];
       if (memory) {
-        items.push({ label: 'This browser cannot keep several libraries', disabled: true, action: () => {} });
+        items.push({ label: tr('this_browser_cannot_keep_several_libraries'), disabled: true, action: () => {} });
       } else {
         for (const l of info.list) {
           items.push({ label: l.name, checked: l.id === info.current, action: () => useLibrary(() => (l.id === info.current ? null : switchLibrary(l.id))).catch((err) => showError(err)) });
         }
         items.push('-');
         items.push({
-          label: librariesAreFolders() ? 'Add library folder…' : 'New library…',
+          label: librariesAreFolders() ? tr('add_library_folder') : tr('new_library'),
           action: () => {
             if (librariesAreFolders()) return useLibrary(() => addLibrary()).catch((err) => showError(err));
-            askLibraryName('', 'Library name', (name) => useLibrary(() => addLibrary(name)));
+            askLibraryName('', tr('library_name'), (name) => useLibrary(() => addLibrary(name)));
           },
         });
         const cur = info.list.find((l) => l.id === info.current);
-        if (cur) items.push({ label: 'Rename this library…', action: () => askLibraryName(cur.name, 'Library name', async (name) => { await renameLibrary(cur.id, name); await renderLibraryHead(); }) });
+        if (cur) items.push({ label: tr('rename_this_library'), action: () => askLibraryName(cur.name, tr('library_name'), async (name) => { await renameLibrary(cur.id, name); await renderLibraryHead(); }) });
         for (const l of info.list.filter((x) => x.id !== info.current)) {
           const folders = librariesAreFolders();
           items.push({
-            label: folders ? `Remove “${l.name}” from the list…` : `Delete library “${l.name}”…`,
+            label: folders ? tr('remove_name_from_the_list', { name: l.name }) : tr('delete_library_name', { name: l.name }),
             danger: true,
             action: () => confirmInMenu(
-              folders ? `Remove “${l.name}” from the list? Its folder and photos stay where they are.` : `Delete the library “${l.name}” and all its photos from this browser?`,
-              folders ? 'Remove' : 'Delete',
+              folders ? tr('remove_name_from_the_list_its', { name: l.name }) : tr('delete_the_library_name_and_all', { name: l.name }),
+              folders ? tr('remove') : tr('delete_2'),
               async () => {
                 await removeLibrary(l.id);
                 await renderLibraryHead();
@@ -130,7 +131,7 @@ export function initAlbums({ $, editName, showError, flushSave, flushProcessed, 
       list.replaceChildren();
       return;
     }
-    const rows = [{ id: null, name: 'All photos', count: state.lib.photos.length }, ...state.lib.albums.map((a) => ({ id: a.id, name: a.name, count: a.photos.length }))];
+    const rows = [{ id: null, name: tr('all_photos'), count: state.lib.photos.length }, ...state.lib.albums.map((a) => ({ id: a.id, name: a.name, count: a.photos.length }))];
     list.replaceChildren(...rows.map((row) => {
       const li = document.createElement('li');
       li.classList.toggle('current', !state.cameraView && state.album === row.id);
@@ -147,8 +148,8 @@ export function initAlbums({ $, editName, showError, flushSave, flushProcessed, 
       };
       li.append(b);
       if (row.id) {
-        const more = Object.assign(document.createElement('button'), { className: 'more', type: 'button', textContent: '•••', title: 'Rename, delete' });
-        more.setAttribute('aria-label', `Actions for album ${row.name}`);
+        const more = Object.assign(document.createElement('button'), { className: 'more', type: 'button', textContent: '•••', title: tr('rename_delete') });
+        more.setAttribute('aria-label', tr('actions_for_album_name', { name: row.name }));
         more.setAttribute('aria-haspopup', 'menu');
         more.onclick = () => albumMenu(row.id, li, more);
         li.append(more);

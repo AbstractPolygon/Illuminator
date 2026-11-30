@@ -3,6 +3,7 @@ import { Timings, formatDuration, speedLimits, reportText } from '../core/speedr
 import { VERSION } from '../version.js';
 import { benchmarkText, speedup, runBenchmark } from '../core/benchmark.js';
 import { Engine } from '../engine.js';
+import { tr } from '../i18n.js';
 
 export function initSpeedReport({ engine, $, state, previewMirror, cameraParams, showNotice, fmt, renderInfo }) {
 
@@ -36,8 +37,8 @@ export function initSpeedReport({ engine, $, state, previewMirror, cameraParams,
     const facts = state.speedFacts || { renderer: 'CPU' };
     const rows = timings.rows();
     const dl = $('speed-stages');
-    const cells = rows.length ? rows.map((r) => [r.name, `${formatDuration(r.last)}${r.count > 1 ? ` (best ${formatDuration(r.best)})` : ''}`]) : [['No timings yet', 'they appear as you work']];
-    if (state.gpuMs != null) cells.push(['Graphics, per view', formatDuration(state.gpuMs)]);
+    const cells = rows.length ? rows.map((r) => [r.name, `${formatDuration(r.last)}${r.count > 1 ? tr('best_formatduration', { formatDuration: formatDuration(r.best) }) : ''}`]) : [[tr('no_timings_yet'), 'they appear as you work']];
+    if (state.gpuMs != null) cells.push([tr('graphics_per_view'), formatDuration(state.gpuMs)]);
     dl.replaceChildren(...cells.flatMap(([k, v]) => {
       const dt = document.createElement('dt');
       dt.textContent = k;
@@ -75,8 +76,8 @@ export function initSpeedReport({ engine, $, state, previewMirror, cameraParams,
   function showBenchmark(note = '') {
     const dl = $('speed-bench');
     const rows = benchResult ? benchResult.rows : [];
-    const cells = [['Benchmark', note || 'graphics card / processor'], ...rows.map((r) => [r.name, `${formatDuration(r.card ?? NaN)} / ${formatDuration(r.processor ?? NaN)}${speedup(r) ? `, ${speedup(r)}` : ''}`])];
-    for (const [mode, e] of Object.entries((benchResult && benchResult.errors) || {})) if (e) cells.push([mode === 'card' ? 'Graphics card run' : 'Processor run', `stopped: ${e}`]);
+    const cells = [[tr('benchmark'), note || tr('graphics_card_processor')], ...rows.map((r) => [r.name, `${formatDuration(r.card ?? NaN)} / ${formatDuration(r.processor ?? NaN)}${speedup(r) ? `, ${speedup(r)}` : ''}`])];
+    for (const [mode, e] of Object.entries((benchResult && benchResult.errors) || {})) if (e) cells.push([mode === 'card' ? tr('graphics_card_run') : tr('processor_run'), tr('stopped_e', { e })]);
     dl.replaceChildren(...cells.flatMap(([k, v]) => {
       const dt = document.createElement('dt');
       dt.textContent = k;
@@ -92,18 +93,18 @@ export function initSpeedReport({ engine, $, state, previewMirror, cameraParams,
     benchRunning = true;
     const button = $('speed-bench-run');
     button.disabled = true;
-    button.textContent = 'Running benchmark…';
+    button.textContent = tr('running_benchmark');
     benchResult = null;
     showBenchmark('starting');
     try {
       benchResult = await runBenchmark((cpu) => new Engine({ cpu }), photo, cameraParams({ live: true }), (step) => showBenchmark(step));
       showBenchmark();
     } catch (err) {
-      showBenchmark(`stopped: ${String((err && err.message) || err).slice(0, 120)}`);
+      showBenchmark(tr('stopped_value', { value: String((err && err.message) || err).slice(0, 120) }));
     } finally {
       benchRunning = false;
       button.disabled = false;
-      button.textContent = 'Run benchmark';
+      button.textContent = tr('run_benchmark');
     }
   };
 
@@ -111,15 +112,15 @@ export function initSpeedReport({ engine, $, state, previewMirror, cameraParams,
     const text = speedReportText();
     try {
       await navigator.clipboard.writeText(text);
-      showNotice('Speed report copied', 'Paste it into a message.');
+      showNotice(tr('speed_report_copied'), tr('paste_it_into_a_message'));
     } catch {
-      showNotice('Speed report', text);
+      showNotice(tr('speed_report'), text);
     }
   };
 
   // GPU time of a recent camera view (measured where the browser allows it).
   function gpuTimeText() {
-    return `${state.gpuMs < 10 ? fmt(state.gpuMs, 1) : Math.round(state.gpuMs)} ms per view`;
+    return tr('value_ms_per_view', { value: state.gpuMs < 10 ? fmt(state.gpuMs, 1) : Math.round(state.gpuMs) });
   }
 
   function showGpuTime(ms) {
@@ -129,7 +130,7 @@ export function initSpeedReport({ engine, $, state, previewMirror, cameraParams,
       if (state.info) renderInfo();
       return;
     }
-    const dd = [...$('info').querySelectorAll('dt')].find((dt) => dt.textContent === 'GPU time');
+    const dd = [...$('info').querySelectorAll('dt')].find((dt) => dt.textContent === tr('gpu_time'));
     if (dd) dd.nextElementSibling.textContent = gpuTimeText();
   }
 
@@ -137,8 +138,8 @@ export function initSpeedReport({ engine, $, state, previewMirror, cameraParams,
     const info = state.info;
     if (!info || !info.grid) return;
     const g = info.grid;
-    $('grid-info').textContent = `Pitch ${fmt(g.pitch, 3)} px, row step ${fmt(g.rowStep, 3)} px, rotation ${fmt(g.rotation * 1000, 3)} mrad, ` +
-      `center (${fmt(g.ox, 2)}, ${fmt(g.oy, 2)}). Alignment score ${fmt(info.gridQuality, 3)}.`;
+    $('grid-info').textContent = tr('pitch_fmt_px_row_step_fmt2', { fmt: fmt(g.pitch, 3), fmt2: fmt(g.rowStep, 3), fmt3: fmt(g.rotation * 1000, 3) }) +
+      tr('center_fmt_fmt2_alignment_score_fmt3', { fmt: fmt(g.ox, 2), fmt2: fmt(g.oy, 2), fmt3: fmt(info.gridQuality, 3) });
   }
 
   // The Camera and Lenslets buttons take the Render Queue view back to the photo (opening a photo from the library does not).

@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 // film strip and the way back to the thumbnails: moved out of main.js. initFilmstrip() runs where the section used to, with what it uses from the rest of the page.
 export function initFilmstrip({ state, $, thumbFor, selection, chooseListedPhoto, photoMenu, showGrid, startPhotoDrag }) {
 
@@ -22,7 +23,7 @@ export function initFilmstrip({ state, $, thumbFor, selection, chooseListedPhoto
     $('filmstrip').classList.toggle('collapsed', filmstripCollapsed);
     const t = $('filmstrip-toggle');
     t.setAttribute('aria-expanded', String(!filmstripCollapsed));
-    t.title = filmstripCollapsed ? 'Show the film strip' : 'Hide the film strip';
+    t.title = filmstripCollapsed ? tr('show_the_film_strip') : tr('hide_the_film_strip');
   }
 
   function renderFilmstrip(photos, current) {
@@ -50,7 +51,7 @@ export function initFilmstrip({ state, $, thumbFor, selection, chooseListedPhoto
       const item = document.createElement('div');
       item.className = (photo === current ? 'film current' : 'film') + (selection.has(photo.id) ? ' selected' : '');
       item.dataset.photoId = photo.id;
-      item.title = photo.master ? `${photo.name} (virtual copy)` : photo.name;
+      item.title = photo.master ? tr('name_virtual_copy', { name: photo.name }) : photo.name;
       item.setAttribute('role', 'listitem');
       // (dragged to an album: it, and the other picked photos when it is one of them)
       item.draggable = true;
@@ -70,8 +71,8 @@ export function initFilmstrip({ state, $, thumbFor, selection, chooseListedPhoto
       }
       if (state.marks) item.append(state.marks.rater(photo));
       // The same ••• menu as the list and the grid have, at the top right (also on a right-click).
-      const more = Object.assign(document.createElement('button'), { className: 'more', type: 'button', textContent: '•••', title: 'Rename, copy and paste settings, albums, delete' });
-      more.setAttribute('aria-label', `Actions for ${photo.name}`);
+      const more = Object.assign(document.createElement('button'), { className: 'more', type: 'button', textContent: '•••', title: tr('rename_copy_and_paste_settings_albums') });
+      more.setAttribute('aria-label', tr('actions_for_name', { name: photo.name }));
       more.setAttribute('aria-haspopup', 'menu');
       more.onclick = (e) => {
         e.stopPropagation();

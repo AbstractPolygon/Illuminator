@@ -3,6 +3,7 @@ import { cameraMove } from '../core/camerapresets.js';
 import { setSliderExact } from './exactslider.js';
 import { fNumberAt, stopPosition } from '../core/fstops.js';
 import { setKey, isSettingTrack, isMaskTrack, emptyAnimation, parseAnimation, valueAt, PRESETS, cubicBezier, frameCount, hasKeys, sample } from '../core/keyframes.js';
+import { tr } from '../i18n.js';
 
 // Registers a drag on the window and ends it on pointerup, pointercancel (a
 // touch the browser takes over) or blur, so a cancelled drag cannot leave its
@@ -29,21 +30,21 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   // sets the curve to the next. Framing (zoom and pan) is applied when the
   // picture is drawn, like the pivot.
   const TRACK_NAMES = {
-    aperture: 'Aperture', depth: 'Depth of field', focus: 'Focus', view: 'Viewpoint', zoom: 'Zoom', panX: 'Pan X', panY: 'Pan Y', pivot: 'Pivot depth',
-    pointX: 'Focus point X', pointY: 'Focus point Y', spread: 'Spread', spreadSmooth: 'Smoothing', spreadBlur: 'Blur', tilt: 'Tilt', tiltRotation: 'Rotation', highlights: 'Highlights', bokehBlades: 'Blades', bokehOval: 'Oval', bokehRotation: 'Bokeh rotation', bokehOnion: 'Onion', bokehPoints: 'Points', bokehInner: 'Inner radius', bokehWidth: 'Heart width', bokehIrregular: 'Irregularity', bokehRingBlur: 'Ring blur', bokehWarp: 'Rings warp', bokehSize: 'Size', bokehSpots: 'Spots', bokehCat: "Cat's-eye", bokehSwirl: 'Swirl', bokehEdge: 'Edge', bokehEdgeFB: 'Front / back', bokehBubble: 'Bubble', bokehHole: 'Hole', bokehFringe: 'Color fringe', bokehHot: 'Hot spot', bokehGrain: 'Grain', bokehDiffraction: 'Diffraction', bokehStreak: 'Streaks', bokehStreakLen: 'Streak length', bokehStreakThreshold: 'Streak threshold', bokehOuter: 'Outer radius', bokehStar: 'Starburst', bokehSpikes: 'Spikes', bokehGhosts: 'Ghosts', bokehFog: 'Fog', bokehDirt: 'Dirty lens',
-    amount: 'Amount', near: 'Near', far: 'Far',
+    aperture: tr('aperture'), depth: tr('depth_of_field'), focus: tr('focus'), view: tr('viewpoint'), zoom: tr('zoom'), panX: tr('pan_x'), panY: tr('pan_y'), pivot: tr('pivot_depth'),
+    pointX: tr('focus_point_x'), pointY: tr('focus_point_y'), spread: tr('spread'), spreadSmooth: tr('smoothing'), spreadBlur: tr('blur'), tilt: tr('tilt'), tiltRotation: tr('rotation'), highlights: tr('highlights'), bokehBlades: tr('blades'), bokehOval: tr('oval'), bokehRotation: tr('bokeh_rotation'), bokehOnion: tr('onion'), bokehPoints: tr('points'), bokehInner: tr('inner_radius'), bokehWidth: tr('heart_width'), bokehIrregular: tr('irregularity'), bokehRingBlur: tr('ring_blur'), bokehWarp: tr('rings_warp'), bokehSize: tr('size'), bokehSpots: tr('spots'), bokehCat: "Cat's-eye", bokehSwirl: tr('swirl'), bokehEdge: tr('edge'), bokehEdgeFB: tr('front_back'), bokehBubble: tr('bubble'), bokehHole: tr('hole'), bokehFringe: tr('color_fringe'), bokehHot: tr('hot_spot'), bokehGrain: tr('grain'), bokehDiffraction: tr('diffraction'), bokehStreak: tr('streaks'), bokehStreakLen: tr('streak_length'), bokehStreakThreshold: tr('streak_threshold'), bokehOuter: tr('outer_radius'), bokehStar: tr('starburst'), bokehSpikes: tr('spikes'), bokehGhosts: tr('ghosts'), bokehFog: tr('fog'), bokehDirt: tr('dirty_lens'),
+    amount: tr('amount'), near: tr('near'), far: tr('far'),
   };
 
   // The camera's tracks by section of the Camera panel (and the Animation
   // panel's framing), each a group of its own under Camera.
   const CAMERA_SECTIONS = [
-    { id: 'cam-depth', name: 'Depth', tracks: ['aperture', 'depth', 'focus'] },
-    { id: 'cam-spread', name: 'Focus Spread', tracks: ['pointX', 'pointY', 'spread', 'spreadSmooth', 'spreadBlur'] },
+    { id: 'cam-depth', name: tr('depth'), tracks: ['aperture', 'depth', 'focus'] },
+    { id: 'cam-spread', name: tr('focus_spread'), tracks: ['pointX', 'pointY', 'spread', 'spreadSmooth', 'spreadBlur'] },
     // Tilt and Pivot depth show (and count) only while they are on.
-    { id: 'cam-tilt', name: 'Tilt', tracks: ['tilt', 'tiltRotation'], when: () => $('tilt-on').checked },
-    { id: 'cam-perspective', name: 'Perspective', tracks: ['view', 'pivot'] },
+    { id: 'cam-tilt', name: tr('tilt'), tracks: ['tilt', 'tiltRotation'], when: () => $('tilt-on').checked },
+    { id: 'cam-perspective', name: tr('perspective'), tracks: ['view', 'pivot'] },
     // The shape's settings show (and count) while their sliders do (the bokeh shape decides which).
-    { id: 'cam-bokeh', name: 'Bokeh', tracks: ['bokehBlades', 'bokehPoints', 'bokehInner', 'bokehWidth', 'bokehOval', 'bokehRotation', 'bokehOnion', 'bokehIrregular', 'bokehRingBlur', 'bokehWarp', 'bokehSpots', 'bokehCat', 'bokehSwirl', 'bokehEdge', 'bokehEdgeFB', 'bokehBubble', 'bokehHole', 'bokehFringe', 'bokehHot', 'bokehGrain', 'bokehDiffraction', 'bokehStreak', 'bokehStreakLen', 'bokehStreakThreshold', 'bokehStar', 'bokehSpikes', 'bokehGhosts', 'bokehFog', 'bokehDirt', 'bokehSize', 'highlights'] },
+    { id: 'cam-bokeh', name: tr('bokeh'), tracks: ['bokehBlades', 'bokehPoints', 'bokehInner', 'bokehWidth', 'bokehOval', 'bokehRotation', 'bokehOnion', 'bokehIrregular', 'bokehRingBlur', 'bokehWarp', 'bokehSpots', 'bokehCat', 'bokehSwirl', 'bokehEdge', 'bokehEdgeFB', 'bokehBubble', 'bokehHole', 'bokehFringe', 'bokehHot', 'bokehGrain', 'bokehDiffraction', 'bokehStreak', 'bokehStreakLen', 'bokehStreakThreshold', 'bokehStar', 'bokehSpikes', 'bokehGhosts', 'bokehFog', 'bokehDirt', 'bokehSize', 'highlights'] },
   ];
 
   // The Animation panel's tracks, by what is animated: Framing with
@@ -52,9 +53,9 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   const BOKEH_TRACK_ROWS = { bokehBlades: 'bokeh-blades-row', bokehOval: 'bokeh-oval-row', bokehRotation: 'bokeh-rotation-row', bokehOnion: 'bokeh-onion-row', bokehPoints: 'bokeh-points-row', bokehInner: 'bokeh-inner-row', bokehWidth: 'bokeh-width-row', bokehIrregular: 'bokeh-irregular-row', bokehRingBlur: 'bokeh-ring-blur-row', bokehWarp: 'bokeh-warp-row', bokehSpots: 'bokeh-spots-row', bokehCat: 'bokeh-cat-row', bokehSwirl: 'bokeh-swirl-row', bokehEdge: 'bokeh-edge-row', bokehEdgeFB: 'bokeh-edge-fb-row', bokehBubble: 'bokeh-bubble-row', bokehHole: 'bokeh-hole-row', bokehFringe: 'bokeh-fringe-row', bokehHot: 'bokeh-hot-row', bokehGrain: 'bokeh-grain-row', bokehDiffraction: 'bokeh-diffraction-row', bokehStreak: 'bokeh-streak-row', bokehStreakLen: 'bokeh-streak-len-row', bokehStreakThreshold: 'bokeh-streak-threshold-row', bokehOuter: 'bokeh-outer-row', bokehStar: 'bokeh-star-row', bokehSpikes: 'bokeh-spikes-row', bokehGhosts: 'bokeh-ghosts-row', bokehFog: 'bokeh-fog-row', bokehDirt: 'bokeh-dirt-row' };
 
   const ANIMATION_SECTIONS = [
-    { id: 'anim-framing', name: 'Framing', tracks: ['zoom', 'panX', 'panY'], mode: 'keyframes' },
-    { id: 'anim-viewpoint', name: 'Viewpoint path', tracks: ['amount'], mode: 'viewpoint' },
-    { id: 'anim-focus', name: 'Focus sweep', tracks: ['near', 'far'], mode: 'focus' },
+    { id: 'anim-framing', name: tr('framing'), tracks: ['zoom', 'panX', 'panY'], mode: 'keyframes' },
+    { id: 'anim-viewpoint', name: tr('viewpoint_path'), tracks: ['amount'], mode: 'viewpoint' },
+    { id: 'anim-focus', name: tr('focus_sweep'), tracks: ['near', 'far'], mode: 'focus' },
   ];
   // The Animate setting each Animation panel track works with (the others
   // work with Keyframes).
@@ -65,8 +66,8 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   const MASK_FX = ['exposure', 'contrast', 'saturation', 'temperature', 'tint', 'haze', 'blur', 'pixelate', 'sketch', 'denoise'];
   const MASK_SHAPE = { radial: ['x', 'y', 'w', 'h', 'feather'], linear: ['x', 'y', 'angle', 'width'], depth: ['near', 'far', 'feather'], brush: [] };
   const MASK_ATTR_NAMES = {
-    strength: 'Strength', exposure: 'Exposure', contrast: 'Contrast', saturation: 'Saturation', temperature: 'Temperature', tint: 'Tint', haze: 'Haze', blur: 'Blur', pixelate: 'Pixelate', sketch: 'Sketch', denoise: 'Noise reduction',
-    x: 'Center X', y: 'Center Y', w: 'Width', h: 'Height', feather: 'Feather', angle: 'Angle', width: 'Width', near: 'Near', far: 'Far',
+    strength: tr('strength'), exposure: tr('exposure'), contrast: tr('contrast'), saturation: tr('saturation'), temperature: tr('temperature'), tint: tr('tint'), haze: tr('haze'), blur: tr('blur'), pixelate: tr('pixelate'), sketch: tr('sketch'), denoise: tr('noise_reduction_2'),
+    x: tr('center_x'), y: tr('center_y'), w: tr('width'), h: tr('height'), feather: tr('feather'), angle: tr('angle'), width: tr('width'), near: tr('near'), far: tr('far'),
   };
   const MASK_LIMITS = { strength: [0, 1], blur: [0, 1], pixelate: [0, 1], sketch: [0, 1], denoise: [0, 1], exposure: [-2, 2], x: [0, 1], y: [0, 1], w: [0.01, 1], h: [0.01, 1], feather: [0, 1], angle: [-180, 180], width: [0.01, 1], near: [-1.6, 1.6], far: [-1.6, 1.6] };
   const maskAttrs = (m) => ['strength', ...MASK_SHAPE[m.kind], ...MASK_FX];
@@ -110,15 +111,15 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
     const [processPanel, opticsPanel] = settingPanels();
     // In the sidebar's order.
     if (mode === 'keyframes') {
-      section('camera', 'Camera', CAMERA_SECTIONS
+      section('camera', tr('camera'), CAMERA_SECTIONS
         .filter((sec) => !sec.when || sec.when())
         .map((sec) => ({ id: sec.id, name: sec.name, tracks: sec.tracks.filter((k) => (k !== 'pivot' || $('pivot-on').checked) && !(BOKEH_TRACK_ROWS[k] && $(BOKEH_TRACK_ROWS[k]).closest('[hidden]'))) })));
       settingSection(processPanel);
       // `off`: a disabled adjustment, whose keyframes the editor hides.
-      section('local', 'Local Adjustments', getMasks().map((m, i) => ({ id: m.id, name: m.name || maskLabel(m, i), off: !m.on, tracks: maskAttrs(m).map((a) => `mask:${m.id}:${a}`) })));
+      section('local', tr('local_adjustments'), getMasks().map((m, i) => ({ id: m.id, name: m.name || maskLabel(m, i), off: !m.on, tracks: maskAttrs(m).map((a) => `mask:${m.id}:${a}`) })));
       settingSection(opticsPanel);
     }
-    section('animation', 'Animation', ANIMATION_SECTIONS.filter((sec) => sec.mode === mode).map((sec) => ({ id: sec.id, name: sec.name, tracks: sec.tracks })));
+    section('animation', tr('animation'), ANIMATION_SECTIONS.filter((sec) => sec.mode === mode).map((sec) => ({ id: sec.id, name: sec.name, tracks: sec.tracks })));
     for (const g of groups) for (const k of g.tracks) if (!state.anim.tracks[k]) state.anim.tracks[k] = [];
     return groups;
   }
@@ -172,10 +173,10 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       const nav = Object.assign(document.createElement('span'), { className: 'key-nav' });
       nav.dataset.keyFor = id;
       nav.hidden = true;
-      const prev = Object.assign(document.createElement('button'), { type: 'button', className: 'key-step', innerHTML: chevron(-1), title: 'Previous keyframe' });
+      const prev = Object.assign(document.createElement('button'), { type: 'button', className: 'key-step', innerHTML: chevron(-1), title: tr('previous_keyframe') });
       const b = Object.assign(document.createElement('button'), { type: 'button', className: 'key-toggle' });
       b.append(Object.assign(document.createElement('span'), { className: 'key-diamond' }));
-      const next = Object.assign(document.createElement('button'), { type: 'button', className: 'key-step', innerHTML: chevron(1), title: 'Next keyframe' });
+      const next = Object.assign(document.createElement('button'), { type: 'button', className: 'key-step', innerHTML: chevron(1), title: tr('next_keyframe') });
       // Not the label's control.
       nav.onclick = (e) => {
         e.preventDefault();
@@ -300,7 +301,7 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       prev.disabled = !times.some((x) => x < now - eps);
       next.disabled = !times.some((x) => x > now + eps);
       const name = nav.closest('label').firstChild.textContent.trim().toLowerCase();
-      b.title = here ? `Remove the keyframe of ${name} here (Alt/Option-click: remove all)` : keyed ? `Add a keyframe of ${name} here (Alt/Option-click: remove all)` : `Animate ${name}: a keyframe at the playhead`;
+      b.title = here ? tr('remove_the_keyframe_of_name_here', { name }) : keyed ? tr('add_a_keyframe_of_name_here', { name }) : tr('animate_name_a_keyframe_at_the', { name });
     }
     showKeyedSections();
   }
@@ -312,7 +313,7 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       const keyed = !!d.querySelector('.key-nav.on:not([hidden])');
       d.classList.toggle('keyed', keyed);
       const s = d.querySelector(':scope > summary');
-      if (s) s.title = keyed ? 'Has keyframed settings' : '';
+      if (s) s.title = keyed ? tr('has_keyframed_settings') : '';
     }
   }
 
@@ -364,7 +365,7 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   function trackTitle(k) {
     if (!isMaskTrack(k) && !isSettingTrack(k)) return TRACK_NAMES[k];
     const g = trackGroups().find((x) => !x.sections && x.tracks.includes(k));
-    return `${g ? g.name : 'Mask'} ${trackName(k).toLowerCase()}`;
+    return `${g ? g.name : tr('mask')} ${trackName(k).toLowerCase()}`;
   }
   // Every selected keyframe (keySel's among them).
   const tlSel = new Set();
@@ -757,12 +758,12 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   function groupHeading(grp) {
     const label = Object.assign(document.createElement('div'), { className: `tl-label tl-group${grp.parent ? ' tl-section' : ''}` });
     if (!groupCollapsed(grp.id)) label.classList.add('open');
-    const toggle = Object.assign(document.createElement('button'), { type: 'button', className: 'tl-chevron', innerHTML: CHEVRON_RIGHT, title: groupCollapsed(grp.id) ? 'Show its tracks' : 'Hide its tracks' });
+    const toggle = Object.assign(document.createElement('button'), { type: 'button', className: 'tl-chevron', innerHTML: CHEVRON_RIGHT, title: groupCollapsed(grp.id) ? tr('show_its_tracks') : tr('hide_its_tracks') });
     toggle.setAttribute('aria-expanded', String(!groupCollapsed(grp.id)));
     toggle.onclick = () => toggleGroup(grp.id);
     const name = Object.assign(document.createElement('span'), { className: 'tl-group-name', textContent: grp.name });
     name.onclick = () => toggleGroup(grp.id);
-    const add = Object.assign(document.createElement('button'), { type: 'button', textContent: '◆', title: `Keyframe every ${grp.name} setting at the playhead` });
+    const add = Object.assign(document.createElement('button'), { type: 'button', textContent: '◆', title: tr('keyframe_every_name_setting_at_the', { name: grp.name }) });
     add.onclick = () => {
       const t = Math.round(playheadTime() * state.fps) / state.fps;
       tlSel.clear();
@@ -797,7 +798,7 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       if (!inView(t)) continue;
       const d = Object.assign(document.createElement('span'), { className: 'tl-key tl-sum', style: `left:${pos(t)}` });
       if (list.every((i) => isSelected(i.k, i.key))) d.classList.add('selected');
-      d.title = `${grp.name}: ${list.length} keyframe${list.length > 1 ? 's' : ''} at ${fmtTime(t)}`;
+      d.title = tr('name_value_keyframe_value2_at_fmttime', { name: grp.name, value: list.length, value2: list.length > 1 ? 's' : '', fmtTime: fmtTime(t) });
       d.tlKeys = list;
       d.onpointerdown = (e) => {
         e.preventDefault();
@@ -859,8 +860,8 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       if (groupCollapsed(grp.id) || grp.sections) continue;
       for (const k of shown) {
       const label = Object.assign(document.createElement('div'), { className: `tl-label tl-sub${grp.parent ? ' tl-deep' : ''}` });
-      const add = Object.assign(document.createElement('button'), { type: 'button', textContent: '◆', title: `Keyframe ${trackTitle(k).toLowerCase()} at the playhead` });
-      add.setAttribute('aria-label', `Add a ${trackTitle(k).toLowerCase()} keyframe`);
+      const add = Object.assign(document.createElement('button'), { type: 'button', textContent: '◆', title: tr('keyframe_tolowercase_at_the_playhead', { toLowerCase: trackTitle(k).toLowerCase() }) });
+      add.setAttribute('aria-label', tr('add_a_tolowercase_keyframe', { toLowerCase: trackTitle(k).toLowerCase() }));
       add.onclick = () => {
         const t = Math.round(playheadTime() * state.fps) / state.fps;
         setKey(state.anim, k, t, currentValue(k), state.fps);
@@ -879,7 +880,7 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
         if (isSelected(k, key)) d.classList.add('selected');
         d.tlKey = { k, key };
         if (key.ease.type === 'hold') d.classList.add('hold');
-        d.title = `${trackTitle(k)} at ${fmtTime(key.t)}`;
+        d.title = tr('tracktitle_at_fmttime', { trackTitle: trackTitle(k), fmtTime: fmtTime(key.t) });
         d.onpointerdown = (e) => dragKey(e, k, key, track);
         track.append(d);
       }
@@ -901,7 +902,7 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
     $('tl-curve').hidden = !box;
     if (box) drawCurve();
     $('tl-time').textContent = `${fmtTime(head)} / ${fmtTime(len)}`;
-    $('tl-zoom-label').textContent = span >= len ? 'All' : `${Math.round((100 * len) / span)}%`;
+    $('tl-zoom-label').textContent = span >= len ? tr('all') : `${Math.round((100 * len) / span)}%`;
     const scroll = $('tl-scroll');
     scroll.hidden = span >= len;
     scroll.max = String(Math.max(0, len - span));

@@ -41,3 +41,18 @@ test('t(): values filled in, English under another language, the key when there 
   setStrings(en);
   assert.equal(t('app_name').startsWith('Illuminator'), true);
 });
+
+test("every key the code uses has words: shared code's in the shared file, Illuminator's code's in either", () => {
+  const root = new URL('../app/js/', import.meta.url);
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'vendor' ? [] : walk(new URL(`${e.name}/`, dir))) : e.name.endsWith('.js') ? [new URL(e.name, dir)] : []));
+  const missing = [];
+  for (const file of walk(root)) {
+    const rel = file.pathname.slice(root.pathname.length);
+    const pro = rel.startsWith('extra/') || rel === 'extra.js';
+    if (pro && !extra) continue;
+    for (const m of fs.readFileSync(file, 'utf8').matchAll(/\btr\('([^']+)'/g)) {
+      if (!(m[1] in en) && !(pro && m[1] in extra)) missing.push(`${rel}: ${m[1]}`);
+    }
+  }
+  assert.deepEqual(missing, [], 'keys with no words');
+});

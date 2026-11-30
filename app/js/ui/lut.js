@@ -1,5 +1,6 @@
 // LUT: moved out of main.js. initLut() runs where the section used to, with what it uses from the rest of the page.
 import { decodeLut, encodeLut, parseCube } from '../core/lut.js';
+import { tr } from '../i18n.js';
 
 const MAX_CUBE_BYTES = 64 * 1024 * 1024;
 
@@ -20,9 +21,9 @@ export function initLut({ $, engine, showProgress, hideProgress, canRender, show
     const film = saved && saved.film && filmLuts.index ? filmLuts.index.luts.findIndex((l) => l.name === saved.name) : -1;
     const imported = $('lut-film').querySelector('option[value="imported"]');
     imported.hidden = !(saved && film < 0);
-    imported.textContent = saved ? `Imported: ${saved.name}` : '';
+    imported.textContent = saved ? tr('imported_name', { name: saved.name }) : '';
     $('lut-film').value = film >= 0 ? String(film) : saved ? 'imported' : '';
-    $('lut-name').textContent = saved ? saved.name : 'None';
+    $('lut-name').textContent = saved ? saved.name : tr('none');
     $('lut-name').title = saved ? `${saved.name} (${saved.size}×${saved.size}×${saved.size})` : '';
     $('lut-remove').hidden = !saved;
     $('lut-amount').disabled = !saved;
@@ -44,7 +45,7 @@ export function initLut({ $, engine, showProgress, hideProgress, canRender, show
       // Unusable data kept with the photo: drop it so the UI does not claim a LUT the render ignores.
       $('lut-data').value = '';
       showLut();
-      showNotice('The LUT saved with this photo could not be read and was removed.');
+      showNotice(tr('the_lut_saved_with_this_photo'));
       startNoticeTimer();
       scheduleSave();
       lutSent = null;
@@ -57,7 +58,7 @@ export function initLut({ $, engine, showProgress, hideProgress, canRender, show
       // Only after success, so a failed send is tried again on the next render.
       lutSent = text;
     } catch (err) {
-      showNotice(`The LUT could not be applied: ${err.message}`);
+      showNotice(tr('the_lut_could_not_be_applied', { message: err.message }));
       startNoticeTimer();
     }
   }
@@ -89,14 +90,14 @@ export function initLut({ $, engine, showProgress, hideProgress, canRender, show
   async function filmLut(i) {
     const entry = filmLuts.index.luts[i];
     if (!filmLuts.data) {
-      showProgress('Loading film looks', 0);
+      showProgress(tr('loading_film_looks'), 0);
       try {
         const res = await fetch('luts/film-luts.bin');
-        if (!res.ok) throw new Error(`Could not load the film looks (${res.status}).`);
+        if (!res.ok) throw new Error(tr('could_not_load_the_film_looks', { status: res.status }));
         const buf = await res.arrayBuffer();
         // A server may answer 200 with an HTML page; cache only data that covers every LUT.
         const need = filmLuts.index.luts.reduce((m, l) => Math.max(m, l.offset + l.size ** 3 * 6), 0);
-        if (buf.byteLength < need) throw new Error('The film looks file is incomplete or not the expected file.');
+        if (buf.byteLength < need) throw new Error(tr('the_film_looks_file_is_incomplete'));
         filmLuts.data = buf;
       } finally {
         hideProgress();
@@ -119,7 +120,7 @@ export function initLut({ $, engine, showProgress, hideProgress, canRender, show
     if (!filmLuts.index) return;
     if (!canRender()) {
       showLut();
-      showNotice('Open a photo first: a LUT is kept with the photo.');
+      showNotice(tr('open_a_photo_first_a_lut'));
       startNoticeTimer();
       return;
     }
@@ -140,7 +141,7 @@ export function initLut({ $, engine, showProgress, hideProgress, canRender, show
   $('lut-remove').innerHTML = TRASH_ICON;
   $('lut-import').onclick = () => {
     if (!canRender()) {
-      showNotice('Open a photo first: a LUT is kept with the photo.');
+      showNotice(tr('open_a_photo_first_a_lut'));
       startNoticeTimer();
       return;
     }
@@ -152,11 +153,11 @@ export function initLut({ $, engine, showProgress, hideProgress, canRender, show
     if (!file) return;
     try {
       // A 65^3 .cube is about 5 MB; refuse anything far beyond that before reading it into memory.
-      if (file.size > MAX_CUBE_BYTES) throw new Error('the file is larger than 64 MB, too big for a .cube LUT');
+      if (file.size > MAX_CUBE_BYTES) throw new Error(tr('the_file_is_larger_than_64'));
       const lut = parseCube(await file.text());
       $('lut-data').value = JSON.stringify(encodeLut(lut, file.name.replace(/\.cube$/i, '')));
     } catch (err) {
-      showNotice(`Could not use ${file.name}: ${err.message}`);
+      showNotice(tr('could_not_use_name_message', { name: file.name, message: err.message }));
       startNoticeTimer();
       return;
     }

@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 // lenslets: moved out of main.js. initLenslets() runs where the section used to, with what it uses from the rest of the page.
 export function initLenslets({ state, viewer, lensView, canvas, $, cameraParams, engine, view, layoutCanvas, ctx, scheduleHistogram, showError }) {
 
@@ -102,7 +103,7 @@ export function initLenslets({ state, viewer, lensView, canvas, $, cameraParams,
       canvas.classList.remove('hidden');
       canvas.classList.add('pannable');
       scheduleHistogram();
-      $('frame-label').textContent = `sensor ${Math.max(0, Math.round(x0))}–${Math.round(x0 + w)}, ${Math.max(0, Math.round(y0))}–${Math.round(y0 + h)}`;
+      $('frame-label').textContent = tr('sensor_max_value_max2_value2', { max: Math.max(0, Math.round(x0)), value: Math.round(x0 + w), max2: Math.max(0, Math.round(y0)), value2: Math.round(y0 + h) });
       showLensSampling(msg, scale);
     } catch (err) {
       showError(err);
@@ -176,7 +177,7 @@ export function initLenslets({ state, viewer, lensView, canvas, $, cameraParams,
       drawable.getContext('2d').putImageData(src, 0, 0);
     }
     place(pctx, drawable, bx0 * k, by0 * k, sw, sh);
-    $('lens-patch-title').textContent = still ? `Last Full sensor render (${still.scale}×)` : 'Camera view';
+    $('lens-patch-title').textContent = still ? tr('last_full_sensor_render_scale', { scale: still.scale }) : tr('camera_view');
   }
   return { lensMinZoom, lensZoomBy, lensDrag, renderLenslets };
 }

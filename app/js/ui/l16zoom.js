@@ -1,6 +1,7 @@
 // zoomed in on a Light L16 photo: moved out of main.js. initL16Zoom() runs where the section used to, with what it uses from the rest of the page.
 import { apply as applyMatrix } from '../core/geometry.js';
 import { toImageData } from '../engine.js';
+import { tr } from '../i18n.js';
 
 export function initL16Zoom({ $, state, showsCamera, canvas, engine, hideProgress, drag, fitScale, view, viewer, openSeq, showProgress, cameraParams, MAX_SCALE, clampView, nativeFactor, positionCropBox, watchLevel, lensZoomBy, renderLenslets, lensMinZoom, lensView }) {
 
@@ -77,7 +78,7 @@ export function initL16Zoom({ $, state, showsCamera, canvas, engine, hideProgres
     detailRunning = true;
     const gen = openSeq.current();
     // (the message shows at once: the first time on a photo the cameras are lined up first, which takes a while)
-    showProgress('Adding detail', 0);
+    showProgress(tr('adding_detail'), 0);
     try {
       // The layer covers the part of the canvas on the screen, at the screen's resolution (r layer pixels per canvas pixel); the sharper picture is made in the picture's own
       // frame (dw x dh) and drawn onto the layer through the geometry, each piece as soon as it is made, so it fills in instead of appearing only at the end.
@@ -116,7 +117,7 @@ export function initL16Zoom({ $, state, showsCamera, canvas, engine, hideProgres
       };
       const { promise } = engine.job('l16Detail', 'detail', { ...cameraParams({ live: true }), gx0: sx0 * k, gy0: sy0 * k, gw, gh, zs }, {
         onProgress: (stage, p) => {
-          if (token === detailToken && !openSeq.superseded(gen)) showProgress(stage === 'Rendering' ? 'Adding detail' : stage, p);
+          if (token === detailToken && !openSeq.superseded(gen)) showProgress(stage === 'Rendering' ? tr('adding_detail') : stage, p);
         },
         onFrame: (f) => {
           if (token !== detailToken || !f || !f.tile || !f.pixels) return;
@@ -216,7 +217,7 @@ export function initL16Zoom({ $, state, showsCamera, canvas, engine, hideProgres
     if (state.retouchUi) state.retouchUi.drawOverlay();
     canvas.classList.toggle('pannable', view.k > 1 && state.mode !== 'camera');
     // (a Light L16 photo's zoom is in its real pixels: its quick picture is half the camera's size, so 100% is two screen pixels to one canvas pixel)
-    $('zoom-label').textContent = view.k === 1 ? 'Fit' : `${Math.round((scale / nativeFactor()) * 100)}%`;
+    $('zoom-label').textContent = view.k === 1 ? tr('fit') : `${Math.round((scale / nativeFactor()) * 100)}%`;
     positionCropBox();
     $('zoom-out').disabled = view.k <= 1;
     $('zoom-in').disabled = scale >= MAX_SCALE - 1e-6;

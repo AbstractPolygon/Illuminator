@@ -3,6 +3,7 @@
 // camera access.
 
 import { PHOTO_FILE as LF_FILE } from './core/photoformats.js';
+import { tr } from './i18n.js';
 
 
 // Lytro, Inc.'s USB vendor ID (as electron/camera.cjs).
@@ -145,7 +146,7 @@ function handleStore(mode, run) {
     open.onupgradeneeded = () => open.result.createObjectStore('handles');
     open.onerror = () => reject(open.error);
     // Another tab holds an older connection open: do not wait forever.
-    open.onblocked = () => reject(new Error('The handle store is in use by another tab.'));
+    open.onblocked = () => reject(new Error(tr('the_handle_store_is_in_use')));
     open.onsuccess = () => {
       const db = open.result;
       try {
@@ -161,7 +162,7 @@ function handleStore(mode, run) {
         };
         tx.onabort = () => {
           db.close();
-          reject(tx.error || new Error('The handle store transaction was aborted.'));
+          reject(tx.error || new Error(tr('the_handle_store_transaction_was_aborted')));
         };
       } catch (err) {
         // For example a DataCloneError from put().
@@ -387,7 +388,7 @@ export async function saveRender(blob, name, { batch = false } = {}) {
       // (the folder is gone or not allowed: the downloads folder instead)
     }
   }
-  if (batch && native) throw new Error('No folder was chosen for the files');
+  if (batch && native) throw new Error(tr('no_folder_was_chosen_for_the'));
   if (!batch && !native && mode === 'ask' && typeof window.showSaveFilePicker === 'function') {
     const ext = (name.match(/\.[^.]+$/) || [''])[0];
     let file;

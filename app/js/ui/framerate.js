@@ -1,5 +1,6 @@
 // frame rate: moved out of main.js. initFrameRate() runs where the section used to, with what it uses from the rest of the page.
 import { FPS as DEFAULT_FPS } from '../core/keyframes.js';
+import { tr } from '../i18n.js';
 
 // NTSC rates are not 29.97 and 59.94 but 30000/1001 and 60000/1001; rounded
 // values drift by about a frame every 33 seconds against real NTSC video.
@@ -57,7 +58,7 @@ export function initFrameRate({ $, state, scheduleSave, animationSettingsChanged
     if (!Number.isFinite(fps)) {
       // Keep the current rate and say so, rather than quietly switching to 30 fps.
       $('fps').value = String(+state.fps.toFixed(6));
-      $('fps').setCustomValidity('Enter a frame rate such as 24, 29.97 or 30000/1001.');
+      $('fps').setCustomValidity(tr('enter_a_frame_rate_such_as'));
       $('fps').reportValidity();
       $('fps').setCustomValidity('');
       return;

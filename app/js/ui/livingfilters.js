@@ -1,5 +1,6 @@
 // living filters: moved out of main.js. initLivingFilters() runs where the section used to, with what it uses from the rest of the page.
 import { defaultMask, MAX_MASKS } from '../core/local.js';
+import { tr } from '../i18n.js';
 
 export function initLivingFilters({ $, state, canRender, getMasks, showNotice, startNoticeTimer, setMasks, renderMasks, renderTimeline }) {
   // Looks built from masks around the current focus; once added they are
@@ -52,7 +53,7 @@ export function initLivingFilters({ $, state, canRender, getMasks, showNotice, s
     const masks = getMasks();
     const room = MAX_MASKS - masks.length;
     if (room < added.length) {
-      showNotice(`Up to ${MAX_MASKS} masks: delete one to add this filter.`);
+      showNotice(tr('up_to_max_masks_masks_delete', { MAX_MASKS }));
       startNoticeTimer();
       return;
     }

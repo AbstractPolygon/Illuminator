@@ -7,6 +7,7 @@ import { readPhotoSummary, blobReader } from '../core/lfp.js';
 import { Library } from '../library/library.js';
 import { openStorage, memoryStorage } from '../library/storage.js';
 import { CAMERA_IMPORT } from '../platform.js';
+import { tr } from '../i18n.js';
 
 export function initLibrary({ state, renderLibraryHead, canvas, openSeq, virtualMasterName, busy, renderAlbums, $, photoMenu, busyBadge, chooseListedPhoto, renderCameraSection, renderCameraGrid, renderGrid, renderFilmstrip }) {
 
@@ -108,8 +109,8 @@ export function initLibrary({ state, renderLibraryHead, canvas, openSeq, virtual
   }
 
   const EMPTY_LIBRARY = CAMERA_IMPORT
-    ? `${EXTRA ? EXTRA.openHint : 'Open .LFR / .LFP / .LRI files, drop them here, or import from'} a camera or Lytro Desktop.`
-    : `${EXTRA ? EXTRA.openHint : 'Open .LFR / .LFP / .LRI files, drop them here, or import from'} Lytro Desktop.`;
+    ? tr('value_a_camera_or_lytro_desktop', { value: EXTRA ? EXTRA.openHint : tr('open_lfr_lfp_lri_files_drop') })
+    : tr('value_lytro_desktop', { value: EXTRA ? EXTRA.openHint : tr('open_lfr_lfp_lri_files_drop') });
 
   // The Camera section's state (see setCameraSection).
   const cameraThumbs = new Map();
@@ -126,7 +127,7 @@ export function initLibrary({ state, renderLibraryHead, canvas, openSeq, virtual
     const album = state.lib && state.album ? state.lib.album(state.album) : null;
     const everyone = state.lib ? state.lib.list(state.album) : [];
     const photos = state.marks ? state.marks.applyFilter(everyone) : everyone;
-    $('photos-title').textContent = album ? album.name : 'All photos';
+    $('photos-title').textContent = album ? album.name : tr('all_photos');
     const current = state.current && state.current.photo;
     state.listedPhotos = photos;
     // Rebuilding the list would drop the keyboard focus: put it back on the same row (or its ••• button).
@@ -148,14 +149,14 @@ export function initLibrary({ state, renderLibraryHead, canvas, openSeq, virtual
       li.tabIndex = 0;
       li.setAttribute('role', 'button');
       if (state.queueUi && state.queueUi.isPicked(photo)) li.classList.add('picked');
-      if (photo.master) li.title = `Virtual copy of ${virtualMasterName(photo)}`;
+      if (photo.master) li.title = tr('virtual_copy_of_virtualmastername', { virtualMasterName: virtualMasterName(photo) });
       li.draggable = true;
       li.ondragstart = (e) => startPhotoDrag(e, photo);
       const img = url ? Object.assign(document.createElement('img'), { src: url, alt: '' }) : Object.assign(document.createElement('div'), { className: 'noimg' });
       const name = document.createElement('span');
       name.textContent = photo.name;
-      const more = Object.assign(document.createElement('button'), { className: 'more', type: 'button', textContent: '•••', title: 'Albums, copy and paste settings, delete' });
-      more.setAttribute('aria-label', `Actions for ${photo.name}`);
+      const more = Object.assign(document.createElement('button'), { className: 'more', type: 'button', textContent: '•••', title: tr('albums_copy_and_paste_settings_delete') });
+      more.setAttribute('aria-label', tr('actions_for_name', { name: photo.name }));
       more.setAttribute('aria-haspopup', 'menu');
       more.onclick = (e) => {
         e.stopPropagation();
@@ -199,9 +200,9 @@ export function initLibrary({ state, renderLibraryHead, canvas, openSeq, virtual
     if (state.looks) state.looks.render();
     const empty = $('library-empty');
     empty.hidden = photos.length > 0;
-    if (everyone.length && !photos.length) empty.textContent = 'No photos match the filter.';
-    else if (album) empty.textContent = 'No photos in this album yet. Drag photos onto the album, or use ••• on a photo.';
-    else if (state.lib && !state.lib.persistent) empty.textContent = `${EMPTY_LIBRARY} This browser cannot store a library, so photos are kept until the page is closed.`;
+    if (everyone.length && !photos.length) empty.textContent = tr('no_photos_match_the_filter');
+    else if (album) empty.textContent = tr('no_photos_in_this_album_yet_2');
+    else if (state.lib && !state.lib.persistent) empty.textContent = tr('empty_library_this_browser_cannot_store', { EMPTY_LIBRARY });
     else empty.textContent = EMPTY_LIBRARY;
   }
   // A photo dragged from the grid, the list or the film strip (to an album): it and the other picked photos, when it is one of them. The data is their ids, one a line
@@ -212,7 +213,7 @@ export function initLibrary({ state, renderLibraryHead, canvas, openSeq, virtual
     e.dataTransfer.setData(PHOTO_DRAG, ids.join('\n'));
     e.dataTransfer.effectAllowed = 'copy';
     if (ids.length > 1 && e.dataTransfer.setDragImage) {
-      const label = Object.assign(document.createElement('div'), { className: 'drag-count', textContent: `${ids.length} photos` });
+      const label = Object.assign(document.createElement('div'), { className: 'drag-count', textContent: tr('value_photos', { value: ids.length }) });
       document.body.append(label);
       e.dataTransfer.setDragImage(label, -8, -8);
       setTimeout(() => label.remove(), 0);

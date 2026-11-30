@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 // grid: moved out of main.js. initGrid() runs where the section used to, with what it uses from the rest of the page.
 export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, layoutCanvas, selection, thumbFor, photoSig, startPhotoDrag, busyBadge, busy, virtualMasterName, photoMenu, openItem, EMPTY_LIBRARY, showMenu, confirmInMenu, cancelSaves, thumbs, closePhoto }) {
 
@@ -50,8 +51,8 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
     if (!state.grid) return;
     $('grid-import-all').hidden = true;
     $('grid-camera-choose-row').hidden = true;
-    $('grid-title').textContent = album ? album.name : 'All photos';
-    $('grid-count').textContent = `${photos.length} photo${photos.length === 1 ? '' : 's'}`;
+    $('grid-title').textContent = album ? album.name : tr('all_photos');
+    $('grid-count').textContent = tr('value_photo_value2', { value: photos.length, value2: photos.length === 1 ? '' : 's' });
     const current = state.current && state.current.photo;
     state.gridOrder = photos.map((p) => p.id);
     selection.keepOnly(state.gridOrder);
@@ -69,7 +70,7 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
       tile.dataset.id = photo.id;
       tile.tabIndex = 0;
       tile.setAttribute('role', 'button');
-      tile.setAttribute('aria-label', `Open ${photo.name}`);
+      tile.setAttribute('aria-label', tr('open_name', { name: photo.name }));
       tile.draggable = true;
       tile.ondragstart = (e) => startPhotoDrag(e, photo);
       const frame = Object.assign(document.createElement('div'), { className: 'frame' });
@@ -77,9 +78,9 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
       if (busy.has(photo.id)) tile.classList.add('busy');
       const thumb = url ? Object.assign(document.createElement('img'), { src: url, alt: '' }) : null;
       if (thumb) frame.prepend(thumb);
-      const name = Object.assign(document.createElement('div'), { className: 'name', textContent: photo.name, title: photo.master ? `Virtual copy of ${virtualMasterName(photo)}` : photo.name });
-      const more = Object.assign(document.createElement('button'), { className: 'more', type: 'button', textContent: '•••', title: 'Albums, copy and paste settings, delete' });
-      more.setAttribute('aria-label', `Actions for ${photo.name}`);
+      const name = Object.assign(document.createElement('div'), { className: 'name', textContent: photo.name, title: photo.master ? tr('virtual_copy_of_virtualmastername', { virtualMasterName: virtualMasterName(photo) }) : photo.name });
+      const more = Object.assign(document.createElement('button'), { className: 'more', type: 'button', textContent: '•••', title: tr('albums_copy_and_paste_settings_delete') });
+      more.setAttribute('aria-label', tr('actions_for_name', { name: photo.name }));
       more.setAttribute('aria-haspopup', 'menu');
       more.onclick = (e) => {
         e.stopPropagation();
@@ -119,7 +120,7 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
     showSelection();
     $('grid-empty').hidden = photos.length > 0;
     $('grid-empty').textContent = album
-      ? 'No photos in this album yet. Drag photos onto the album in the sidebar, or use ••• on a photo.'
+      ? tr('no_photos_in_this_album_yet')
       : EMPTY_LIBRARY;
   }
 
@@ -149,7 +150,7 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
     $('grid-select').setAttribute('aria-pressed', String(state.selectMode));
     $('grid-selection').hidden = !(state.selectMode || selection.size > 0);
     const n = selection.size;
-    $('grid-sel-count').textContent = n ? `${n} selected` : 'Click photos to pick them';
+    $('grid-sel-count').textContent = n ? tr('n_selected', { n }) : tr('click_photos_to_pick_them');
     $('grid-delete').disabled = n === 0;
     $('grid-select-all').disabled = state.gridOrder.length === 0 || n === state.gridOrder.length;
   }
@@ -188,8 +189,8 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
   // Where deleted photos go, in words (the same for one photo and for several).
   function deletionWhere() {
     return state.lib.store.kind === 'folder'
-      ? 'Their folders (each photo and its edits) are moved to the trash.'
-      : 'The photos and their edits are deleted from this browser’s storage.';
+      ? tr('their_folders_each_photo_and_its')
+      : tr('the_photos_and_their_edits_are');
   }
 
   // Asks, by the Delete button, before deleting the picked photos.
@@ -197,11 +198,11 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
     const photos = state.lib.photos.filter((p) => selection.has(p.id));
     if (!photos.length) return;
     const n = photos.length;
-    const label = state.lib.persistent ? `Delete ${n}` : `Remove ${n}`;
+    const label = state.lib.persistent ? tr('delete_n', { n }) : tr('remove_n', { n });
     const anchorEl = !$('grid-view').hidden ? $('grid-delete') : document.activeElement && document.activeElement.closest && document.activeElement.closest('#library-list li, #filmstrip-list .film') || $('library-list');
     showMenu(anchorEl, []);
     confirmInMenu(
-      `${state.lib.persistent ? 'Delete' : 'Remove'} ${n} photo${n === 1 ? '' : 's'} from the library? ${state.lib.persistent ? deletionWhere() : 'They go from the list; their files are not touched.'}`,
+      tr('value_n_photo_value2_from_the', { value: state.lib.persistent ? tr('delete_2') : tr('remove'), n, value2: n === 1 ? '' : 's', value3: state.lib.persistent ? deletionWhere() : tr('they_go_from_the_list_their') }),
       label,
       () => removePhotos(photos),
     );
@@ -236,7 +237,7 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
   }
 
   // An inline text field in place of `li`'s contents (new album, rename).
-  function editName(li, value, onDone, label = 'Album name') {
+  function editName(li, value, onDone, label = tr('album_name')) {
     const input = Object.assign(document.createElement('input'), { type: 'text', value, maxLength: 80 });
     input.setAttribute('aria-label', label);
     li.replaceChildren(input);

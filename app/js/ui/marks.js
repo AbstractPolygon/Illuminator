@@ -2,6 +2,7 @@
 // Shift+P picks, Shift+X rejects, Shift+U clears the flag, for the open photo). The data and the XMP sidecar are in core/marks.js and library/library.js.
 
 import { marksOf, stars, parseKeywords, matchesFilter, isFiltering, allKeywords, hasMarks } from '../core/marks.js';
+import { tr } from '../i18n.js';
 
 export function initMarks({ $, state, renderLibrary, typing }) {
   state.filter = { minRating: 0, flag: '', text: '' };
@@ -17,7 +18,7 @@ export function initMarks({ $, state, renderLibrary, typing }) {
     span.className = `marks${m.flag ? ` ${m.flag}` : ''}`;
     const flag = m.flag === 'pick' ? '⚑ ' : m.flag === 'reject' ? '⊘ ' : '';
     span.textContent = `${flag}${stars(m.rating)}`.trim();
-    span.title = [m.rating ? `${m.rating} star${m.rating === 1 ? '' : 's'}` : '', m.flag === 'pick' ? 'Picked' : m.flag === 'reject' ? 'Rejected' : '', m.keywords.join(', ')].filter(Boolean).join(' · ');
+    span.title = [m.rating ? tr('rating_star_value', { rating: m.rating, value: m.rating === 1 ? '' : 's' }) : '', m.flag === 'pick' ? tr('picked') : m.flag === 'reject' ? tr('rejected') : '', m.keywords.join(', ')].filter(Boolean).join(' · ');
     return span;
   }
 
@@ -31,24 +32,24 @@ export function initMarks({ $, state, renderLibrary, typing }) {
     layer.ondblclick = (e) => e.stopPropagation();
     const pick = document.createElement('label');
     pick.className = 'pick';
-    pick.title = m.flag === 'pick' ? 'Picked: click to un-pick' : m.flag === 'reject' ? 'Rejected: click to pick' : 'Pick this photo';
+    pick.title = m.flag === 'pick' ? tr('picked_click_to_un_pick') : m.flag === 'reject' ? tr('rejected_click_to_pick') : tr('pick_this_photo');
     const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: m.flag === 'pick' });
-    box.setAttribute('aria-label', `Picked: ${photo.name}`);
+    box.setAttribute('aria-label', tr('picked_name', { name: photo.name }));
     box.onchange = () => setFlag(photo, box.checked ? 'pick' : null);
     pick.append(box);
     const wrap = document.createElement('div');
     wrap.className = 'rate';
     wrap.setAttribute('role', 'group');
-    wrap.setAttribute('aria-label', `Rating of ${photo.name}`);
+    wrap.setAttribute('aria-label', tr('rating_of_name', { name: photo.name }));
     // (the highest star first: the stars before the hovered one light up with it, by the sibling rule in the style sheet)
     for (let n = 5; n >= 1; n--) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `star${n <= m.rating ? ' on' : ''}`;
       b.textContent = '★';
-      b.setAttribute('aria-label', `${n} star${n === 1 ? '' : 's'}`);
+      b.setAttribute('aria-label', tr('n_star_value', { n, value: n === 1 ? '' : 's' }));
       b.setAttribute('aria-pressed', String(n === m.rating));
-      b.title = n === m.rating ? 'Click to clear the rating' : `${n} star${n === 1 ? '' : 's'}`;
+      b.title = n === m.rating ? tr('click_to_clear_the_rating') : tr('n_star_value', { n, value: n === 1 ? '' : 's' });
       b.onclick = () => setRating(photo, n === m.rating ? 0 : n);
       wrap.append(b);
     }
@@ -78,7 +79,7 @@ export function initMarks({ $, state, renderLibrary, typing }) {
     const m = marksOf(photo);
     editing = photo;
     draftRating = m.rating;
-    $('marks-title').textContent = `Rating, flag and keywords: ${photo.name}`;
+    $('marks-title').textContent = tr('rating_flag_and_keywords_name', { name: photo.name });
     $('marks-flag').value = m.flag || '';
     $('marks-keywords').value = m.keywords.join(', ');
     showStars();

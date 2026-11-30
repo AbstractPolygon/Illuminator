@@ -8,6 +8,7 @@ import { runNext, assertRunning } from '../core/queuerun.js';
 import { saveRender, outputInit, outputFolderName, chooseOutputFolder, outputChoices } from '../platform.js';
 import { applyLookToEdits } from '../core/looks.js';
 import { syncCards, pruneCards } from './queuecards.js';
+import { tr } from '../i18n.js';
 
 // The most photos one Add puts in the list.
 const MAX_AT_ONCE = 512;
@@ -67,11 +68,11 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
     let photos = chosen().filter((p) => !(p === libraryPhoto() && !state.info));
     if (!photos.length) return;
     if (photos.length > MAX_AT_ONCE) {
-      showNotice('Too many photos at once', `${photos.length} photos are chosen; the first ${MAX_AT_ONCE} were added. Choose the rest and add them again.`);
+      showNotice(tr('too_many_photos_at_once'), tr('value_photos_are_chosen_the_first', { value: photos.length, MAX_AT_ONCE }));
       photos = photos.slice(0, MAX_AT_ONCE);
     }
     if (kind === 'video' && photos.length === 1 && libraryPhoto() === photos[0] && !$('anim-on').checked) {
-      showNotice('Turn on Animation first', 'A video is made from the animation: turn it on in the Animation panel and set it up, then add the video to the queue.');
+      showNotice(tr('turn_on_animation_first'), tr('a_video_is_made_from_the'));
       return;
     }
     let skipped = 0;
@@ -93,7 +94,7 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
       }
       queue.add(spec, { kind, title: spec.name });
     });
-    if (skipped) showNotice('Some photos have no animation', `${skipped} of ${photos.length} ${photos.length === 1 ? 'photo has' : 'photos have'} Animation turned off, so no video was added for ${skipped === 1 ? 'it' : 'them'}. Turn Animation on for the open photo and its animation is used for them, or turn it on in each photo.`);
+    if (skipped) showNotice(tr('some_photos_have_no_animation'), tr('skipped_of_value_value2_animation_turned', { skipped, value: photos.length, value2: photos.length === 1 ? 'photo has' : 'photos have', value3: skipped === 1 ? 'it' : 'them' }));
   }
 
   // A click on a photo in the library: with the view open, Ctrl/Command and Shift choose several without opening any (true: handled); a plain click chooses that one and opens it as usual.
@@ -120,7 +121,7 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
     const el = document.createElement('iframe');
     el.setAttribute('aria-hidden', 'true');
     el.tabIndex = -1;
-    el.title = 'Render Queue';
+    el.title = tr('render_queue');
     // Off the screen but laid out at a real size (a hidden page would not render).
     el.style.cssText = 'position:fixed;left:-10000px;top:0;width:1200px;height:800px;border:0;pointer-events:none;';
     const base = location.href.split('#')[0].split('?')[0];
@@ -131,7 +132,7 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
       const wait = () => {
         const api = el.contentWindow && el.contentWindow.illuminator;
         if (api) resolve(el);
-        else if (performance.now() - start > 60000) reject(new Error('The render queue could not start'));
+        else if (performance.now() - start > 60000) reject(new Error(tr('the_render_queue_could_not_start')));
         else setTimeout(wait, 100);
       };
       document.body.append(el);
@@ -156,9 +157,9 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
   async function runJob(job) {
     const lib = state.lib;
     const photo = lib && lib.get(job.spec.photoId);
-    if (!photo) throw new Error('The photo is no longer in the library');
+    if (!photo) throw new Error(tr('the_photo_is_no_longer_in'));
     const file = await lib.file(photo);
-    if (!file) throw new Error(`${photo.name} is missing from the library folder`);
+    if (!file) throw new Error(tr('name_is_missing_from_the_library_2', { name: photo.name }));
     const bytes = new Uint8Array(await file.arrayBuffer());
     // Lytro Desktop's edits kept with the photo (they are the starting point of a photo never edited here).
     const sidecar = await lib.sidecar(photo).catch(() => null);
@@ -169,7 +170,7 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
     let phase = 0;
     let within = 0;
     const show = (stage) => queue.setProgress(job, phases.slice(0, phase).reduce((n, p) => n + p.weight, 0) + phases[phase].weight * within, stage);
-    const names = { open: 'Opening the photo', render: 'Rendering from the full sensor', export: job.spec.kind === 'video' ? 'Making the video' : 'Saving the picture' };
+    const names = { open: tr('opening_the_photo'), render: tr('rendering_from_the_full_sensor'), export: job.spec.kind === 'video' ? tr('making_the_video') : tr('saving_the_picture') };
     const step = (n) => {
       phase = n;
       within = 0;
@@ -253,7 +254,7 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
     renderLibrary();
   }
 
-  const STATUS_TEXT = { waiting: 'Waiting', running: 'Running…', done: 'Done', failed: 'Failed', cancelled: 'Cancelled' };
+  const STATUS_TEXT = { waiting: tr('waiting'), running: tr('running'), done: tr('done'), failed: tr('failed'), cancelled: tr('cancelled') };
 
   function button(text, title, onclick, cls = 'link-button') {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: cls, textContent: text, title });
@@ -269,14 +270,14 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
     const img = Object.assign(document.createElement('img'), { alt: '' });
     img.hidden = true;
     thumb.append(img);
-    if (job.kind === 'video') thumb.append(Object.assign(document.createElement('span'), { className: 'queue-badge', textContent: '▶', title: 'Video' }));
+    if (job.kind === 'video') thumb.append(Object.assign(document.createElement('span'), { className: 'queue-badge', textContent: '▶', title: tr('video') }));
     const main = document.createElement('div');
     main.className = 'queue-main';
     const head = document.createElement('div');
     head.className = 'queue-head';
     head.append(
       Object.assign(document.createElement('span'), { className: 'queue-title', textContent: job.title }),
-      Object.assign(document.createElement('span'), { className: 'queue-kind', textContent: job.kind === 'video' ? 'Video' : job.spec.fullSensor ? 'Full sensor picture' : 'Picture' }),
+      Object.assign(document.createElement('span'), { className: 'queue-kind', textContent: job.kind === 'video' ? tr('video') : job.spec.fullSensor ? tr('full_sensor_picture') : tr('picture') }),
     );
     const bar = document.createElement('div');
     bar.className = 'queue-bar-row';
@@ -315,16 +316,16 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
         track.setAttribute('aria-valuenow', String(percent));
         fill.style.width = `${percent}%`;
         percentText.textContent = `${percent}%`;
-        status.textContent = j.status === 'failed' ? `Failed: ${j.error}`
-          : j.status === 'done' ? `Saved ${typeof j.output === 'string' ? j.output.split(/[\\/]/).pop() : ''}`.trim()
+        status.textContent = j.status === 'failed' ? tr('failed_error', { error: j.error })
+          : j.status === 'done' ? tr('saved_value', { value: typeof j.output === 'string' ? j.output.split(/[\\/]/).pop() : '' }).trim()
             : j.status === 'running' ? j.stage || STATUS_TEXT.running : STATUS_TEXT[j.status];
         // The buttons depend on the status alone: they are replaced only when it changes.
         if (shown === j.status) return;
         shown = j.status;
         const buttons = [];
-        if (j.status === 'waiting') buttons.push(button('▲', 'Earlier', () => queue.move(j.id, -1)), button('▼', 'Later', () => queue.move(j.id, 1)));
-        if (j.status === 'waiting' || j.status === 'running') buttons.push(button('Cancel', j.kind === 'video' ? 'Cancel this video' : 'Cancel this picture', () => cancel(j)));
-        else buttons.push(button('Remove', 'Remove from the list', () => queue.remove(j.id)));
+        if (j.status === 'waiting') buttons.push(button('▲', tr('earlier'), () => queue.move(j.id, -1)), button('▼', tr('later'), () => queue.move(j.id, 1)));
+        if (j.status === 'waiting' || j.status === 'running') buttons.push(button(tr('cancel'), j.kind === 'video' ? tr('cancel_this_video') : tr('cancel_this_picture'), () => cancel(j)));
+        else buttons.push(button(tr('remove'), tr('remove_from_the_list'), () => queue.remove(j.id)));
         actions.replaceChildren(...buttons);
       },
     };
@@ -344,35 +345,35 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
     const canAdd = photos.length > 0;
     for (const id of ['queue-add-photo', 'queue-add-video', 'queue-add-photo-view', 'queue-add-video-view']) $(id).disabled = !canAdd;
     const many = state.queueView && photos.length > 1;
-    for (const id of ['queue-add-photo-view', 'queue-add-photo']) $(id).textContent = many ? `Add ${photos.length} pictures` : 'Add picture';
-    for (const id of ['queue-add-video-view', 'queue-add-video']) $(id).textContent = many ? `Add ${photos.length} videos` : 'Add video';
+    for (const id of ['queue-add-photo-view', 'queue-add-photo']) $(id).textContent = many ? tr('add_value_pictures', { value: photos.length }) : tr('add_picture');
+    for (const id of ['queue-add-video-view', 'queue-add-video']) $(id).textContent = many ? tr('add_value_videos', { value: photos.length }) : tr('add_video');
     $('queue-summary').textContent = summary;
     const lookSelect = $('queue-look');
     const keep = lookSelect.value;
     const looks = state.lib ? state.lib.looks : [];
     if (lookSelect.options.length !== looks.length + 1 || looks.some((l, i) => lookSelect.options[i + 1].value !== l.id || lookSelect.options[i + 1].textContent !== l.name)) {
-      lookSelect.replaceChildren(new Option('No look', ''), ...looks.map((l) => new Option(l.name, l.id)));
+      lookSelect.replaceChildren(new Option(tr('no_look'), ''), ...looks.map((l) => new Option(l.name, l.id)));
       lookSelect.value = looks.some((l) => l.id === keep) ? keep : '';
     }
     $('queue-select-all').disabled = !listed().length;
     const active = queue.jobs.filter((j) => j.status === 'waiting' || j.status === 'running').length;
-    $('queue-open').textContent = active ? `Open Render Queue (${active} waiting)` : 'Open Render Queue';
+    $('queue-open').textContent = active ? tr('open_render_queue_active_waiting', { active }) : tr('open_render_queue');
     if (!state.queueView) {
       pruneCards(cards, queue.jobs);
       return;
     }
     $('queue-view-summary').textContent = summary;
-    $('queue-current').textContent = many ? `Adds from ${photos.length} chosen photos` : canAdd ? `Adds from: ${photos[0].name}` : libraryPhoto() ? 'Opening the photo…' : 'Choose a library photo to add it';
+    $('queue-current').textContent = many ? tr('adds_from_value_chosen_photos', { value: photos.length }) : canAdd ? tr('adds_from_name', { name: photos[0].name }) : libraryPhoto() ? tr('opening_the_photo_2') : tr('choose_a_library_photo_to_add');
     const list = $('queue-list');
     syncCards(list, queue.jobs, cards, card);
     $('queue-empty').hidden = queue.jobs.length > 0;
     const running = !queue.paused;
-    $('queue-toggle').textContent = running && (queue.running || queue.counts().waiting) ? 'Pause queue' : 'Start queue';
+    $('queue-toggle').textContent = running && (queue.running || queue.counts().waiting) ? tr('pause_queue') : tr('start_queue');
     $('queue-toggle').disabled = !queue.jobs.some((j) => j.status === 'waiting' || j.status === 'running');
     $('queue-clear').disabled = !queue.jobs.some((j) => !['waiting', 'running'].includes(j.status));
     $('queue-cancel-all').disabled = !active;
     $('queue-folder-row').hidden = !outputChoices.folder;
-    $('queue-folder').textContent = outputFolderName() || (native ? 'No folder chosen' : "The browser's downloads folder");
+    $('queue-folder').textContent = outputFolderName() || (native ? tr('no_folder_chosen') : tr('the_browser_s_downloads_folder'));
   }
 
   function cancel(job) {

@@ -1,6 +1,7 @@
 // animation: moved out of main.js. initAnimation() runs where the section used to, with what it uses from the rest of the page.
 import { valueAt, frameCount } from '../core/keyframes.js';
 import { toImageData } from '../engine.js';
+import { tr } from '../i18n.js';
 
 export function initAnimation({ cameraParams, $, keyframeFrames, liveFraming, state, viewReach, engine, withPivotZoom, pivotFor, combineMotion, showProgress, hideProgress, draw, showError, cancelSharp, setFullRes, updatePreviewStatus, canRender, previewMirror, updatePlayhead, setDepthShown, showPlayIcon, previewAt }) {
 
@@ -229,9 +230,9 @@ export function initAnimation({ cameraParams, $, keyframeFrames, liveFraming, st
     const i = Math.min(total - 1, Math.max(0, index));
     const ready = state.frames.filter(Boolean).length;
     const val = state.showingFrames ? state.frameValues[state.index] : undefined;
-    $('frame-label').textContent = `Frame ${i + 1} / ${total} · ${(i / state.fps).toFixed(2)} / ${((total - 1) / state.fps).toFixed(2)} s` +
-      (n && ready < n ? ` (rendering ${ready})` : '') +
-      (val !== undefined ? ` · focus ${val.toFixed(2)}` : '');
+    $('frame-label').textContent = tr('frame_value_total_value2_value3_s', { value: i + 1, total, value2: (i / state.fps).toFixed(2), value3: ((total - 1) / state.fps).toFixed(2) }) +
+      (n && ready < n ? tr('rendering_ready', { ready }) : '') +
+      (val !== undefined ? tr('focus_value', { value: val.toFixed(2) }) : '');
     if (typeof updatePlayhead === 'function') updatePlayhead();
   }
 

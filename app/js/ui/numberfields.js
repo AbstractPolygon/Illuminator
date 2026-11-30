@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 // number fields: moved out of main.js. initNumberFields() runs where the section used to, with what it uses from the rest of the page.
 export function initNumberFields() {
   // Number fields get plain up/down arrows in place of the browser's spinner
@@ -7,7 +8,7 @@ export function initNumberFields() {
     const wrap = Object.assign(document.createElement('span'), { className: 'num' });
     input.replaceWith(wrap);
     const arrows = Object.assign(document.createElement('span'), { className: 'num-arrows' });
-    for (const [dir, d, label] of [[1, 'M1 5l4-4 4 4', 'Increase'], [-1, 'M1 1l4 4 4-4', 'Decrease']]) {
+    for (const [dir, d, label] of [[1, 'M1 5l4-4 4 4', tr('increase')], [-1, 'M1 1l4 4 4-4', tr('decrease')]]) {
       const b = Object.assign(document.createElement('button'), { type: 'button', tabIndex: -1, innerHTML: CHEVRON(d) });
       b.setAttribute('aria-label', label);
       b.onclick = () => {

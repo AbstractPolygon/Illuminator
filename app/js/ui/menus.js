@@ -2,6 +2,7 @@
 import { EXTRA } from '../extra.js';
 import { EDITS_FORMAT, EDITS_VERSION } from '../edits.js';
 import { native } from '../platform.js';
+import { tr } from '../i18n.js';
 
 export function initMenus({ state, showError, flushSave, currentEdits, defaultEdits, applyEdits, scheduleSave, $, renderLibrary, editName, showNotice, openItem, selection, resetPhotoSettings, newAlbum, removePhotos, deletionWhere, exportAlbum, showProgress, thumbs, hideProgress }) {
 
@@ -75,7 +76,7 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
   function confirmInMenu(text, label, onYes) {
     const p = Object.assign(document.createElement('p'), { textContent: text });
     const row = Object.assign(document.createElement('div'), { className: 'menu-row' });
-    const no = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Cancel' });
+    const no = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('cancel') });
     const yes = Object.assign(document.createElement('button'), { type: 'button', textContent: label, className: 'danger' });
     no.onclick = closeMenu;
     yes.onclick = async () => {
@@ -149,8 +150,8 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
       if (name && (await state.lib.renamePhoto(photo, name)) && state.current && state.current.photo === photo) state.current.name = photo.name;
       renderLibrary();
     };
-    if (row) editName(row, photo.name, done, 'Photo name');
-    else done(window.prompt('Photo name', photo.name));
+    if (row) editName(row, photo.name, done, tr('photo_name'));
+    else done(window.prompt(tr('photo_name'), photo.name));
   }
 
   // The name of the photo a virtual copy was made from.
@@ -169,7 +170,7 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
       copy = await state.lib.createVirtualCopy(photo);
     } catch (err) {
       console.warn('Could not create the virtual copy', err);
-      return showNotice('The virtual copy could not be created.');
+      return showNotice(tr('the_virtual_copy_could_not_be'));
     }
     if (!copy) return;
     renderLibrary();
@@ -183,27 +184,27 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
       if (group.length > 1) return photoGroupMenu(group, button, at);
     }
     const items = [];
-    items.push({ label: 'Rename…', action: () => renamePhoto(photo) });
+    items.push({ label: tr('rename_2'), action: () => renamePhoto(photo) });
     // Settings first, so they stay in view however many albums there are.
-    items.push({ label: 'Rating, flag and keywords…', action: () => state.marks.openMarks(photo) });
-    items.push({ label: 'Copy settings', action: () => copySettings(photo) });
-    items.push({ label: 'Create virtual copy', action: () => createVirtualCopy(photo) });
+    items.push({ label: tr('rating_flag_and_keywords_2'), action: () => state.marks.openMarks(photo) });
+    items.push({ label: tr('copy_settings'), action: () => copySettings(photo) });
+    items.push({ label: tr('create_virtual_copy'), action: () => createVirtualCopy(photo) });
     items.push({
-      label: copiedSettings ? `Paste settings from ${copiedSettings.name}…` : 'Paste settings',
+      label: copiedSettings ? tr('paste_settings_from_name', { name: copiedSettings.name }) : tr('paste_settings'),
       disabled: !copiedSettings || copiedSettings.id === photo.id,
-      action: () => confirmInMenu(`Replace the settings of ${photo.name} with those copied from ${copiedSettings.name}?`, 'Paste', () => pasteSettings(photo)),
+      action: () => confirmInMenu(tr('replace_the_settings_of_name_with', { name: photo.name, name2: copiedSettings.name }), tr('paste'), () => pasteSettings(photo)),
     });
     items.push({
-      label: 'Reset settings…',
-      action: () => confirmInMenu(`Reset every setting of ${photo.name}? Its adjustments, keyframes and local adjustments go back to how a newly opened photo starts.`, 'Reset', () => resetPhotoSettings(photo)),
+      label: tr('reset_settings'),
+      action: () => confirmInMenu(tr('reset_every_setting_of_name_its', { name: photo.name }), tr('reset'), () => resetPhotoSettings(photo)),
     });
     // Desktop only: the photo's folder in the library, in the system's file manager.
     if (native && native.library && native.library.open) {
-      const fileManager = /Mac/i.test(navigator.platform) ? 'Finder' : /Win/i.test(navigator.platform) ? 'Explorer' : 'file manager';
-      items.push({ label: `Open in ${fileManager}`, action: () => native.library.open(`Photos/${photo.master || photo.id}`).catch((err) => console.warn('Could not open the photo folder', err)) });
+      const fileManager = /Mac/i.test(navigator.platform) ? tr('finder') : /Win/i.test(navigator.platform) ? tr('explorer') : 'file manager';
+      items.push({ label: tr('open_in_filemanager', { fileManager }), action: () => native.library.open(`Photos/${photo.master || photo.id}`).catch((err) => console.warn('Could not open the photo folder', err)) });
     }
     items.push('-');
-    items.push({ heading: 'Albums' });
+    items.push({ heading: tr('albums') });
     for (const a of state.lib.albums) {
       const inside = a.photos.includes(photo.id);
       items.push({
@@ -216,20 +217,20 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
         },
       });
     }
-    items.push({ label: 'New album…', action: () => newAlbum([photo.id]) });
+    items.push({ label: tr('new_album_2'), action: () => newAlbum([photo.id]) });
     items.push('-');
     const where = state.lib.store.kind === 'folder'
-      ? 'Its folder (the photo and its edits) is moved to the trash.'
-      : 'The photo and its edits are deleted from this browser’s storage.';
+      ? tr('its_folder_the_photo_and_its')
+      : tr('the_photo_and_its_edits_are');
     items.push({
-      label: state.lib.persistent ? 'Delete from library…' : 'Remove from list',
+      label: state.lib.persistent ? tr('delete_from_library') : tr('remove_from_list'),
       danger: true,
       action: () => {
         const remove = () => removePhotos([photo]);
         if (!state.lib.persistent) return remove();
         const copies = state.lib.photos.filter((p) => p.master === photo.id).length;
-        const withCopies = copies ? ` Its ${copies === 1 ? 'virtual copy is' : `${copies} virtual copies are`} deleted too.` : '';
-        return confirmInMenu(`Delete ${photo.name} from the library? ${where}${withCopies}`, 'Delete', remove);
+        const withCopies = copies ? tr('its_value_deleted_too', { value: copies === 1 ? 'virtual copy is' : tr('copies_virtual_copies_are', { copies }) }) : '';
+        return confirmInMenu(`Delete ${photo.name} from the library? ${where}${withCopies}`, tr('delete_2'), remove);
       },
     });
     showMenu(button, items, at);
@@ -239,22 +240,22 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
   function photoGroupMenu(group, button, at = null) {
     const n = group.length;
     const ids = group.map((p) => p.id);
-    const items = [{ heading: `${n} photos` }];
+    const items = [{ heading: tr('n_photos', { n }) }];
     items.push({
-      label: copiedSettings ? `Paste settings from ${copiedSettings.name}…` : 'Paste settings',
+      label: copiedSettings ? tr('paste_settings_from_name', { name: copiedSettings.name }) : tr('paste_settings'),
       disabled: !copiedSettings,
-      action: () => confirmInMenu(`Replace the settings of ${n} photos with those copied from ${copiedSettings.name}?`, 'Paste', async () => {
+      action: () => confirmInMenu(tr('replace_the_settings_of_n_photos', { n, name: copiedSettings.name }), tr('paste'), async () => {
         for (const p of group) if (p.id !== copiedSettings.id) await pasteSettings(p);
       }),
     });
     items.push({
-      label: 'Reset settings…',
-      action: () => confirmInMenu(`Reset every setting of ${n} photos? Their adjustments, keyframes and local adjustments go back to how a newly opened photo starts.`, 'Reset', async () => {
+      label: tr('reset_settings'),
+      action: () => confirmInMenu(tr('reset_every_setting_of_n_photos', { n }), tr('reset'), async () => {
         for (const p of group) await resetPhotoSettings(p);
       }),
     });
     items.push('-');
-    items.push({ heading: 'Albums' });
+    items.push({ heading: tr('albums') });
     for (const a of state.lib.albums) {
       const all = ids.every((id) => a.photos.includes(id));
       items.push({
@@ -267,15 +268,15 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
         },
       });
     }
-    items.push({ label: 'New album…', action: () => newAlbum(ids) });
+    items.push({ label: tr('new_album_2'), action: () => newAlbum(ids) });
     items.push('-');
     items.push({
-      label: state.lib.persistent ? `Delete ${n} from library…` : `Remove ${n} from list`,
+      label: state.lib.persistent ? tr('delete_n_from_library', { n }) : tr('remove_n_from_list', { n }),
       danger: true,
       action: () => {
         const remove = () => removePhotos(group);
         if (!state.lib.persistent) return remove();
-        return confirmInMenu(`Delete ${n} photos from the library? ${deletionWhere()}`, 'Delete', remove);
+        return confirmInMenu(tr('delete_n_photos_from_the_library', { n, deletionWhere: deletionWhere() }), tr('delete_2'), remove);
       },
     });
     showMenu(button, items, at);
@@ -286,20 +287,20 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
     if (!album) return;
     showMenu(button, [
       {
-        label: 'Rename…',
+        label: tr('rename_2'),
         action: () => editName(li, album.name, async (name) => {
           if (name) await state.lib.renameAlbum(id, name);
           renderLibrary();
         }),
       },
       {
-        label: 'Export album…',
+        label: tr('export_album'),
         action: () => exportAlbum(id),
       },
       {
-        label: 'Delete album…',
+        label: tr('delete_album'),
         danger: true,
-        action: () => confirmInMenu(`Delete the album “${album.name}”? Its photos stay in the library.`, 'Delete', async () => {
+        action: () => confirmInMenu(tr('delete_the_album_name_its_photos', { name: album.name }), tr('delete_2'), async () => {
           await state.lib.deleteAlbum(id);
           if (state.album === id) state.album = null;
           renderLibrary();
@@ -319,7 +320,7 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
       added = await state.lib.add(entries, {
         replace,
         onProgress: (e, i, n) => {
-          if (e) showProgress(n > 1 ? `Adding ${e.name} to the library (${i + 1} of ${n})` : `Adding ${e.name} to the library`, i / n);
+          if (e) showProgress(n > 1 ? tr('adding_name_to_the_library_value', { name: e.name, value: i + 1, n }) : tr('adding_name_to_the_library', { name: e.name }), i / n);
         },
       });
       // Replaced photos: their thumbnails are new, and an open one opens again
@@ -336,7 +337,7 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
       // (what app/js/extra.js reads from the files beside the new photos)
       if (EXTRA && EXTRA.afterImport) {
         const report = await EXTRA.afterImport(state.lib, entries, added, new Set(before.keys()));
-        if (report && report.problems && report.problems.length) showNotice('Some settings could not be read', report.problems.slice(0, 3).join(' · '));
+        if (report && report.problems && report.problems.length) showNotice(tr('some_settings_could_not_be_read'), report.problems.slice(0, 3).join(' · '));
       }
     } catch (err) {
       showError(err);

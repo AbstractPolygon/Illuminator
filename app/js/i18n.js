@@ -63,11 +63,21 @@ export function setStrings(values, lang = 'en') {
 export const currentLanguage = () => language;
 
 // The words for `key`, with {name} filled in from `values`; the key itself when there are none (so a missing word shows up, not a blank).
+// (`tr` is the same function, for code where `t` is a time or a track)
 export function t(key, values = null) {
   let s = strings[key] ?? english[key];
   if (s === undefined) return key;
   if (values) s = s.replace(/\{(\w+)\}/g, (m, name) => (values[name] !== undefined ? String(values[name]) : m));
   return s;
+}
+
+export const tr = t;
+
+// Under Node (the tests, scripts) the English words are read from the file at once, so code that uses them works without loadStrings().
+if (typeof window === 'undefined' && typeof globalThis.process !== 'undefined' && globalThis.process.versions && globalThis.process.versions.node) {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const read = (u) => (existsSync(u) ? JSON.parse(readFileSync(u, 'utf8')) : {});
+  setStrings({ ...read(new URL('../lang/en.json', import.meta.url)), ...read(new URL('./extra/lang/en.json', import.meta.url)) });
 }
 
 const ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt'];
