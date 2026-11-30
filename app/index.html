@@ -1291,67 +1291,6 @@
           <button id="stereo-btn" class="wide" disabled data-t="save_3d_image"></button>
           <button id="vr-btn" class="wide" data-t-title="shows_the_3d_picture_in_a" hidden data-t="view_in_vr"></button>
         </details>
-        <details class="subpanel" id="lenticular-panel">
-          <summary><h3 data-t="lenticular_print"></h3></summary>
-          <label data-t-title="3d_views_across_the_lens_animation"><span data-t="print_type"></span>
-            <select id="lent-type">
-              <option value="3d" selected data-t="3d"></option>
-              <option value="anim" data-t="animation"></option>
-            </select>
-          </label>
-          <label id="lent-depth-row" data-t-title="distance_between_the_outermost_viewpoints_as"><span data-t="movement"></span> <output data-for="lent-depth" for="lent-depth">100%</output>
-            <input id="lent-depth" type="range" min="20" max="300" step="10" value="100" data-default="100">
-          </label>
-          <div id="lent-focus-row">
-            <div class="row2">
-              <button id="lent-focus-pick" type="button" data-t-title="click_the_picture_where_the_print" data-t="pick_focus_point"></button>
-              <button id="lent-focus-clear" type="button" data-t-title="use_the_focus_set_in_the" disabled data-t="use_current_focus"></button>
-            </div>
-            <p id="lent-focus-info" class="hint" data-t="focus_as_the_picture_is_now"></p>
-            <input id="lent-focus" type="hidden" value="" data-text>
-          </div>
-          <label data-t-title="which_way_the_print_tilts_left"><span data-t="tilt"></span>
-            <select id="lent-tilt">
-              <option value="lr" selected data-t="left_and_right"></option>
-              <option value="ud" data-t="up_and_down"></option>
-            </select>
-          </label>
-          <label data-t-title="the_lens_sheet_s_lenses_per"><span data-t="lens_sheet"></span>
-            <select id="lent-lpi-preset">
-              <option value="20" data-t-title="large_format_3d_animation_flips_and" data-t="20_lpi_seen_from_6_feet"></option>
-              <option value="40" data-t-title="large_posters_pop_displays_flips_and" data-t="40_lpi_large_posters_displays"></option>
-              <option value="50" data-t-title="short_run_digital_work_portraits_medium" data-t="50_lpi_portraits_medium_3d"></option>
-              <option value="62" data-t-title="posters_signage_pop_displays_3d_flips" selected data-t="62_lpi_posters_signage"></option>
-              <option value="75" data-t-title="general_purpose_offset_production_promotional_graphics" data-t="75_lpi_offset_packaging"></option>
-              <option value="100" data-t-title="small_format_premium_graphics_fine_details" data-t="100_lpi_small_prints_up_close"></option>
-              <option value="custom" data-t="custom_2"></option>
-            </select>
-          </label>
-          <label id="lent-lpi-row" data-t-title="lenses_per_inch_of_the_lens" hidden><span data-t="lenses_per_inch_lpi"></span>
-            <input id="lent-lpi" type="number" min="10" max="300" step="any" value="62">
-          </label>
-          <label data-t-title="the_printer_s_resolution_in_dots"><span data-t="printer_dpi"></span>
-            <input id="lent-dpi" type="number" min="100" max="4800" step="1" value="720">
-          </label>
-          <label data-t-title="the_sheet_s_measured_pitch_from"><span data-t="measured_pitch_lpi"></span>
-            <input id="lent-pitch" type="number" min="10" max="300" step="any" data-t-placeholder="same_as_the_sheet">
-          </label>
-          <div class="row2">
-            <label data-t-title="width_of_the_print_in_inches"><span data-t="width_in"></span>
-              <input id="lent-width" type="number" min="0.5" max="60" step="any" value="6">
-            </label>
-            <label data-t-title="height_of_the_print_in_inches"><span data-t="height_in"></span>
-              <input id="lent-height" type="number" min="0.5" max="60" step="any" value="4">
-            </label>
-          </div>
-          <label class="check" data-t-title="reverses_the_order_of_the_pictures"><input id="lent-reverse" type="checkbox"> <span data-t="reverse_order"></span></label>
-          <p id="lent-info" class="hint"></p>
-          <button id="lent-preview-btn" class="wide" data-t-title="shows_how_the_print_looks_through" disabled data-t="preview"></button>
-          <div class="lent-buttons">
-            <button id="lent-test-btn" data-t-title="saves_a_pitch_test_chart_to" data-t="save_pitch"></button>
-            <button id="lent-btn" data-t-title="saves_the_print_a_png_at" disabled data-t="save_print"></button>
-          </div>
-        </details>
         <details class="subpanel">
           <summary><h3 data-t="upscaling"></h3></summary>
           <label data-t-title="how_much_saved_photos_are_enlarged"><span data-t="photo_size"></span>
@@ -1418,6 +1357,67 @@
           <label id="photo-quality-row" data-t-title="jpeg_quality_higher_keeps_more_detail" hidden><span data-t="jpeg_quality"></span> <output data-for="photo-quality" for="photo-quality">92</output>
             <input id="photo-quality" type="range" min="50" max="100" step="1" value="92" data-default="92">
           </label>
+          <label class="check" data-t-title="shows_the_settings_for_a_print"><input id="lent-on" type="checkbox"> <span data-t="lenticular_print"></span></label>
+          <div id="lenticular-panel" hidden>
+            <label data-t-title="3d_views_across_the_lens_animation"><span data-t="print_type"></span>
+              <select id="lent-type">
+                <option value="3d" selected data-t="3d"></option>
+                <option value="anim" data-t="animation"></option>
+              </select>
+            </label>
+            <label id="lent-depth-row" data-t-title="distance_between_the_outermost_viewpoints_as"><span data-t="movement"></span> <output data-for="lent-depth" for="lent-depth">100%</output>
+              <input id="lent-depth" type="range" min="20" max="300" step="10" value="100" data-default="100">
+            </label>
+            <div id="lent-focus-row">
+              <div class="row2">
+                <button id="lent-focus-pick" type="button" data-t-title="click_the_picture_where_the_print" data-t="pick_focus_point"></button>
+                <button id="lent-focus-clear" type="button" data-t-title="use_the_focus_set_in_the" disabled data-t="use_current_focus"></button>
+              </div>
+              <p id="lent-focus-info" class="hint" data-t="focus_as_the_picture_is_now"></p>
+              <input id="lent-focus" type="hidden" value="" data-text>
+            </div>
+            <label data-t-title="which_way_the_print_tilts_left"><span data-t="tilt"></span>
+              <select id="lent-tilt">
+                <option value="lr" selected data-t="left_and_right"></option>
+                <option value="ud" data-t="up_and_down"></option>
+              </select>
+            </label>
+            <label data-t-title="the_lens_sheet_s_lenses_per"><span data-t="lens_sheet"></span>
+              <select id="lent-lpi-preset">
+                <option value="20" data-t-title="large_format_3d_animation_flips_and" data-t="20_lpi_seen_from_6_feet"></option>
+                <option value="40" data-t-title="large_posters_pop_displays_flips_and" data-t="40_lpi_large_posters_displays"></option>
+                <option value="50" data-t-title="short_run_digital_work_portraits_medium" data-t="50_lpi_portraits_medium_3d"></option>
+                <option value="62" data-t-title="posters_signage_pop_displays_3d_flips" selected data-t="62_lpi_posters_signage"></option>
+                <option value="75" data-t-title="general_purpose_offset_production_promotional_graphics" data-t="75_lpi_offset_packaging"></option>
+                <option value="100" data-t-title="small_format_premium_graphics_fine_details" data-t="100_lpi_small_prints_up_close"></option>
+                <option value="custom" data-t="custom_2"></option>
+              </select>
+            </label>
+            <label id="lent-lpi-row" data-t-title="lenses_per_inch_of_the_lens" hidden><span data-t="lenses_per_inch_lpi"></span>
+              <input id="lent-lpi" type="number" min="10" max="300" step="any" value="62">
+            </label>
+            <label data-t-title="the_printer_s_resolution_in_dots"><span data-t="printer_dpi"></span>
+              <input id="lent-dpi" type="number" min="100" max="4800" step="1" value="720">
+            </label>
+            <label data-t-title="the_sheet_s_measured_pitch_from"><span data-t="measured_pitch_lpi"></span>
+              <input id="lent-pitch" type="number" min="10" max="300" step="any" data-t-placeholder="same_as_the_sheet">
+            </label>
+            <div class="row2">
+              <label data-t-title="width_of_the_print_in_inches"><span data-t="width_in"></span>
+                <input id="lent-width" type="number" min="0.5" max="60" step="any" value="6">
+              </label>
+              <label data-t-title="height_of_the_print_in_inches"><span data-t="height_in"></span>
+                <input id="lent-height" type="number" min="0.5" max="60" step="any" value="4">
+              </label>
+            </div>
+            <label class="check" data-t-title="reverses_the_order_of_the_pictures"><input id="lent-reverse" type="checkbox"> <span data-t="reverse_order"></span></label>
+            <p id="lent-info" class="hint"></p>
+            <button id="lent-preview-btn" class="wide" data-t-title="shows_how_the_print_looks_through" disabled data-t="preview"></button>
+            <div class="lent-buttons">
+              <button id="lent-test-btn" data-t-title="saves_a_pitch_test_chart_to" data-t="save_pitch"></button>
+              <button id="lent-btn" data-t-title="saves_the_print_a_png_at" disabled data-t="save_print"></button>
+            </div>
+          </div>
         </details>
         <details class="subpanel">
           <summary><h3 data-t="video"></h3></summary>

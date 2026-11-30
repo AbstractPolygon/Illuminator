@@ -1,6 +1,6 @@
 # Render
 
-The *Render Settings* section of the sidebar (3D, Lenticular Print, Quality, Upscaling, Photo and Video) and the Render, Save and Export buttons below it. Render Settings shows in the Camera view, not the Lenslets view.
+The *Render Settings* section of the sidebar (3D, Quality, Upscaling, Photo, with the lenticular print, and Video) and the Render, Save and Export buttons below it. Render Settings shows in the Camera view, not the Lenslets view.
 
 ## 3D
 
@@ -12,9 +12,9 @@ A stereo pair from two viewpoints across the lens, for photos and videos.
 - *Save 3D image* saves the pair as an image, in the Photo *File format*. With *Show 3D* on, *Export video* makes a 3D video in the same 3D type.
 - *View in VR* (in a headset's web browser, such as the Meta Quest Browser, with the browser version) shows the 3D picture on a large screen in front of you; press a controller trigger to leave.
 
-## Lenticular Print
+## Lenticular print
 
-A print to put under a lenticular lens sheet, which changes as it is tilted: *3D* (a still scene that looks three-dimensional, from views across the lens; *Movement* sets how far the viewpoint moves, past the lens's opening up to 300%) or *Animation* (frames sampled evenly from the Animation section's animation, so a focus sweep refocuses), tilted *Left and right* or *Up and down*. Enter the sheet's lenses per inch, the printer's resolution, the print's size in inches and, after printing *Save pitch* and looking at it through the sheet, the measured pitch. *Preview* shows the print as it is tilted. *Save print* saves a PNG at the printer's resolution, to print at 100% without scaling. See [Exporting](Exporting) for each setting.
+Under *Photo*: tick *Lenticular print* to show its settings (they stay hidden otherwise; the tick is remembered on this computer). A print to put under a lenticular lens sheet, which changes as it is tilted: *3D* (a still scene that looks three-dimensional, from views across the lens; *Movement* sets how far the viewpoint moves, past the lens's opening up to 300%) or *Animation* (frames sampled evenly from the Animation section's animation, so a focus sweep refocuses), tilted *Left and right* or *Up and down*. Enter the sheet's lenses per inch, the printer's resolution, the print's size in inches and, after printing *Save pitch* and looking at it through the sheet, the measured pitch. *Preview* shows the print as it is tilted. *Save print* saves a PNG at the printer's resolution, to print at 100% without scaling. See [Exporting](Exporting) for each setting.
 
 ## Render Queue
 

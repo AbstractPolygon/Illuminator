@@ -12,7 +12,8 @@ import { tr } from '../i18n.js';
 
 const STORE = 'illuminator.lenticular';
 // (the print type and depth are the photo's, saved with its edits; these are the sheet's, the printer's and the print's)
-const FIELDS = ['lent-lpi', 'lent-dpi', 'lent-pitch', 'lent-width', 'lent-height', 'lent-reverse'];
+// (and Render Settings > Photo > Lenticular print, which shows the print's settings)
+const FIELDS = ['lent-on', 'lent-lpi', 'lent-dpi', 'lent-pitch', 'lent-width', 'lent-height', 'lent-reverse'];
 
 export function initLenticular({ $, state, engine, cameraParams, eyeParams, withPivotZoom, pivotFor, cropValues, drawGeometry, animationPlan, invalidateAnimation, showNotice, showProgress, hideProgress, showError, baseName, showSliderValue, scheduleSave }) {
   const settings = () => ({
@@ -439,8 +440,18 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
   $('lent-tilt').addEventListener('change', showInfo);
   $('lent-depth').addEventListener('input', () => showSliderValue($('lent-depth')));
   showSliderValue($('lent-depth'));
-  // (a photo's edits set the type and depth without events: the depth row follows when the section is opened)
-  $('lenticular-panel').addEventListener('toggle', () => { showInfo(); showSliderValue($('lent-depth')); showFocus(); });
+  // Render Settings > Photo > Lenticular print: the print's settings show while it is ticked (a photo's edits set the type and depth without events: the
+  // depth row follows when they are shown)
+  const showPanel = () => {
+    $('lenticular-panel').hidden = !$('lent-on').checked;
+    if ($('lent-on').checked) {
+      showInfo();
+      showSliderValue($('lent-depth'));
+      showFocus();
+    }
+  };
+  $('lent-on').addEventListener('change', showPanel);
+  showPanel();
   $('lent-btn').onclick = savePrint;
   $('lent-test-btn').onclick = saveTest;
   showInfo();
