@@ -42,3 +42,18 @@ test('select all, clear, and forgetting photos that are no longer shown', () => 
   s.clear();
   assert.equal(s.size, 0);
 });
+
+test('a drag carries every picked photo when it starts on one of them, in the order shown; else only the one dragged', () => {
+  const s = new Selection();
+  const order = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(s.dragged('b', order), ['b']);
+  s.toggle('d');
+  s.toggle('b');
+  assert.deepEqual(s.dragged('b', order), ['b', 'd']);
+  assert.deepEqual(s.dragged('d', order), ['b', 'd']);
+  // (a photo not picked goes alone)
+  assert.deepEqual(s.dragged('a', order), ['a']);
+  // (one picked: just that one)
+  s.toggle('d');
+  assert.deepEqual(s.dragged('b', order), ['b']);
+});

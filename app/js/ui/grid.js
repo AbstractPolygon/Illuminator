@@ -1,5 +1,5 @@
 // grid: moved out of main.js. initGrid() runs where the section used to, with what it uses from the rest of the page.
-export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, layoutCanvas, selection, thumbFor, photoSig, PHOTO_DRAG, busyBadge, busy, virtualMasterName, photoMenu, openItem, EMPTY_LIBRARY, showMenu, confirmInMenu, cancelSaves, thumbs, closePhoto }) {
+export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, layoutCanvas, selection, thumbFor, photoSig, startPhotoDrag, busyBadge, busy, virtualMasterName, photoMenu, openItem, EMPTY_LIBRARY, showMenu, confirmInMenu, cancelSaves, thumbs, closePhoto }) {
 
   // Choosing an album shows its photos as thumbnails in place of the picture;
   // opening a photo goes back to the picture.
@@ -71,10 +71,7 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
       tile.setAttribute('role', 'button');
       tile.setAttribute('aria-label', `Open ${photo.name}`);
       tile.draggable = true;
-      tile.ondragstart = (e) => {
-        e.dataTransfer.setData(PHOTO_DRAG, photo.id);
-        e.dataTransfer.effectAllowed = 'copy';
-      };
+      tile.ondragstart = (e) => startPhotoDrag(e, photo);
       const frame = Object.assign(document.createElement('div'), { className: 'frame' });
       frame.append(busyBadge());
       if (busy.has(photo.id)) tile.classList.add('busy');

@@ -1,5 +1,5 @@
 // film strip and the way back to the thumbnails: moved out of main.js. initFilmstrip() runs where the section used to, with what it uses from the rest of the page.
-export function initFilmstrip({ state, $, thumbFor, selection, chooseListedPhoto, photoMenu, showGrid }) {
+export function initFilmstrip({ state, $, thumbFor, selection, chooseListedPhoto, photoMenu, showGrid, startPhotoDrag }) {
 
   // The film strip under the picture (the photos of the list, as the sidebar has them) can be folded away; the choice is kept for the next start.
   const FILMSTRIP_KEY = 'illuminator.filmstrip';
@@ -52,6 +52,9 @@ export function initFilmstrip({ state, $, thumbFor, selection, chooseListedPhoto
       item.dataset.photoId = photo.id;
       item.title = photo.master ? `${photo.name} (virtual copy)` : photo.name;
       item.setAttribute('role', 'listitem');
+      // (dragged to an album: it, and the other picked photos when it is one of them)
+      item.draggable = true;
+      item.ondragstart = (e) => startPhotoDrag(e, photo);
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'film-open';

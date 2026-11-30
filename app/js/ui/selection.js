@@ -44,6 +44,14 @@ export class Selection {
     this.anchor = null;
   }
 
+  // The photos a drag that starts on `id` carries (to an album): every picked one, in `order` (as shown), when `id` is one of several picked; else `id` alone.
+  dragged(id, order) {
+    if (!this.ids.has(id) || this.ids.size < 2) return [id];
+    const shown = order.filter((x) => this.ids.has(x));
+    // (picked photos not in `order`, as photos of another view, still come along)
+    return [...shown, ...[...this.ids].filter((x) => !shown.includes(x))];
+  }
+
   // Forgets photos that are no longer shown (deleted, or another album).
   keepOnly(order) {
     const shown = new Set(order);

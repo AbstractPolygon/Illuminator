@@ -161,12 +161,13 @@ export function initAlbums({ $, editName, showError, flushSave, flushProcessed, 
         };
         li.ondragleave = () => li.classList.remove('drop');
         li.ondrop = async (e) => {
-          const id = e.dataTransfer.getData(PHOTO_DRAG);
+          // (the dragged photos' ids, one a line: ui/library.js startPhotoDrag)
+          const ids = e.dataTransfer.getData(PHOTO_DRAG).split('\n').filter(Boolean);
           li.classList.remove('drop');
-          if (!id) return;
+          if (!ids.length) return;
           e.preventDefault();
           e.stopPropagation();
-          await state.lib.addToAlbum(row.id, [id]);
+          await state.lib.addToAlbum(row.id, ids);
           renderLibrary();
         };
       }

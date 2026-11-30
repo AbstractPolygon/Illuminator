@@ -150,10 +150,7 @@ export function initLibrary({ state, renderLibraryHead, canvas, openSeq, virtual
       if (state.queueUi && state.queueUi.isPicked(photo)) li.classList.add('picked');
       if (photo.master) li.title = `Virtual copy of ${virtualMasterName(photo)}`;
       li.draggable = true;
-      li.ondragstart = (e) => {
-        e.dataTransfer.setData(PHOTO_DRAG, photo.id);
-        e.dataTransfer.effectAllowed = 'copy';
-      };
+      li.ondragstart = (e) => startPhotoDrag(e, photo);
       const img = url ? Object.assign(document.createElement('img'), { src: url, alt: '' }) : Object.assign(document.createElement('div'), { className: 'noimg' });
       const name = document.createElement('span');
       name.textContent = photo.name;
@@ -207,5 +204,20 @@ export function initLibrary({ state, renderLibraryHead, canvas, openSeq, virtual
     else if (state.lib && !state.lib.persistent) empty.textContent = `${EMPTY_LIBRARY} This browser cannot store a library, so photos are kept until the page is closed.`;
     else empty.textContent = EMPTY_LIBRARY;
   }
-  return { thumbs, PHOTO_DRAG, selection, QUEUE_RUNNER, openLibrary, thumbFor, saveThumbnail, EMPTY_LIBRARY, cameraThumbs, photoSig, renderLibrary };
+  // A photo dragged from the grid, the list or the film strip (to an album): it and the other picked photos, when it is one of them. The data is their ids, one a line
+  // (readDraggedPhotos); with more than one, the drag shows how many.
+  function startPhotoDrag(e, photo) {
+    const order = state.lib ? state.lib.photos.map((p) => p.id) : [];
+    const ids = selection.dragged(photo.id, order);
+    e.dataTransfer.setData(PHOTO_DRAG, ids.join('\n'));
+    e.dataTransfer.effectAllowed = 'copy';
+    if (ids.length > 1 && e.dataTransfer.setDragImage) {
+      const label = Object.assign(document.createElement('div'), { className: 'drag-count', textContent: `${ids.length} photos` });
+      document.body.append(label);
+      e.dataTransfer.setDragImage(label, -8, -8);
+      setTimeout(() => label.remove(), 0);
+    }
+  }
+
+  return { thumbs, PHOTO_DRAG, selection, QUEUE_RUNNER, openLibrary, thumbFor, saveThumbnail, EMPTY_LIBRARY, cameraThumbs, photoSig, renderLibrary, startPhotoDrag };
 }
