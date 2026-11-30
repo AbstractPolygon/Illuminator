@@ -32,7 +32,9 @@ The readout shows the current frame and time of the whole, and *Length* sets the
 
 The keyframe controls show only while *Animation → Enabled* is on. Every setting that can be animated has <img src="images/key-prev.png" width="8" height="14" alt="previous keyframe"> ◆ <img src="images/key-next.png" width="8" height="14" alt="next keyframe"> at its right in the sidebar, in a separate column (as in DaVinci Resolve's Inspector):
 
-**◆** turns the setting's animation on or off. *Hollow:* not animated; clicking it adds a keyframe at the playhead, and turns on *Animate: Keyframes* if needed. *Filled:* animated; clicking it removes all of that setting's keyframes. *Blue:* a keyframe of the setting sits at the playhead.
+**◆** sets the setting's keyframes by hand, as in DaVinci Resolve's Inspector. Clicking it with no keyframe of the setting at the playhead adds one there, with the value the setting has now (and turns on *Animate: Keyframes* if needed); clicking it on a keyframe removes that keyframe, and the others stay. *Alt-click* (*Option-click* on a Mac) removes all of the setting's keyframes. *Hollow:* not animated. *Filled:* animated. *Blue:* a keyframe of the setting sits at the playhead.
+
+Changing a setting while the playhead is on one of its keyframes changes that keyframe. Elsewhere a change adds no keyframe unless *Auto key* is on; to keep a value there, set it, then click ◆.
 
 A collapsed section or subsection that holds animated settings shows a filled ◆ at the right of its title, so keyframes are not hidden when it is closed.
 

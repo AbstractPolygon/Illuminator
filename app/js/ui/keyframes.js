@@ -128,9 +128,10 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   }
 
   // Keyframe buttons in the sidebar: a ◆ at the right of each setting that
-  // can be animated. Lit while the setting has keyframes; clicking it starts
-  // animating the setting (a keyframe at the playhead) or stops (removes its
-  // keyframes). Filled when a keyframe sits at the playhead.
+  // can be animated. Lit while the setting has keyframes; filled when a
+  // keyframe sits at the playhead. Clicking it sets a keyframe at the
+  // playhead with the setting's value, or removes the one there (as in
+  // DaVinci Resolve's Inspector); Alt-click removes all of its keyframes.
   const KEY_CONTROLS = {
     fstop: ['aperture'], 'dof-depth': ['depth'], 'focus-point': ['focus', 'pointX', 'pointY'],
     spread: ['spread'], 'spread-smooth': ['spreadSmooth'], 'spread-blur': ['spreadBlur'], tilt: ['tilt'], 'tilt-rotation': ['tiltRotation'],
@@ -182,7 +183,7 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       };
       prev.onclick = () => stepKey(id, -1);
       next.onclick = () => stepKey(id, 1);
-      b.onclick = () => {
+      b.onclick = (e) => {
         // (The diamonds show only while animation is enabled; the mode is switched here if needed.)
         const mode = keyButtonMode(id);
         if (!$('anim-on').checked || $('anim').value !== mode) {
@@ -192,17 +193,26 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
         }
         const ks = keyButtonTracks(id);
         if (!ks.length) return;
-        if (ks.some((k) => state.anim.tracks[k].length)) {
+        const t = Math.round(playheadTime() * state.fps) / state.fps;
+        const at = (k) => state.anim.tracks[k].findIndex((key) => Math.abs(key.t - t) < 0.5 / state.fps);
+        if (e.altKey) {
+          // (Alt-click: the setting is no longer animated)
           for (const k of ks) state.anim.tracks[k] = [];
           clearSelection();
+        } else if (ks.some((k) => at(k) >= 0)) {
+          // a keyframe at the playhead: removed (the other keyframes stay)
+          for (const k of ks) if (at(k) >= 0) state.anim.tracks[k].splice(at(k), 1);
+          clearSelection();
         } else {
-          const t = Math.round(playheadTime() * state.fps) / state.fps;
+          // none there: one is set, with the setting's value now
           tlSel.clear();
           for (const k of ks) {
             setKey(state.anim, k, t, currentValue(k), state.fps);
             selectAt(k, t, true);
           }
         }
+        // (the value shown is now the animation's at the playhead, so a later change is measured from it)
+        autoKeyBase = currentValues();
         saveAnimation();
       };
       nav.append(prev, b, next);
@@ -286,7 +296,7 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       prev.disabled = !times.some((x) => x < now - eps);
       next.disabled = !times.some((x) => x > now + eps);
       const name = nav.closest('label').firstChild.textContent.trim().toLowerCase();
-      b.title = keyed ? `Stop animating ${name} (removes its keyframes)` : `Animate ${name}: a keyframe at the playhead`;
+      b.title = here ? `Remove the keyframe of ${name} here (Alt/Option-click: remove all)` : keyed ? `Add a keyframe of ${name} here (Alt/Option-click: remove all)` : `Animate ${name}: a keyframe at the playhead`;
     }
     showKeyedSections();
   }
@@ -613,15 +623,21 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
     return Object.fromEntries(tracks().map((k) => [k, currentValue(k)]));
   }
 
+  // With Auto key off, a change to a setting whose keyframe sits at the
+  // playhead still updates that keyframe (as in DaVinci Resolve); a setting
+  // with no keyframe there is left alone.
   function autoKey() {
     const now = currentValues();
     const base = autoKeyBase;
     autoKeyBase = now;
-    if (!$('tl-autokey').checked || !keyEditorOn() || state.mode !== 'camera' || state.restoring) return;
+    if (!keyEditorOn() || state.mode !== 'camera' || state.restoring) return;
+    const auto = $('tl-autokey').checked;
     const t = Math.round(playheadTime() * state.fps) / state.fps;
+    const keyHere = (k) => state.anim.tracks[k].some((key) => Math.abs(key.t - t) < 0.5 / state.fps);
     let added = false;
     for (const k of tracks()) {
       if (!base || base[k] === undefined || sameValue(k, base[k], now[k])) continue;
+      if (!auto && !keyHere(k)) continue;
       setKey(state.anim, k, t, now[k], state.fps);
       selectAt(k, t, added);
       added = true;
