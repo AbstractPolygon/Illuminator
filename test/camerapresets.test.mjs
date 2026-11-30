@@ -6,13 +6,17 @@ import fs from 'node:fs';
 
 test('every move in the list makes keyframes of the right length, and the panel offers each of them', () => {
   const html = fs.readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+  const en = JSON.parse(fs.readFileSync(new URL('../app/lang/en.json', import.meta.url), 'utf8'));
   for (const m of CAMERA_MOVES) {
     const a = cameraMove(m.id, { radius: 4, length: 5 });
     assert.ok(a, m.id);
     assert.equal(a.length, 5);
     assert.ok(hasKeys(a), m.id);
     for (const track of ['view', 'zoom', 'panX', 'panY']) for (const k of a.tracks[track]) assert.ok(k.t >= 0 && k.t <= 5 + 1e-9, `${m.id} ${track} ${k.t}`);
-    assert.ok(html.includes(`<option value="${m.id}">${m.name}</option>`), `the list in the panel has ${m.id}`);
+    // (the option carries a key; its words are in the language file)
+    const opt = html.match(new RegExp(`<option value="${m.id}" data-t="([^"]+)"></option>`));
+    assert.ok(opt, `the list in the panel has ${m.id}`);
+    assert.equal(en[opt[1]], m.name, `the words for ${m.id}`);
   }
   assert.equal(cameraMove('nonsense'), null);
 });

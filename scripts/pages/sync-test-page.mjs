@@ -45,7 +45,7 @@ function copyTree(rel) {
   for (let i = 0; i < count; i++) write(`${rel}.part${i}.wasm`, data.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
   write(`${rel}.parts.json`, Buffer.from(JSON.stringify({ count, size: data.length })));
 }
-for (const rel of ['js', 'luts', 'vendor', 'models', 'lenses', 'styles.css']) copyTree(rel);
+for (const rel of ['js', 'lang', 'luts', 'vendor', 'models', 'lenses', 'styles.css']) copyTree(rel);
 
 const html = fs.readFileSync(path.join(app, 'index.html'), 'utf8');
 const body = html.split(/<body[^>]*>/)[1].split('</body>')[0].replace(/^\n+/, '').trimEnd();

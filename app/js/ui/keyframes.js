@@ -221,24 +221,28 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   }
   // Process and Optics sliders can be keyframed too ('set:<id>' tracks), by
   // panel and section as the sidebar has them. Read from the sidebar once.
-  const SETTING_PANELS = ['Process', 'Optics'];
+  // (found by their headings' keys, app/lang/en.json, so they are found in every language; the ids come from the keys too)
+  const SETTING_PANELS = ['process', 'optics'];
+  const keyId = (key) => String(key || '').replace(/_\d+$/, '').replace(/_/g, '-');
   let settingPanelList = null;
   function settingPanels() {
     if (settingPanelList) return settingPanelList;
-    settingPanelList = SETTING_PANELS.map((title) => {
+    settingPanelList = SETTING_PANELS.map((key) => {
       const panel = [...document.querySelectorAll('details.panel')].find((d) => {
         const h = d.querySelector(':scope > summary h2');
-        return h && h.textContent.trim() === title;
+        return h && h.dataset.t === key;
       });
+      const title = panel ? panel.querySelector(':scope > summary h2').textContent.trim() : key;
       const subs = panel ? [...panel.querySelectorAll(':scope > details.subpanel')].map((sub) => {
-        const name = sub.querySelector(':scope > summary h3').textContent.trim();
+        const h3 = sub.querySelector(':scope > summary h3');
+        const name = h3.textContent.trim();
         return {
-          id: `set-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`,
+          id: `set-${keyId(h3.dataset.t)}`,
           name,
           tracks: [...sub.querySelectorAll('input[type=range]')].filter((el) => el.closest('label')).map((el) => `set:${el.id}`),
         };
       }).filter((sub) => sub.tracks.length) : [];
-      return { id: title.toLowerCase(), name: title, subs };
+      return { id: key, name: title, subs };
     });
     return settingPanelList;
   }

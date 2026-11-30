@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BRITISH = /(?<![-\w])(colou?r(?:s|ed|ing)?(?<=colour|colours|coloured|colouring)|centres?|centred|greys?|greyscale|behaviours?|favour(?:s|ed|ite|ites)?|neighbours?|neighbouring|licences?|metres?|analyse[sd]?|organis(?:e|es|ed|ing|ation)|recognis(?:e|es|ed|ing)|normalis(?:e|es|ed|ing|ation)|optimis(?:e|es|ed|ing|ation)|artefacts?|catalogues?|grey-?scale)(?![-\w])/gi;
 
 function files() {
-  const list = ['app/index.html', 'site/index.html', 'README.md'];
+  const list = ['app/index.html', 'site/index.html', 'README.md', 'app/lang/en.json', ...(fs.existsSync(path.join(root, 'app/js/extra/lang/en.json')) ? ['app/js/extra/lang/en.json'] : [])];
   for (const dir of ['wiki', 'docs/release-notes']) {
     for (const f of fs.readdirSync(path.join(root, dir))) if (f.endsWith('.md')) list.push(path.join(dir, f));
   }

@@ -70,6 +70,11 @@ import { initLenslets } from './ui/lenslets.js';
 import { initInfo } from './ui/info.js';
 import { initSpeedReport } from './ui/speedreport.js';
 import { initSettings } from './ui/settings.js';
+import { loadStrings, applyStrings } from './i18n.js';
+
+// The words of the page, from the language files (i18n.js), before anything reads or shows them.
+await loadStrings({ extra: EXTRA && EXTRA.strings ? EXTRA.strings : null });
+applyStrings();
 
 const $ = (id) => document.getElementById(id);
 const engine = new Engine();
