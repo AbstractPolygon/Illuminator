@@ -511,17 +511,21 @@ button.wide { display: block; width: 100%; }
 #about-dialog .about-copyright a { color: inherit; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 2px; }
 #about-dialog .about-copyright a:hover { color: var(--text); text-decoration-color: var(--text); }
 #about-dialog .about-last { margin-bottom: 4px; }
-/* The model credits: collapsible, closed at first, styled like the right sidebar's sections (the same chevron, title, spacing and the line between them). */
-#about-dialog .credit-group { padding: 8px 0; border-top: 1px solid var(--line); }
+/* Collapsible groups in the popups (About: the model credits; Settings: the models), closed at first and styled like the right sidebar's sections: the same
+   chevron, title and spacing, and a line between them. */
+:is(#about-dialog .credit-group, #settings-dialog .model-group) { padding: 8px 0; border-top: 1px solid var(--line); }
 #about-dialog .credit-group:first-of-type { margin-top: 12px; }
-#about-dialog .credit-group > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; border-radius: 4px; }
-#about-dialog .credit-group > summary::-webkit-details-marker { display: none; }
-#about-dialog .credit-group > summary::before { content: ''; flex: none; width: 6px; height: 6px; margin: 0 2px 0 1px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 0.12s; }
-#about-dialog .credit-group:not([open]) > summary::before { transform: rotate(-45deg); }
-#about-dialog .credit-group > summary:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
-#about-dialog .credit-group[open] > summary { margin-bottom: 6px; }
-#about-dialog .credits .credit-group > summary h3 { margin: 0; font-size: 13px; font-weight: 600; line-height: 20px; color: var(--heading); }
-#about-dialog .credit-group > :not(summary) { margin-left: 6px; }
+/* (the settings' groups sit together: no gap between them, and a line under the last) */
+#settings-dialog .model-group + .model-group { margin-top: -10px; }
+#settings-dialog .model-group:not(:has(+ .model-group)) { border-bottom: 1px solid var(--line); }
+:is(#about-dialog .credit-group, #settings-dialog .model-group) > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; border-radius: 4px; }
+:is(#about-dialog .credit-group, #settings-dialog .model-group) > summary::-webkit-details-marker { display: none; }
+:is(#about-dialog .credit-group, #settings-dialog .model-group) > summary::before { content: ''; flex: none; width: 6px; height: 6px; margin: 0 2px 0 1px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 0.12s; }
+:is(#about-dialog .credit-group, #settings-dialog .model-group):not([open]) > summary::before { transform: rotate(-45deg); }
+:is(#about-dialog .credit-group, #settings-dialog .model-group) > summary:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+:is(#about-dialog .credit-group, #settings-dialog .model-group)[open] > summary { margin-bottom: 6px; }
+:is(#about-dialog .credits .credit-group, #settings-dialog .model-group) > summary h3 { margin: 0; font-size: 13px; font-weight: 600; line-height: 20px; color: var(--heading); }
+:is(#about-dialog .credit-group, #settings-dialog .model-group) > :not(summary) { margin-left: 6px; }
 /* Same as the top bar: the logo left of the app name. */
 #about-dialog h2 { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: bold; letter-spacing: 0.02em; color: var(--text); }
 #about-dialog h2 .logo { width: 22px; height: 22px; flex: none; }
