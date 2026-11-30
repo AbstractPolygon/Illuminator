@@ -73,7 +73,7 @@
       </h2>
       <ul id="album-list" class="albums"></ul>
       <button id="album-new" type="button" class="link-button">+ New album</button>
-      <button id="library-import" type="button" class="link-button" title="Brings in the photos, edits and albums of a Lytro Desktop library">+ Import Lytro library…</button>
+      <button id="library-import" type="button" class="link-button" title="Brings in the photos, edits and albums of a Lytro library">+ Import Lytro library…</button>
       <button id="camera-wifi-btn" type="button" class="link-button" title="Copies photos from a first generation Lytro camera over its Wi-Fi, without a cable" hidden>+ Connect over Wi-Fi…</button>
       <h2 id="photos-title">All photos</h2>
       <div id="library-filter" class="library-filter">
@@ -433,7 +433,7 @@
           <label title="Smooths the depth map, following the picture’s edges">Smoothing <output for="depth-smooth" data-for="depth-smooth">30</output>
             <input id="depth-smooth" type="range" min="0" max="100" step="5" value="30" data-default="30">
           </label>
-          <label id="lytro-depth-row" class="check" title="Uses the depth map edited in Lytro Desktop, imported with the photo, instead of measuring depth" hidden><input id="lytro-depth" type="checkbox" checked> Lytro Desktop depth map</label>
+          <label id="lytro-depth-row" class="check" title="Uses the depth map imported with the photo instead of measuring depth" hidden><input id="lytro-depth" type="checkbox" checked> Lytro Desktop depth map</label>
           <label id="depth-style-row" title="How depth is measured. Blended mixes the other two; Illuminator and Classic Desktop are one style each">Depth method
             <select id="depth-style">
               <option value="file" hidden>Classic Depth</option>
@@ -464,7 +464,7 @@
             <label class="check"><input id="depth-btn" type="checkbox"> Show depth map</label>
             <label class="check" title="Shows the depth map in gray, light for near and dark for far, instead of in color"><input id="depth-grey" type="checkbox"> Grayscale</label>
           </div>
-          <label title="Stretches depth map colors over a narrower range, as Lytro Desktop's do. Changes the depth itself">Depth map contrast <output for="depth-contrast" data-for="depth-contrast">0</output>
+          <label title="Stretches depth map colors over a narrower range. Changes the depth itself">Depth map contrast <output for="depth-contrast" data-for="depth-contrast">0</output>
             <input id="depth-contrast" type="range" min="0" max="100" step="5" value="0" data-default="0">
           </label>
           <label class="check" title="Uses the reshaped depth when the viewpoint moves too. A Full sensor render does not"><input id="depth-contrast-persp" type="checkbox"> Apply to perspective shift</label>
@@ -676,7 +676,7 @@
         </details>
         <details class="subpanel">
           <summary><h3>Lens Correction</h3></summary>
-          <label class="check" title="Corrects the distortion of the camera's lens for the zoom the photo was taken at, as Lytro Desktop does"><input id="lens-auto" type="checkbox" checked data-default="1"> Correct lens distortion</label>
+          <label class="check" title="Corrects the distortion of the camera's lens for the zoom the photo was taken at"><input id="lens-auto" type="checkbox" checked data-default="1"> Correct lens distortion</label>
           <label title="Straightens lines the lens bends: negative for barrel distortion (lines bow outward), positive for pincushion">Distortion <output data-for="lens-distortion" for="lens-distortion">0</output>
             <input id="lens-distortion" type="range" min="-100" max="100" step="1" value="0" data-default="0">
           </label>
@@ -784,7 +784,7 @@
         </details>
         <details class="subpanel">
           <summary><h3>Tone</h3></summary>
-          <label title="Desktop Classic: Lytro Desktop's contrast and color. Flat: neutral, for editing" hidden>Look
+          <label title="Desktop Classic: the classic Lytro contrast and color. Flat: neutral, for editing" hidden>Look
             <select id="base-look">
               <option value="lytro" selected>Desktop Classic</option>
               <option value="flat">Flat</option>
