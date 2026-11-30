@@ -2,7 +2,7 @@
 import { methodModel, readModel } from '../core/upscalemodels.js';
 import { upscaleImage, upscaleBits16 } from '../gpu/upscale.js';
 import { invert, isIdentity, geometry } from '../core/geometry.js';
-import { download } from '../platform.js';
+import { saveRender } from '../platform.js';
 import { fitsMemory, exportRam, memoryProblem, superResVram } from '../core/memorybudget.js';
 import { aiUpscale, aiSharpen, denoiseRgb16 } from '../core/aiupscale.js';
 import { encodePng16 } from '../core/png16.js';
@@ -145,7 +145,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
     const space = colorSpace();
     const big = enlargeForSave(source);
     if (space === 'srgb') {
-      big.toBlob((blob) => download(blob, file), type, quality);
+      big.toBlob((blob) => saveRender(blob, file).catch(showError), type, quality);
       return;
     }
     // Through the pixels, converted to the space.
@@ -157,7 +157,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
     const data = g.getImageData(0, 0, w, h);
     convertRgba8(data.data, space);
     g.putImageData(data, 0, 0);
-    c.convertToBlob({ type, quality }).then((blob) => tagged(blob, jpeg, space)).then((blob) => download(blob, file)).catch(showError);
+    c.convertToBlob({ type, quality }).then((blob) => tagged(blob, jpeg, space)).then((blob) => saveRender(blob, file)).catch(showError);
   }
 
   // The picture on show made again by the graphics card with the high and low byte of every value kept (worker finishGpu, bits16): the source of a 16-bit PNG, which then has the
@@ -299,20 +299,20 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
         }
         const light = hdrLinearRgb(rgb, width, height, gain, gainW, gainH);
         const tiff = await encodeTiffFloat(light, width, height, { icc: iccProfile('srgb', { linear: true }) });
-        await download(new Blob([tiff], { type: 'image/tiff' }), `${name}.tif`);
+        await saveRender(new Blob([tiff], { type: 'image/tiff' }), `${name}.tif`);
         return;
       }
       if (hdr) {
         // The ordinary picture in sRGB (the highlight map is worked out in sRGB colors), and the map of what is brighter than white: one file (core/ultrahdr.js).
         const file = await encodeHdrJpeg(rgb, width, height, gain, gainW, gainH);
-        await download(new Blob([file], { type: 'image/jpeg' }), `${name}.jpg`);
+        await saveRender(new Blob([file], { type: 'image/jpeg' }), `${name}.jpg`);
         return;
       }
       if (format === 'png16') {
         const space = colorSpace();
         convertRgb16(rgb, space);
         const png = await encodePng16(rgb, width, height, space);
-        await download(new Blob([png], { type: 'image/png' }), `${name}.png`);
+        await saveRender(new Blob([png], { type: 'image/png' }), `${name}.png`);
         return;
       }
       // 8-bit file from the 16-bit values
@@ -329,7 +329,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       const c = new OffscreenCanvas(width, height);
       c.getContext('2d').putImageData(data, 0, 0);
       const blob = await c.convertToBlob(jpeg ? { type: 'image/jpeg', quality: +$('photo-quality').value / 100 } : { type: 'image/png' });
-      await download(await tagged(blob, jpeg, space), `${name}.${jpeg ? 'jpg' : 'png'}`);
+      await saveRender(await tagged(blob, jpeg, space), `${name}.${jpeg ? 'jpg' : 'png'}`);
     } catch (err) {
       hideProgress();
       showError(err);
@@ -648,7 +648,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       const made = new Blob(chunks, { type: mime });
       // A recording with no pictures in it is a few bytes of header: say so instead of saving an empty file.
       if (made.size < 1024) throw new Error(`No video was recorded: this computer could not encode ${VIDEO_FORMATS[pick.format].name} ${VIDEO_CODECS[pick.codec].name}. Choose another format or codec under Render Settings > Video.`);
-      download(made, `${baseName()}-${$('anim').value}${stereo ? stereoTag(mode) : ''}.${ext}`);
+      await saveRender(made, `${baseName()}-${$('anim').value}${stereo ? stereoTag(mode) : ''}.${ext}`);
     } catch (err) {
       showError(err);
     } finally {

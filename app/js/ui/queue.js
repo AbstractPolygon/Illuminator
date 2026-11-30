@@ -5,7 +5,7 @@
 
 import { RenderQueue, uniqueName, describeSettings, phasesFor, pickPhotos, firstChosen } from '../core/renderqueue.js';
 import { runNext, assertRunning } from '../core/queuerun.js';
-import { download } from '../platform.js';
+import { saveRender, outputInit, outputFolderName, chooseOutputFolder, outputChoices } from '../platform.js';
 import { applyLookToEdits } from '../core/looks.js';
 import { syncCards, pruneCards } from './queuecards.js';
 
@@ -16,7 +16,6 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
   const used = new Set();
   let frame = null;
   let current = null; // { job, abort }
-  let folder = null; // desktop: the folder chosen for the files
   let renderTimer = 0;
   let picked = []; // the photos chosen in the library while the view is open (ids)
   let anchor = null;
@@ -150,12 +149,8 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
   async function save(file) {
     const name = uniqueName(file.name, used);
     used.add(name);
-    if (native && native.writeOutput) {
-      if (!folder) throw new Error('No folder was chosen for the files');
-      return native.writeOutput(folder, name, file.bytes);
-    }
-    await download(new Blob([file.bytes], { type: file.type }), name);
-    return name;
+    // (the folder of Settings > Saving renders, which the queue's Choose folder… sets too; a browser without one uses its downloads folder)
+    return saveRender(new Blob([file.bytes], { type: file.type }), name, { batch: true });
   }
 
   async function runJob(job) {
@@ -376,8 +371,8 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
     $('queue-toggle').disabled = !queue.jobs.some((j) => j.status === 'waiting' || j.status === 'running');
     $('queue-clear').disabled = !queue.jobs.some((j) => !['waiting', 'running'].includes(j.status));
     $('queue-cancel-all').disabled = !active;
-    $('queue-folder-row').hidden = !(native && native.chooseOutputFolder);
-    $('queue-folder').textContent = folder ? folder : 'No folder chosen';
+    $('queue-folder-row').hidden = !outputChoices.folder;
+    $('queue-folder').textContent = outputFolderName() || (native ? 'No folder chosen' : "The browser's downloads folder");
   }
 
   function cancel(job) {
@@ -392,10 +387,9 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
   }
 
   async function chooseFolder() {
-    const chosen = await native.chooseOutputFolder();
-    if (chosen) folder = chosen;
+    const chosen = await chooseOutputFolder();
     render();
-    return !!folder;
+    return chosen;
   }
 
   for (const [id, kind] of [['queue-add-photo', 'photo'], ['queue-add-video', 'video'], ['queue-add-photo-view', 'photo'], ['queue-add-video-view', 'video']]) {
@@ -420,11 +414,13 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
       queue.setPaused(true);
       return;
     }
-    if (native && native.chooseOutputFolder && !folder && !(await chooseFolder())) return;
+    await outputInit();
+    if (native && native.chooseOutputFolder && !outputFolderName() && !(await chooseFolder())) return;
     queue.setPaused(false);
     pump().catch(showError);
   };
 
   render();
+  outputInit().then(() => render());
   return { queue, render, add, setView, pick, isPicked };
 }

@@ -501,11 +501,34 @@ function createIpc(deps) {
     },
 
     // The render queue's files: written one after another into a folder chosen here, without asking each time.
+    // The folder renders are saved to (Settings > Saving renders, and the render queue's): chosen in a dialog and kept in the settings, so it is there after a
+    // restart; the page may write only there.
     'choose-output-folder': async () => {
-      const res = await dialog.showOpenDialog(...withWin({ title: 'Choose where the render queue saves its files', properties: ['openDirectory', 'createDirectory'] }));
+      const res = await dialog.showOpenDialog(...withWin({ title: 'Choose where renders are saved', properties: ['openDirectory', 'createDirectory'] }));
       if (res.canceled || !res.filePaths.length) return null;
-      outputFolders.add(path.resolve(res.filePaths[0]));
-      return res.filePaths[0];
+      const dir = path.resolve(res.filePaths[0]);
+      outputFolders.add(dir);
+      settings().outputDir = dir;
+      await saveSettings();
+      return dir;
+    },
+
+    // The folder kept in the settings, if it is still there.
+    'get-output-folder': async () => {
+      const dir = settings().outputDir;
+      if (typeof dir !== 'string' || !dir) return null;
+      const st = await fsp.stat(dir).catch(() => null);
+      if (!st || !st.isDirectory()) return null;
+      outputFolders.add(path.resolve(dir));
+      return dir;
+    },
+
+    'forget-output-folder': async () => {
+      const dir = settings().outputDir;
+      if (dir) outputFolders.delete(path.resolve(String(dir)));
+      delete settings().outputDir;
+      await saveSettings();
+      return true;
     },
 
     'write-output': async (folder, name, bytes) => {

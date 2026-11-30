@@ -574,3 +574,34 @@ test('choose-library-dir also lists the folder', async () => {
   assert.equal(t.calls.saved, 1);
   await t.cleanup();
 });
+
+test('the renders folder is kept in the settings: after a restart it is allowed again, until it is forgotten', async () => {
+  const t = await setup();
+  const out = path.join(t.base, 'renders');
+  await fsp.mkdir(out);
+  t.state.dialogResult = { canceled: false, filePaths: [out] };
+  assert.equal(await t.h['choose-output-folder'](), out);
+  assert.equal(t.settings.outputDir, out);
+  // a new start of the app: the same settings, nothing chosen in this session yet
+  const again = await setup();
+  again.settings.outputDir = out;
+  await assert.rejects(again.h['write-output'](out, 'a.png', new Uint8Array([1])), /not chosen/);
+  assert.equal(await again.h['get-output-folder'](), out);
+  assert.equal(await again.h['write-output'](out, 'a.png', new Uint8Array([1])), path.join(out, 'a.png'));
+  // (a name already there gets " (2)")
+  assert.equal(await again.h['write-output'](out, 'a.png', new Uint8Array([2])), path.join(out, 'a (2).png'));
+  // a folder that is gone is not given back
+  again.settings.outputDir = path.join(t.base, 'gone');
+  assert.equal(await again.h['get-output-folder'](), null);
+  // forgotten: no longer in the settings, and no longer written to
+  again.settings.outputDir = out;
+  await again.h['forget-output-folder']();
+  assert.equal(again.settings.outputDir, undefined);
+  await assert.rejects(again.h['write-output'](out, 'b.png', new Uint8Array([1])), /not chosen/);
+  // cancelling the dialog keeps what was there
+  t.state.dialogResult = { canceled: true, filePaths: [] };
+  assert.equal(await t.h['choose-output-folder'](), null);
+  assert.equal(t.settings.outputDir, out);
+  await again.cleanup();
+  await t.cleanup();
+});

@@ -259,3 +259,149 @@ export async function download(blob, name) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+
+// ---- where renders are saved (Settings > Saving renders) ----------------------------------------------------------------------------------------------------------------
+//
+// 'ask': where to save each picture or video is asked (the desktop app's save dialog; in a browser that can, its save picker); 'folder': every render goes to one
+// chosen folder, remembered (the desktop app keeps the folder in its settings, so the page can write only there; a browser keeps the folder's handle and asks for
+// permission again when it needs to); 'downloads' (a browser only): the browser's downloads folder, as its settings say. A name already in the folder gets " (2)".
+const OUTPUT_MODE_KEY = 'illuminator.outputMode';
+let outputDir = null;
+let outputHandle = null;
+let outputReady = null;
+
+export const outputChoices = {
+  ask: !!native || (typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function'),
+  folder: !!(native && native.chooseOutputFolder) || (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'),
+  downloads: !native,
+};
+
+// Reads the remembered folder (once; every call waits for it).
+export function outputInit() {
+  outputReady ||= (async () => {
+    try {
+      if (native && native.getOutputFolder) outputDir = await native.getOutputFolder();
+      else if (!native) outputHandle = (await handleStore('readonly', (store) => store.get('output'))) || null;
+    } catch {
+      // (no folder remembered)
+    }
+  })();
+  return outputReady;
+}
+
+export function outputMode() {
+  let m = null;
+  try {
+    m = localStorage.getItem(OUTPUT_MODE_KEY);
+  } catch {
+    // (no storage: the default)
+  }
+  if (m && outputChoices[m]) return m;
+  return native ? 'ask' : 'downloads';
+}
+
+export function setOutputMode(mode) {
+  if (!outputChoices[mode]) return;
+  try {
+    localStorage.setItem(OUTPUT_MODE_KEY, mode);
+  } catch {
+    // (kept for this visit only)
+  }
+}
+
+// The chosen folder's name (its path in the desktop app), or null.
+export function outputFolderName() {
+  return native ? outputDir : outputHandle ? outputHandle.name : null;
+}
+
+// Asks for the folder renders are saved to; true when one was chosen (the mode becomes 'folder').
+export async function chooseOutputFolder() {
+  if (native && native.chooseOutputFolder) {
+    const dir = await native.chooseOutputFolder();
+    if (!dir) return false;
+    outputDir = dir;
+  } else if (!native && typeof window.showDirectoryPicker === 'function') {
+    let dir;
+    try {
+      dir = await window.showDirectoryPicker({ id: 'illuminator-renders', mode: 'readwrite' });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return false;
+      throw err;
+    }
+    outputHandle = dir;
+    await handleStore('readwrite', (store) => store.put(dir, 'output')).catch(() => {});
+  } else return false;
+  setOutputMode('folder');
+  return true;
+}
+
+// Forgets the folder (the mode goes back to asking, or to the downloads folder).
+export async function forgetOutputFolder() {
+  if (native && native.forgetOutputFolder) await native.forgetOutputFolder();
+  outputDir = null;
+  if (!native) {
+    outputHandle = null;
+    await handleStore('readwrite', (store) => store.delete('output')).catch(() => {});
+  }
+  setOutputMode(native ? 'ask' : 'downloads');
+}
+
+// A free name in a browser folder: "name.ext", else "name (2).ext", ...
+async function freeName(dir, name) {
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  for (let n = 1; n < 10000; n++) {
+    const candidate = n === 1 ? name : `${stem} (${n})${ext}`;
+    try {
+      await dir.getFileHandle(candidate);
+    } catch {
+      return candidate;
+    }
+  }
+  return `${stem} (${Date.now()})${ext}`;
+}
+
+async function writeToHandle(dir, blob, name) {
+  if ((await dir.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') return null;
+  const file = await dir.getFileHandle(await freeName(dir, name), { create: true });
+  const w = await file.createWritable();
+  await w.write(blob);
+  await w.close();
+  return file.name;
+}
+
+// Saves a render (a picture, a video, a 3D image, a lenticular print) where Settings > Saving renders says. `batch` (the render queue): never asks; without a folder,
+// a browser uses its downloads folder and the desktop app wants a folder chosen. Returns where it went (a path or a name), or null when the person cancelled.
+export async function saveRender(blob, name, { batch = false } = {}) {
+  if (downloadHook) return downloadHook(blob, name);
+  await outputInit();
+  const mode = outputMode();
+  const useFolder = mode === 'folder' || batch;
+  if (useFolder && native && outputDir && native.writeOutput) return native.writeOutput(outputDir, name, new Uint8Array(await blob.arrayBuffer()));
+  if (useFolder && !native && outputHandle) {
+    try {
+      const saved = await writeToHandle(outputHandle, blob, name);
+      if (saved) return saved;
+    } catch {
+      // (the folder is gone or not allowed: the downloads folder instead)
+    }
+  }
+  if (batch && native) throw new Error('No folder was chosen for the files');
+  if (!batch && !native && mode === 'ask' && typeof window.showSaveFilePicker === 'function') {
+    const ext = (name.match(/\.[^.]+$/) || [''])[0];
+    let file;
+    try {
+      file = await window.showSaveFilePicker({ id: 'illuminator-render', suggestedName: name, ...(ext ? { types: [{ description: ext.slice(1).toUpperCase(), accept: { [blob.type || 'application/octet-stream']: [ext] } }] } : {}) });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return null;
+      throw err;
+    }
+    const w = await file.createWritable();
+    await w.write(blob);
+    await w.close();
+    return file.name;
+  }
+  await download(blob, name);
+  return name;
+}

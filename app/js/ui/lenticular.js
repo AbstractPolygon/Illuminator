@@ -6,7 +6,7 @@
 import { lenticularPlan, stripMap, lensMap, lensCount, interlaceLensInto, coverRect, pickFrames, viewPositions, pitchTest, pngWithDpi } from '../core/lenticular.js';
 import { geometry } from '../core/geometry.js';
 import { toImageData } from '../engine.js';
-import { download } from '../platform.js';
+import { saveRender } from '../platform.js';
 import { fillPicture, hasHoles } from '../core/fillmodel.js';
 
 const STORE = 'illuminator.lenticular';
@@ -244,7 +244,7 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
   async function savePng(canvas, name, dpi) {
     const blob = await canvas.convertToBlob({ type: 'image/png' });
     const png = pngWithDpi(new Uint8Array(await blob.arrayBuffer()), dpi);
-    download(new Blob([png], { type: 'image/png' }), name);
+    await saveRender(new Blob([png], { type: 'image/png' }), name);
   }
 
   // Preview: the print as it looks through the sheet. Tilt picks the picture seen (between two pictures, both, as a lens shows them in passing); Lens

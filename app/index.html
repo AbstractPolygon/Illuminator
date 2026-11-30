@@ -128,8 +128,8 @@
         <p id="grid-camera-choose-row" hidden><button id="grid-camera-choose" type="button">Choose DCIM folder…</button></p>
       </div>
       <div class="modes-row top">
-        <button id="grid-back-btn" class="grid-back" title="Back to the thumbnails" aria-label="Back to the thumbnails" hidden>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg><span>Thumbnails</span>
+        <button id="grid-back-btn" class="grid-back icon-only" title="Back to the thumbnails" aria-label="Back to the thumbnails" hidden>
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>
         </button>
         <nav class="modes" id="modes">
           <button data-mode="camera" class="icon-only active" title="Camera: the photo" aria-label="Camera">
@@ -1491,6 +1491,22 @@
         <div class="row">
           <button type="button" id="library-choose">Choose folder…</button>
         </div>
+      </section>
+      <section class="setting" id="output-setting">
+        <h3>Saving renders</h3>
+        <label class="row" title="Where saved pictures, videos, 3D images, prints and the render queue's files go">Save to
+          <select id="output-mode">
+            <option value="ask">Ask each time</option>
+            <option value="folder">A chosen folder</option>
+            <option value="downloads">The browser's downloads folder</option>
+          </select>
+        </label>
+        <p id="output-path" class="path mono" hidden></p>
+        <div class="row">
+          <button type="button" id="output-choose">Choose folder…</button>
+          <button type="button" id="output-forget" hidden>Forget folder</button>
+        </div>
+        <p class="hint" id="output-hint"></p>
       </section>
       <section class="setting">
         <div class="row">

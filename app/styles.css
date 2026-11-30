@@ -146,7 +146,7 @@ h2 { font-size: 13px; font-weight: 600; color: var(--heading); margin: 14px 0 8p
 .stage.grid > :not(.grid-view) { display: none; }
 /* The film strip: the photos of the list as a row of thumbnails under the picture; it folds down to its title. */
 .filmstrip { flex: none; border-top: 1px solid var(--line); background: var(--panel); }
-.grid-back { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; margin-right: 6px; }
+.grid-back { margin-right: 6px; }
 .grid-back[hidden] { display: none; }
 .filmstrip-toggle { display: flex; align-items: center; gap: 4px; width: 100%; padding: 3px 10px; background: none; border: 0; color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
 .filmstrip-toggle:hover { color: var(--text); }

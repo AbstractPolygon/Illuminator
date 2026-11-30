@@ -1,5 +1,5 @@
 // settings: moved out of main.js. initSettings() runs where the section used to, with what it uses from the rest of the page.
-import { native, pickFolder, openCalibrationFile } from '../platform.js';
+import { native, pickFolder, openCalibrationFile, outputInit, outputMode, setOutputMode, outputChoices, outputFolderName, chooseOutputFolder, forgetOutputFolder } from '../platform.js';
 import { groupPhotos } from '../library/scan.js';
 import { listCalibrations, loadCalibration, removeCalibration, importCalibration } from '../core/calibration.js';
 import { DEPTH_MODELS, downloadDepthModel, removeDepthModel, depthModelState, depthModelMethod } from '../core/depthmodels.js';
@@ -543,8 +543,45 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     }
   };
 
+  // Settings > Saving renders: ask each time, a chosen folder (kept), or (a browser) its downloads folder.
+  async function showOutput() {
+    await outputInit();
+    const select = $('output-mode');
+    for (const o of select.options) o.hidden = !outputChoices[o.value];
+    const mode = outputMode();
+    select.value = mode;
+    const folder = outputFolderName();
+    $('output-path').hidden = mode !== 'folder' || !folder;
+    $('output-path').textContent = folder || '';
+    $('output-choose').hidden = !outputChoices.folder || mode !== 'folder';
+    $('output-choose').textContent = folder ? 'Choose another folder…' : 'Choose folder…';
+    $('output-forget').hidden = !folder;
+    $('output-hint').textContent =
+      mode === 'folder' ? (folder ? 'A file with a name already there is saved as "name (2)".' : 'No folder chosen yet: choose one.')
+      : mode === 'downloads' ? (outputChoices.folder ? "Where the browser's settings say. A folder can be chosen instead." : "Where the browser's settings say: this browser cannot save to a folder of your choice.")
+      : native ? 'A save window opens for each picture and video, in your Pictures folder. The render queue still needs a folder.' : 'A save window opens for each picture and video.';
+  }
+  $('output-mode').onchange = async () => {
+    const mode = $('output-mode').value;
+    if (mode === 'folder' && !outputFolderName()) {
+      // (choosing "A chosen folder" asks for the folder at once; cancelling keeps the setting as it was)
+      if (!(await chooseOutputFolder().catch((err) => (showError(err), false)))) return showOutput();
+    }
+    setOutputMode(mode);
+    showOutput();
+  };
+  $('output-choose').onclick = async () => {
+    await chooseOutputFolder().catch((err) => showError(err));
+    showOutput();
+  };
+  $('output-forget').onclick = async () => {
+    await forgetOutputFolder().catch((err) => showError(err));
+    showOutput();
+  };
+
   $('settings-btn').onclick = async () => {
     await showLibraryLocation();
+    await showOutput();
     $('cal-note').textContent = '';
     showCalibrations();
     $('settings-btn').setAttribute('aria-expanded', 'true');
