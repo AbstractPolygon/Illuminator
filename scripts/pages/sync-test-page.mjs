@@ -49,8 +49,18 @@ for (const rel of ['js', 'lang', 'luts', 'vendor', 'models', 'lenses', 'styles.c
 
 const html = fs.readFileSync(path.join(app, 'index.html'), 'utf8');
 const body = html.split(/<body[^>]*>/)[1].split('</body>')[0].replace(/^\n+/, '').trimEnd();
-// (the app's title, as app/index.html has it)
-const title = (/<title>([^<]*)<\/title>/.exec(html) || [, 'Illuminator'])[1];
+// (the app's title, as app/index.html has it: written out, or a key of the language files, app/lang/en.json, which this build's words in app/js/extra/lang/en.json
+// may override)
+const words = (rel) => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(app, rel), 'utf8'));
+  } catch {
+    return {};
+  }
+};
+const titleTag = /<title(?:\s+data-t="([^"]+)")?\s*>([^<]*)<\/title>/.exec(html);
+const titleKey = titleTag && titleTag[1];
+const title = (titleKey && ({ ...words('lang/en.json'), ...words('js/extra/lang/en.json') })[titleKey]) || (titleTag && titleTag[2]) || 'Illuminator';
 const page = `<title>${title}</title>\n  <link rel="stylesheet" href="styles.css">\n${body}\n  <script type="module" src="js/share.js"></script>\n`;
 const pagePath = path.join(mirror, 'page.html');
 if (!fs.existsSync(pagePath) || fs.readFileSync(pagePath, 'utf8') !== page) {

@@ -148,6 +148,23 @@ function createIpc(deps) {
   const { extraHandlers } = require('./photoformats.cjs');
   const extra = typeof extraHandlers === 'function' ? extraHandlers({ fs, fsp, path, dialog, withWin, allow, describe }) : null;
 
+  // A name in an output folder chosen in this session (Settings > Saving renders): not over a file already there (" (2)" and so on), and not led out of the folder.
+  async function outputFile(folder, name) {
+    const dir = path.resolve(String(folder));
+    if (!outputFolders.has(dir)) throw new Error(tr('that_folder_was_not_chosen_in'));
+    const base = path.basename(String(name)) || 'picture';
+    const dot = base.lastIndexOf('.');
+    const stem = dot > 0 ? base.slice(0, dot) : base;
+    const ext = dot > 0 ? base.slice(dot) : '';
+    let file = path.join(dir, base);
+    for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${stem} (${n})${ext}`);
+    // The folder itself may be a link the person chose; a link inside it must not lead out.
+    await contained(dir, file, 'That folder was not chosen in this session.', false);
+    return file;
+  }
+  // The files being written piece by piece (save-begin), by id.
+  const saving = new Map();
+
   const handlers = {
     'open-files': async (options) => {
       // `options` picks another kind of file (camera calibration backups).
@@ -543,16 +560,7 @@ function createIpc(deps) {
     },
 
     'write-output': async (folder, name, bytes) => {
-      const dir = path.resolve(String(folder));
-      if (!outputFolders.has(dir)) throw new Error(tr('that_folder_was_not_chosen_in'));
-      const base = path.basename(String(name)) || 'picture';
-      const dot = base.lastIndexOf('.');
-      const stem = dot > 0 ? base.slice(0, dot) : base;
-      const ext = dot > 0 ? base.slice(dot) : '';
-      let file = path.join(dir, base);
-      for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${stem} (${n})${ext}`);
-      // The folder itself may be a link the person chose; a link inside it must not lead out.
-      await contained(dir, file, 'That folder was not chosen in this session.', false);
+      const file = await outputFile(folder, name);
       await fsp.writeFile(file, Buffer.from(bytes));
       return file;
     },
@@ -562,6 +570,40 @@ function createIpc(deps) {
       if (res.canceled || !res.filePath) return null;
       await fsp.writeFile(res.filePath, Buffer.from(bytes));
       return res.filePath;
+    },
+
+    // A file too big to send at once (an uncompressed video): opened here (in the chosen output folder, or where the save dialog says when `folder` is null),
+    // then written piece by piece in order, then closed; closed with `ok` false (a failure on the page), what was written is deleted. Returns { id, path }, or null
+    // when the dialog is cancelled.
+    'save-begin': async (name, folder) => {
+      let file;
+      if (folder == null) {
+        const res = await dialog.showSaveDialog(...withWin({ defaultPath: path.join(app.getPath('pictures'), path.basename(String(name))) }));
+        if (res.canceled || !res.filePath) return null;
+        file = res.filePath;
+      } else {
+        file = await outputFile(folder, name);
+      }
+      const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+      saving.set(id, { file, fh: await fsp.open(file, 'w') });
+      return { id, path: file };
+    },
+    'save-part': async (id, bytes) => {
+      const s = saving.get(id);
+      if (!s) throw new Error('No such file is being saved.');
+      const buf = Buffer.from(bytes);
+      for (let at = 0; at < buf.length; ) at += (await s.fh.write(buf, at, buf.length - at)).bytesWritten;
+    },
+    'save-end': async (id, ok = true) => {
+      const s = saving.get(id);
+      if (!s) return null;
+      saving.delete(id);
+      await s.fh.close();
+      if (!ok) {
+        await fsp.rm(s.file, { force: true });
+        return null;
+      }
+      return s.file;
     },
   };
 

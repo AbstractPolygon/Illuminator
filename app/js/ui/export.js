@@ -12,6 +12,7 @@ import { convertRgba8, convertRgb16, tagPng, tagJpeg, iccProfile } from '../core
 import { VIDEO_FORMATS, videoType, VIDEO_CODECS, videoFrame, chooseVideoType, videoBitrate } from '../core/video-format.js';
 import { MIN_VIDEO_FRAMES, playOrder, recordFrames, cancelControl } from '../core/videoexport.js';
 import { openVideoEncoder } from '../core/videoencode.js';
+import { openMovWriter } from '../core/videomov.js';
 import { toImageData } from '../engine.js';
 import { tr } from '../i18n.js';
 
@@ -374,6 +375,9 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       if (usable) $('video-format').value = usable.value;
     }
     const format = $('video-format').value;
+    // (uncompressed video has no bitrate)
+    $('video-quality').disabled = format === 'mov';
+    $('video-quality').title = format === 'mov' ? tr('quality_does_not_apply_uncompressed') : '';
     const select = $('video-codec');
     const fits = VIDEO_FORMATS[format].codecs;
     for (const o of select.options) {
@@ -574,7 +578,10 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       // The video is made by WebCodecs where the browser encodes the chosen codec (core/videoencode.js: standard video colors, every frame in, as fast as frames are
       // made); else by the browser's recorder, which records the canvas in real time.
       const bitrate = videoBitrate($('video-quality').value);
-      const direct = await openVideoEncoder({ format: $('video-format').value, codec: $('video-codec').value, width: c.width, height: c.height, fps: state.fps, bitrate }).catch(() => null);
+      // (MOV: uncompressed, written here: core/videomov.js)
+      const direct = $('video-format').value === 'mov'
+        ? openMovWriter({ codec: $('video-codec').value, width: c.width, height: c.height, fps: state.fps })
+        : await openVideoEncoder({ format: $('video-format').value, codec: $('video-codec').value, width: c.width, height: c.height, fps: state.fps, bitrate }).catch(() => null);
       const pick = direct ? { format: $('video-format').value, codec: $('video-codec').value, type: direct.type, fallback: false } : chooseVideoType($('video-format').value, $('video-codec').value, canRecord);
       if (!pick) throw new Error(tr('this_browser_cannot_record_video'));
       const mime = pick.type;

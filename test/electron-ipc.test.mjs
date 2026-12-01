@@ -605,3 +605,34 @@ test('the renders folder is kept in the settings: after a restart it is allowed 
   await again.cleanup();
   await t.cleanup();
 });
+
+test('save-begin, save-part, save-end: a big file in pieces, in the chosen folder or where the dialog says; a failed one is removed', async () => {
+  const t = await setup();
+  const out = path.join(t.base, 'out');
+  await fsp.mkdir(out);
+  await assert.rejects(t.h['save-begin']('v.mov', out), /not chosen/);
+  t.state.dialogResult = { canceled: false, filePaths: [out] };
+  await t.h['choose-output-folder']();
+  const s = await t.h['save-begin']('../v.mov', out);
+  assert.equal(s.path, path.join(out, 'v.mov'));
+  await t.h['save-part'](s.id, new Uint8Array([1, 2, 3]));
+  await t.h['save-part'](s.id, new Uint8Array([4, 5]));
+  assert.equal(await t.h['save-end'](s.id), s.path);
+  assert.deepEqual([...fs.readFileSync(s.path)], [1, 2, 3, 4, 5]);
+  await assert.rejects(t.h['save-part'](s.id, new Uint8Array([6])), /No such file/);
+  // a second one beside it, then given up: nothing left
+  const s2 = await t.h['save-begin']('v.mov', out);
+  assert.equal(s2.path, path.join(out, 'v (2).mov'));
+  await t.h['save-part'](s2.id, new Uint8Array([9]));
+  assert.equal(await t.h['save-end'](s2.id, false), null);
+  assert.ok(!fs.existsSync(s2.path));
+  // with the save dialog (no folder): cancelled, then a place chosen
+  assert.equal(await t.h['save-begin']('v.mov', null), null);
+  const there = path.join(t.base, 'chosen.mov');
+  t.state.saveResult = { canceled: false, filePath: there };
+  const s3 = await t.h['save-begin']('v.mov', null);
+  await t.h['save-part'](s3.id, new Uint8Array([7]));
+  await t.h['save-end'](s3.id);
+  assert.deepEqual([...fs.readFileSync(there)], [7]);
+  await t.cleanup();
+});

@@ -47,3 +47,10 @@ test('video frames: heights keep the shape, social sizes cut the center', () => 
   assert.equal(wide.crop.w, 900);
   assert.ok(Math.abs(wide.crop.h - 900 * 9 / 16) < 1e-9);
 });
+
+test('MOV: uncompressed, always there, never a fallback for another choice', () => {
+  assert.deepEqual(chooseVideoType('mov', 'yuv422', () => false), { type: 'video/quicktime', format: 'mov', codec: 'yuv422', fallback: false });
+  assert.equal(videoType('mov', 'rgb', () => false), 'video/quicktime');
+  assert.equal(chooseVideoType('mp4', 'h264', () => false), null, 'a browser that records nothing is not given an uncompressed file instead');
+  assert.equal(chooseVideoType('mov', 'h264', only('video/webm;codecs=vp9')).format, 'webm');
+});

@@ -247,10 +247,27 @@ export function captureDownloads(fn) {
   downloadHook = fn;
 }
 
+// The desktop app gets a big file (an uncompressed video) in pieces of this many bytes, not at once (electron/ipc.cjs save-begin).
+export const SAVE_PIECE = 64 * 1024 * 1024;
+async function saveInPieces(blob, name, folder) {
+  const s = await native.saveBegin(name, folder);
+  if (!s) return null;
+  let ok = false;
+  try {
+    for (let at = 0; at < blob.size; at += SAVE_PIECE) await native.savePart(s.id, new Uint8Array(await blob.slice(at, at + SAVE_PIECE).arrayBuffer()));
+    ok = true;
+  } finally {
+    await native.saveEnd(s.id, ok);
+  }
+  return s.path;
+}
+const inPieces = (blob) => native && native.saveBegin && blob.size > SAVE_PIECE;
+
 export async function download(blob, name) {
   if (downloadHook) return downloadHook(blob, name);
   if (native) {
-    await native.saveFile(name, new Uint8Array(await blob.arrayBuffer()));
+    if (inPieces(blob)) await saveInPieces(blob, name, null);
+    else await native.saveFile(name, new Uint8Array(await blob.arrayBuffer()));
     return;
   }
   const url = URL.createObjectURL(blob);
@@ -381,7 +398,7 @@ export async function saveRender(blob, name, { batch = false } = {}) {
   await outputInit();
   const mode = outputMode();
   const useFolder = mode === 'folder' || batch;
-  if (useFolder && native && outputDir && native.writeOutput) return native.writeOutput(outputDir, name, new Uint8Array(await blob.arrayBuffer()));
+  if (useFolder && native && outputDir && native.writeOutput) return inPieces(blob) ? saveInPieces(blob, name, outputDir) : native.writeOutput(outputDir, name, new Uint8Array(await blob.arrayBuffer()));
   if (useFolder && !native && outputHandle) {
     try {
       const saved = await writeToHandle(outputHandle, blob, name);
