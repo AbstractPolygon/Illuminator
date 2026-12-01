@@ -192,11 +192,13 @@ export async function recallCameraFolder() {
 // Asks for a folder (a Lytro Desktop library, a copy of a camera card) and
 // lists the photos and thumbnails in it and all its subfolders:
 // { name, files: [{ path, file }] } with paths relative to the folder, or
-// null when cancelled.
-export async function pickFolder(title, { calibration = false } = {}) {
+// null when cancelled. `library` (the desktop app): the folder may be another
+// kind of library this build imports, returned as `other` (electron/ipc.cjs).
+export async function pickFolder(title, { calibration = false, library = false } = {}) {
   const wanted = calibration ? CALIBRATION_FILE : FOLDER_FILE;
   if (native) {
-    const r = await native.pickFolder(title);
+    const r = await native.pickFolder(title, library ? { library: true } : undefined);
+    if (r && r.other) return { name: r.name, files: [], other: r.other };
     return r ? { name: r.name, files: r.files.map((f) => ({ path: f.rel, file: new NativeFile(f) })) } : null;
   }
   if (window.showDirectoryPicker) {

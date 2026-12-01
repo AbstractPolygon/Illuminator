@@ -31,7 +31,7 @@ Illuminator needs a browser with WebGL 2 for fast rendering (any current Chrome,
 ## Open a photo
 
 - Drag `.LFR` / `.LFP` files anywhere onto the window.
-- **Settings <img src="images/settings.png" width="20" height="20" alt="Settings"> → Import Lytro Desktop library…** for your old Lytro Desktop library.
+- **Settings <img src="images/settings.png" width="20" height="20" alt="Settings"> → Import existing library…** for your old Lytro Desktop library.
 
 Every photo you open is added to your library, so it is there next time ([[Library and Albums]]).
 

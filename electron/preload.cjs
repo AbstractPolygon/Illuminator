@@ -37,7 +37,7 @@ contextBridge.exposeInMainWorld('lytroNative', {
   getOutputFolder: () => ipcRenderer.invoke('get-output-folder'),
   forgetOutputFolder: () => ipcRenderer.invoke('forget-output-folder'),
   writeOutput: (folder, name, bytes) => ipcRenderer.invoke('write-output', folder, name, bytes),
-  pickFolder: (title) => ipcRenderer.invoke('pick-folder', title),
+  pickFolder: (title, opts) => ipcRenderer.invoke('pick-folder', title, opts),
   // What electron/photoformats.cjs adds (extraHandlers): channels named "extra-<name>".
   extra: (name, ...args) => ipcRenderer.invoke(`extra-${String(name).replace(/[^a-z0-9-]/gi, '')}`, ...args),
   library: {

@@ -10,6 +10,7 @@ import { setMemoryLimits } from '../core/memorybudget.js';
 import { updateCheckOn } from './updates.js';
 import { VERSION } from '../version.js';
 import { tr } from '../i18n.js';
+import { EXTRA } from '../extra.js';
 
 export function initSettings({ state, $, showError, showNotice, startNoticeTimer, importPhotos, showGrid, engine, showDepthBlend, showDepthMethods, showUpscaleControls, scheduleSave, useLibrary }) {
 
@@ -28,21 +29,28 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     }
   }
 
-  // A Lytro Desktop library (or any folder of photos), into a new album.
+  // Import existing library: a Lytro Desktop library (or any folder of photos) into a new album, or another kind of library this build imports (app/js/extra.js
+  // importLibrary), told apart by what is in the folder picked.
   async function importFolder() {
-    // Libraries are imported by the desktop app; the browser version points
-    // there.
+    // Lytro Desktop libraries are imported by the desktop app; the browser version imports the other kinds it can (the person picks there), else points
+    // to the desktop app.
     if (!native) {
+      if ($('settings-dialog').open) $('settings-dialog').close();
+      if (EXTRA && EXTRA.importLibrary && (await EXTRA.importLibrary(null))) return;
       showDesktopOnly();
       return;
     }
-    const picked = await pickFolder(tr('import_a_lytro_desktop_library_or')).catch((err) => {
+    const picked = await pickFolder(tr('choose_an_existing_library'), { library: !!(EXTRA && EXTRA.importLibrary) }).catch((err) => {
       showError(err);
       return null;
     });
     if (!picked) return;
-    const entries = groupPhotos(picked.files);
     if ($('settings-dialog').open) $('settings-dialog').close();
+    if (picked.other) {
+      await EXTRA.importLibrary(picked);
+      return;
+    }
+    const entries = groupPhotos(picked.files);
     if (!entries.length) {
       showNotice(tr('no_lytro_photos_found_in_name', { name: picked.name }));
       startNoticeTimer();

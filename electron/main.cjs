@@ -166,7 +166,7 @@ function buildMenu() {
     ] }] : []),
     { label: tr('file'), submenu: [
       { label: tr('import_lytro_file'), accelerator: 'CmdOrCtrl+O', click: send('open') },
-      { label: tr('import_lytro_library_2'), click: send('import-library') },
+      { label: tr('import_existing_library_2'), click: send('import-library') },
       ...(mac ? [] : [{ type: 'separator' }, { role: 'quit' }]),
     ] },
     // Undo and redo step through a photo's edits (text fields keep their

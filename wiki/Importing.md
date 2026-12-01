@@ -2,7 +2,7 @@
 
 ## From Lytro Desktop
 
-*+ Import Lytro library…* in the left sidebar (under *+ New album*), or **Settings → Import Lytro Desktop library…**, then choose your Lytro Desktop library folder. This needs the desktop app; in the browser version the button explains this and links to the download. The folder is usually:
+*+ Import existing library…* in the left sidebar (under *+ New album*), **Settings → Import existing library…** or **File → Import Existing Library…** in the desktop app, then choose your Lytro Desktop library folder. Illuminator tells from what is in the folder what kind of library it is. Importing a Lytro Desktop library needs the desktop app; in the browser version the button explains this and links to the download. The folder is usually:
 
 - macOS: `Pictures/Lytro Desktop/Libraries/Lytro Library.lytrolibrary`
 - Windows: `Pictures\Lytro Desktop\Libraries\Lytro Library.lytrolibrary`

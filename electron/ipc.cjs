@@ -144,6 +144,10 @@ function createIpc(deps) {
     return c;
   }
 
+  // what this build adds (electron/photoformats.cjs: nothing in some builds): channels named "extra-<name>", added at the end, and functions the handlers here use
+  const { extraHandlers } = require('./photoformats.cjs');
+  const extra = typeof extraHandlers === 'function' ? extraHandlers({ fs, fsp, path, dialog, withWin, allow, describe }) : null;
+
   const handlers = {
     'open-files': async (options) => {
       // `options` picks another kind of file (camera calibration backups).
@@ -472,7 +476,9 @@ function createIpc(deps) {
     // Picks a folder and lists the photos in it (all subfolders included).
     // On a Mac a Lytro Desktop library is a package (Pictures/Lytro.lytrolibrary): the system's folder picker shows a package as a file and will not choose it, so files are
     // allowed too there (a file that is chosen stands for the folder it is in); the picker opens in Pictures, where the library is kept.
-    'pick-folder': async (title) => {
+    // `opts.library` (Import existing library): first asks what this build adds (electron/photoformats.cjs, `libraryIn`) whether the folder is another kind of
+    // library; if it is, that is returned as `other` ({ kind, name }) instead of the photos.
+    'pick-folder': async (title, opts) => {
       const mac = (deps.platform || process.platform) === 'darwin';
       const res = await dialog.showOpenDialog(...withWin({
         title: title || tr('choose_a_folder'),
@@ -487,6 +493,10 @@ function createIpc(deps) {
         } catch {
           // (it vanished: the walk below finds nothing)
         }
+      }
+      if (opts && opts.library && extra && typeof extra.libraryIn === 'function') {
+        const other = await extra.libraryIn(root, res.filePaths[0]);
+        if (other) return { root, name: path.basename(root), files: [], other };
       }
       const files = [];
       for (const rel of await walk(root)) {
@@ -555,10 +565,9 @@ function createIpc(deps) {
     },
   };
 
-  // what this build adds (electron/photoformats.cjs: nothing in some builds), on channels named "extra-<name>"
-  const { extraHandlers } = require('./photoformats.cjs');
-  if (typeof extraHandlers === 'function') {
-    for (const [name, fn] of Object.entries(extraHandlers({ fs, fsp, path, dialog, withWin, allow, describe }))) if (/^extra-[a-z0-9-]+$/.test(name)) handlers[name] = fn;
+  // (this build's channels; its other functions, such as `libraryIn`, are not channels)
+  if (extra) {
+    for (const [name, fn] of Object.entries(extra)) if (/^extra-[a-z0-9-]+$/.test(name)) handlers[name] = fn;
   }
 
   return { handlers, allow, checkAllowed, libraryDir, describe };
