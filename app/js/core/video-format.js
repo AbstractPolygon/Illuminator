@@ -1,14 +1,13 @@
 // Video export settings: file format, compression (codec) and quality, and
 // the MediaRecorder type and bitrate they come to. Browsers record different
-// codecs, so each choice lists the types to try, most capable first. MOV holds
-// uncompressed video (core/videomov.js), which the app writes itself: always
-// there (`always`), never a fallback for another choice, and without a bitrate.
-import { tr } from '../i18n.js';
+// codecs, so each choice lists the types to try, most capable first. A build
+// may add formats it writes itself (addVideoFormats): their codecs are always
+// there (`always`) and never a fallback for another choice; such a format has
+// `open(options)` for its writer and may have no bitrate (`noBitrate`).
 
 export const VIDEO_FORMATS = {
   webm: { name: 'WebM', ext: 'webm', codecs: ['vp9', 'av1', 'vp8'] },
   mp4: { name: 'MP4', ext: 'mp4', codecs: ['h264', 'h265', 'av1'] },
-  mov: { get name() { return tr('mov_uncompressed'); }, ext: 'mov', codecs: ['rgb', 'yuv422'] },
 };
 
 export const VIDEO_CODECS = {
@@ -17,9 +16,13 @@ export const VIDEO_CODECS = {
   av1: { name: 'AV1', types: { webm: ['video/webm;codecs=av01', 'video/webm;codecs=av1', 'video/webm;codecs=av01.0.08M.08'], mp4: ['video/mp4;codecs=av01.0.08M.08', 'video/mp4;codecs=av01'] } },
   h264: { name: 'H.264', types: { mp4: ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.4d0033', 'video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4'] } },
   h265: { name: 'H.265 (HEVC)', types: { mp4: ['video/mp4;codecs=hvc1.1.6.L153.B0', 'video/mp4;codecs=hev1.1.6.L153.B0', 'video/mp4;codecs=hvc1'] } },
-  rgb: { get name() { return tr('rgb_8_bit_exact'); }, types: { mov: ['video/quicktime'] }, always: true },
-  yuv422: { get name() { return tr('yuv_4_2_2_8_bit'); }, types: { mov: ['video/quicktime'] }, always: true },
 };
+
+// Formats a build writes itself (app/js/extra.js videoFormats): { formats: { id: format }, codecs: { id: codec } }, added to the lists above.
+export function addVideoFormats({ formats = {}, codecs = {} } = {}) {
+  for (const [id, c] of Object.entries(codecs)) Object.defineProperty(VIDEO_CODECS, id, { value: c, enumerable: true, configurable: true });
+  for (const [id, f] of Object.entries(formats)) Object.defineProperty(VIDEO_FORMATS, id, { value: f, enumerable: true, configurable: true });
+}
 
 // Quality: the bitrate in megabits a second.
 export const VIDEO_QUALITY = { min: 1, max: 40, default: 16 };

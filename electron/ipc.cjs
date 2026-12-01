@@ -572,7 +572,7 @@ function createIpc(deps) {
       return res.filePath;
     },
 
-    // A file too big to send at once (an uncompressed video): opened here (in the chosen output folder, or where the save dialog says when `folder` is null),
+    // A file too big to send at once (a long video): opened here (in the chosen output folder, or where the save dialog says when `folder` is null),
     // then written piece by piece in order, then closed; closed with `ok` false (a failure on the page), what was written is deleted. Returns { id, path }, or null
     // when the dialog is cancelled.
     'save-begin': async (name, folder) => {

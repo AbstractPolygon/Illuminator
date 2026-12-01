@@ -247,7 +247,7 @@ export function captureDownloads(fn) {
   downloadHook = fn;
 }
 
-// The desktop app gets a big file (an uncompressed video) in pieces of this many bytes, not at once (electron/ipc.cjs save-begin).
+// The desktop app gets a big file (a long video) in pieces of this many bytes, not at once (electron/ipc.cjs save-begin).
 export const SAVE_PIECE = 64 * 1024 * 1024;
 async function saveInPieces(blob, name, folder) {
   const s = await native.saveBegin(name, folder);
