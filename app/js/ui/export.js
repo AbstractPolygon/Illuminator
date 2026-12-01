@@ -11,6 +11,7 @@ import { encodeTiffFloat } from '../core/tiff.js';
 import { convertRgba8, convertRgb16, tagPng, tagJpeg, iccProfile } from '../core/colorspace.js';
 import { VIDEO_FORMATS, videoType, VIDEO_CODECS, videoFrame, chooseVideoType, videoBitrate } from '../core/video-format.js';
 import { MIN_VIDEO_FRAMES, playOrder, recordFrames, cancelControl } from '../core/videoexport.js';
+import { openVideoEncoder } from '../core/videoencode.js';
 import { toImageData } from '../engine.js';
 import { tr } from '../i18n.js';
 
@@ -559,7 +560,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       const c = document.createElement('canvas');
       c.width = frame.width;
       c.height = frame.height;
-      const cctx = c.getContext('2d');
+      const cctx = c.getContext('2d', { willReadFrequently: true });
       cctx.imageSmoothingQuality = 'high';
       // Each frame is drawn at its own size, cut to the video's shape, then
       // enlarged (or reduced) by the upscaler.
@@ -570,18 +571,25 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       const part = whole ? native : Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(cut.w)), height: Math.max(1, Math.round(cut.h)) });
       const opts = upscaleSettings();
       sharpenFailed = false;
-      const stream = c.captureStream(state.fps);
-      const pick = chooseVideoType($('video-format').value, $('video-codec').value, canRecord);
+      // The video is made by WebCodecs where the browser encodes the chosen codec (core/videoencode.js: standard video colors, every frame in, as fast as frames are
+      // made); else by the browser's recorder, which records the canvas in real time.
+      const bitrate = videoBitrate($('video-quality').value);
+      const direct = await openVideoEncoder({ format: $('video-format').value, codec: $('video-codec').value, width: c.width, height: c.height, fps: state.fps, bitrate }).catch(() => null);
+      const pick = direct ? { format: $('video-format').value, codec: $('video-codec').value, type: direct.type, fallback: false } : chooseVideoType($('video-format').value, $('video-codec').value, canRecord);
       if (!pick) throw new Error(tr('this_browser_cannot_record_video'));
       const mime = pick.type;
       if (pick.fallback) showNotice(tr('recording_as_name_name2_this_browser', { name: VIDEO_FORMATS[pick.format].name, name2: VIDEO_CODECS[pick.codec].name }));
-      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: videoBitrate($('video-quality').value) });
       const chunks = [];
-      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-      const done = new Promise((r) => { recorder.onstop = r; });
-      // Frames go out on the frame rate's beat, however long one takes to
-      // prepare (a full resolution frame is decoded first).
-      recorder.start();
+      let recorder = null;
+      let done = null;
+      if (!direct) {
+        recorder = new MediaRecorder(c.captureStream(state.fps), { mimeType: mime, videoBitsPerSecond: bitrate });
+        recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+        done = new Promise((r) => { recorder.onstop = r; });
+        // Frames go out on the frame rate's beat, however long one takes to
+        // prepare (a full resolution frame is decoded first).
+        recorder.start();
+      }
       const eye = stereo ? Object.assign(document.createElement('canvas'), { width: Math.round(eyeW), height: Math.round(h) }) : null;
       const eyeCtx = eye ? eye.getContext('2d', { willReadFrequently: mode === 'anaglyph' }) : null;
       const decode = async (x) => (x && x.blob ? createImageBitmap(x.blob) : x);
@@ -623,30 +631,49 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       cancelBtn.onclick = () => { cancel.request(); cancelBtn.disabled = true; };
       cancelBtn.disabled = false;
       cancelBtn.hidden = false;
-      const result = await recordFrames(order, {
-        prepare,
-        emit: ({ big, img }) => {
-          cctx.drawImage(big, 0, 0);
-          if (full && img) img.close();
-        },
-        discard: ({ img }) => { if (full && img) img.close(); },
-        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-        now: () => performance.now(),
-        fps: state.fps,
-        cancelled: cancel.isRequested,
-        onProgress: (p) => showProgress(tr('recording_video'), p),
-      });
-      if (!result.cancelled) await new Promise((r) => setTimeout(r, 1000 / state.fps));
+      let result;
+      try {
+        result = await recordFrames(order, {
+          // (with WebCodecs, each frame waits for the encoder to have room, and no clock: frames go in as they are made)
+          prepare: direct ? async (n, i) => { await direct.ready(); return prepare(n, i); } : prepare,
+          emit: ({ big, img }) => {
+            cctx.drawImage(big, 0, 0);
+            if (direct) direct.add(cctx.getImageData(0, 0, c.width, c.height).data);
+            if (full && img) img.close();
+          },
+          discard: ({ img }) => { if (full && img) img.close(); },
+          sleep: direct ? async () => {} : (ms) => new Promise((r) => setTimeout(r, ms)),
+          now: direct ? () => 0 : () => performance.now(),
+          fps: state.fps,
+          cancelled: cancel.isRequested,
+          onProgress: (p) => showProgress(tr('recording_video'), p),
+        });
+      } catch (err) {
+        if (direct) direct.close();
+        if (recorder) recorder.stop();
+        throw err;
+      }
       cancelBtn.hidden = true;
-      recorder.stop();
-      await done;
-      // A cancelled recording is dropped: no file, no error.
-      if (cancel.stopped(result)) {
-        showNotice(tr('video_export_cancelled'));
-        return;
+      let made;
+      if (direct) {
+        // A cancelled recording is dropped: no file, no error.
+        if (cancel.stopped(result)) {
+          direct.close();
+          showNotice(tr('video_export_cancelled'));
+          return;
+        }
+        made = await direct.finish();
+      } else {
+        if (!result.cancelled) await new Promise((r) => setTimeout(r, 1000 / state.fps));
+        recorder.stop();
+        await done;
+        if (cancel.stopped(result)) {
+          showNotice(tr('video_export_cancelled'));
+          return;
+        }
+        made = new Blob(chunks, { type: mime });
       }
       const ext = VIDEO_FORMATS[pick.format].ext;
-      const made = new Blob(chunks, { type: mime });
       // A recording with no pictures in it is a few bytes of header: say so instead of saving an empty file.
       if (made.size < 1024) throw new Error(tr('no_video_was_recorded_this_computer', { name: VIDEO_FORMATS[pick.format].name, name2: VIDEO_CODECS[pick.codec].name }));
       await saveRender(made, `${baseName()}-${$('anim').value}${stereo ? stereoTag(mode) : ''}.${ext}`);

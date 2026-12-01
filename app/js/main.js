@@ -1994,7 +1994,7 @@ $('tilt-on').onchange = () => {
   cameraChanged({ final: true });
 };
 
-// Tilt presets: sets the tilt, aperture, blur (and for a miniature, color) in one step, as one undoable change.
+// Tilt presets: sets the tilt, aperture and blur in one step, as one undoable change.
 $('tilt-preset').onchange = () => {
   const id = $('tilt-preset').value;
   $('tilt-preset').value = '';

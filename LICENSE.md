@@ -6,7 +6,7 @@ Licensor Line of Business: ILLUMinator light field photo software (https://githu
 The license below covers AbstractPolygon's work only. These parts of the software are other people's work and keep their licenses, which these terms
 do not limit or add to:
 
-- `app/vendor/`: ONNX Runtime Web (MIT, with the third-party notices in `app/vendor/ort/ThirdPartyNotices.txt`).
+- `app/vendor/`: ONNX Runtime Web (MIT, with the third-party notices in `app/vendor/ort/ThirdPartyNotices.txt`), mp4-muxer and webm-muxer (MIT, `app/vendor/mp4-muxer/LICENSE`, `app/vendor/webm-muxer/LICENSE`).
 - `app/luts/`: the film looks (most under CC BY-SA 4.0; see `app/luts/LICENSE-film-luts.txt`).
 - `models/` and the models the app downloads (each under its license, named in the app's About box and in `models/`).
 - Code that carries another copyright notice, such as the AMD FidelityFX Super Resolution 1 code in `app/js/core/fsr.js` and `app/js/gpu/upscale.js` (MIT).

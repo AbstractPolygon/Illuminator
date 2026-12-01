@@ -76,6 +76,7 @@ A group's summary row shows a diamond wherever the group has keyframes; dragging
 - Click a keyframe to select it and see its value; drag it to move it in time.
 - Drag on an empty part of a track to select keyframes in a box; Shift adds to the selection, and Shift-click adds or removes one. Selected keyframes are blue. Ctrl / ⌘ + A selects all.
 - Dragging any selected keyframe moves all of them. *Delete key* (or Delete) deletes them.
+- *Copy* (Ctrl+C, ⌘C on a Mac) copies the selected keyframes, and Ctrl+X cuts them. *Paste* (Ctrl+V, ⌘V) puts them at the playhead: the earliest one there, the others as far after it as they were, each on its setting with its value and curve, replacing a keyframe already at that frame; keyframes that would land past the end are left out. The copied keyframes stay until you copy others, so you can paste them into another photo's animation too (on the settings it has).
 - Drag on the time ruler, or grab the playhead (the blue line) on any row, to move it; the picture follows.
 
 **Curves.** The curve menu in the editor's bar (*Auto*, *Linear*, …) sets how the selected keyframe eases to the next one:

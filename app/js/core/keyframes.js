@@ -236,3 +236,31 @@ export function setKey(anim, k, t, v, fps = FPS) {
   keys.sort((x, y) => x.t - y.t);
   return anim;
 }
+
+// Copy and paste of keyframes (the timeline's Copy and Paste, Ctrl / ⌘ + C and V). `copyKeys(items)` ([{ k, key }]) keeps each keyframe's track, value and curve with its time
+// from the earliest one; `pasteKeys(anim, clip, at, { fps, has })` puts them back from time `at` on (to the nearest frame), each on its track when `has(k)` (a track this
+// photo and Animate setting have) and within the animation, replacing a keyframe already at that frame. Returns the pasted keyframes ([{ k, key }]).
+const copyValue = (v) => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
+
+export function copyKeys(items) {
+  if (!items.length) return [];
+  const t0 = Math.min(...items.map((i) => i.key.t));
+  return items.map(({ k, key }) => ({ k, dt: key.t - t0, v: copyValue(key.v), ease: copyValue(key.ease) }));
+}
+
+export function pasteKeys(anim, clip, at, { fps = FPS, has = (k) => !!anim.tracks[k] } = {}) {
+  const out = [];
+  for (const c of clip) {
+    if (!has(c.k) || !anim.tracks[c.k]) continue;
+    const t = Math.round((at + c.dt) * fps) / fps;
+    if (t < 0 || t > anim.length + 1e-9) continue;
+    const keys = anim.tracks[c.k];
+    const key = { t, v: copyValue(c.v), ease: copyValue(c.ease) || defaultEase() };
+    const same = keys.findIndex((o) => Math.abs(o.t - t) < 0.5 / fps);
+    if (same >= 0) keys[same] = key;
+    else keys.push(key);
+    keys.sort((x, y) => x.t - y.t);
+    out.push({ k: c.k, key });
+  }
+  return out;
+}

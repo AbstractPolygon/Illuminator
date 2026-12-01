@@ -28,3 +28,9 @@ test('the page offers exactly the presets', () => {
   assert.deepEqual(offered.sort(), [...TILT_PRESET_IDS].sort());
   assert.equal(tiltPreset('nope'), null);
 });
+
+test('a preset changes only camera settings, never the colors', () => {
+  for (const id of TILT_PRESET_IDS) {
+    for (const key of Object.keys(TILT_PRESETS[id].values)) assert.ok(key === 'fNumber' || /^(tilt|spread|dof-depth)/.test(key), `${id}: ${key}`);
+  }
+});

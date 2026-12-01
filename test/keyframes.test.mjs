@@ -93,3 +93,29 @@ test('aperture and zoom keys that are not positive are dropped, so values stay f
   assert.equal(anim.tracks.aperture.length, 1);
   assert.ok(Number.isFinite(valueAt(anim, 'aperture', 0.5)));
 });
+
+test('copy and paste keyframes: from the playhead on with their spacing, values and curves, on tracks the animation has, within it, replacing a key at the same frame', async () => {
+  const { copyKeys, pasteKeys, emptyAnimation, setKey } = await import('../app/js/core/keyframes.js');
+  const anim = emptyAnimation();
+  anim.length = 4;
+  setKey(anim, 'focus', 1, 0.2, 24);
+  setKey(anim, 'focus', 2, 0.8, 24);
+  setKey(anim, 'aperture', 1.5, 3, 24);
+  anim.tracks.focus[1].ease = { type: 'easeIn' };
+  const clip = copyKeys([{ k: 'focus', key: anim.tracks.focus[0] }, { k: 'focus', key: anim.tracks.focus[1] }, { k: 'aperture', key: anim.tracks.aperture[0] }]);
+  assert.deepEqual(clip.map((c) => [c.k, c.dt, c.v]), [['focus', 0, 0.2], ['focus', 1, 0.8], ['aperture', 0.5, 3]]);
+  // pasted at 2.51 s (to the frame), the aperture track left out
+  const pasted = pasteKeys(anim, clip, 2.51, { fps: 24, has: (k) => k === 'focus' });
+  assert.deepEqual(pasted.map((p) => [p.k, +p.key.t.toFixed(4)]), [['focus', +(60 / 24).toFixed(4)], ['focus', +(84 / 24).toFixed(4)]]);
+  assert.deepEqual(anim.tracks.focus.map((k) => k.v), [0.2, 0.8, 0.2, 0.8]);
+  assert.equal(anim.tracks.focus[3].ease.type, 'easeIn', 'the curve comes along');
+  assert.equal(anim.tracks.aperture.length, 1);
+  // past the end: left out; at a key's frame: replaces it
+  assert.equal(pasteKeys(anim, clip, 3.6, { fps: 24 }).length, 1);
+  pasteKeys(anim, [{ k: 'focus', dt: 0, v: -1, ease: { type: 'linear' } }], 1, { fps: 24 });
+  assert.equal(anim.tracks.focus.filter((k) => Math.abs(k.t - 1) < 1e-6).length, 1);
+  assert.equal(anim.tracks.focus[0].v, -1);
+  // the clipboard is a copy: changing a pasted key leaves it alone
+  anim.tracks.focus[0].ease.type = 'easeOut';
+  assert.equal(clip[0].ease.type !== 'easeOut', true);
+});

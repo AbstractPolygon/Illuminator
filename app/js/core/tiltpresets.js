@@ -7,12 +7,12 @@ export const TILT_PRESETS = {
   miniature: {
     get name() { return tr('miniature_horizontal_band'); },
     get help() { return tr('a_sharp_band_across_the_picture'); },
-    values: { 'tilt-on': true, tilt: 55, 'tilt-rotation': 0, spread: 6, 'spread-smooth': 40, 'spread-blur': 30, fNumber: 1.4, 'dof-depth': -40, saturation: 25 },
+    values: { 'tilt-on': true, tilt: 55, 'tilt-rotation': 0, spread: 6, 'spread-smooth': 40, 'spread-blur': 30, fNumber: 1.4, 'dof-depth': -40 },
   },
   miniatureVertical: {
     get name() { return tr('miniature_vertical_band'); },
     get help() { return tr('the_same_look_with_the_sharp'); },
-    values: { 'tilt-on': true, tilt: 55, 'tilt-rotation': 90, spread: 6, 'spread-smooth': 40, 'spread-blur': 30, fNumber: 1.4, 'dof-depth': -40, saturation: 25 },
+    values: { 'tilt-on': true, tilt: 55, 'tilt-rotation': 90, spread: 6, 'spread-smooth': 40, 'spread-blur': 30, fNumber: 1.4, 'dof-depth': -40 },
   },
   landscape: {
     get name() { return tr('landscape_tilt'); },

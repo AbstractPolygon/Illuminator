@@ -2,7 +2,7 @@
 import { cameraMove } from '../core/camerapresets.js';
 import { setSliderExact } from './exactslider.js';
 import { fNumberAt, stopPosition } from '../core/fstops.js';
-import { setKey, isSettingTrack, isMaskTrack, emptyAnimation, parseAnimation, valueAt, PRESETS, cubicBezier, frameCount, hasKeys, sample } from '../core/keyframes.js';
+import { setKey, isSettingTrack, isMaskTrack, emptyAnimation, parseAnimation, valueAt, PRESETS, cubicBezier, frameCount, hasKeys, sample, copyKeys, pasteKeys } from '../core/keyframes.js';
 import { tr } from '../i18n.js';
 
 // Registers a drag on the window and ends it on pointerup, pointercancel (a
@@ -369,6 +369,8 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   }
   // Every selected keyframe (keySel's among them).
   const tlSel = new Set();
+  // The keyframes copied (Copy, Ctrl / ⌘ + C): core/keyframes.js copyKeys.
+  let clipboard = [];
   // The Curves view of the keyframe editor (see drawCurves).
   const tlCurves = { on: false, hidden: new Set(), hits: [] };
 
@@ -895,6 +897,8 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
     grid.replaceChildren(...rows);
     const sel = selectedKey();
     $('tl-delete').disabled = !sel && !tlSel.size;
+    $('tl-copy').disabled = !sel && !tlSel.size;
+    $('tl-paste').disabled = !clipboard.length;
     $('tl-ease').disabled = !sel;
     if (sel) $('tl-ease').value = sel.ease.type;
     // The Curves view shows the handles on the curve itself.
@@ -1067,6 +1071,34 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   }
 
   $('tl-delete').onclick = deleteSelectedKey;
+
+  // Copy and paste (core/keyframes.js copyKeys, pasteKeys). The keyframes copied are kept while the app is open, so they can be pasted into another photo's animation
+  // too (on the settings it has): `clipboard`, declared with the selection.
+  function selectionItems() {
+    const items = selectedKeys();
+    const sel = selectedKey();
+    if (sel && !items.some((i) => i.key === sel)) items.push({ k: state.keySel.k, key: sel });
+    return items;
+  }
+  function copySelectedKeys() {
+    const items = selectionItems();
+    if (!items.length) return false;
+    clipboard = copyKeys(items);
+    renderTimeline();
+    return true;
+  }
+  // At the playhead: the earliest copied keyframe there, the others as far after it as they were; they become the selection.
+  function pasteKeyframes() {
+    if (!clipboard.length) return;
+    const have = new Set(tracks());
+    const pasted = pasteKeys(state.anim, clipboard, playheadTime(), { fps: state.fps, has: (k) => have.has(k) });
+    if (!pasted.length) return;
+    clearSelection();
+    for (const { k, key } of pasted) selectKey(k, key, true);
+    saveAnimation();
+  }
+  $('tl-copy').onclick = copySelectedKeys;
+  $('tl-paste').onclick = pasteKeyframes;
   $('tl-zoom-in').onclick = () => zoomTimeline(2);
   $('tl-zoom-out').onclick = () => zoomTimeline(0.5);
   $('tl-zoom-label').onclick = () => {
@@ -1126,7 +1158,22 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       renderTimeline();
       return;
     }
+    // Ctrl / ⌘ + V: the copied keyframes at the playhead; C copies the selected ones, X cuts them (not while text is selected, which the browser copies).
+    const key = e.key.toLowerCase();
+    const command = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && state.mode === 'camera';
+    if (command && key === 'v' && clipboard.length) {
+      e.preventDefault();
+      pasteKeyframes();
+      return;
+    }
     if (!state.keySel && !tlSel.size) return;
+    if (command && (key === 'c' || key === 'x') && !String(window.getSelection ? window.getSelection() : '')) {
+      if (copySelectedKeys()) {
+        e.preventDefault();
+        if (key === 'x') deleteSelectedKey();
+      }
+      return;
+    }
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       deleteSelectedKey();
