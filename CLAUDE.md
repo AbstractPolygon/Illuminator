@@ -14,6 +14,11 @@
 - **Other hosted pages, kept current with every change:** the app test page
   https://claude.ai/artifact/7iMs8Ui6dosv8Ao9CRk7iG and the plan https://claude.ai/artifact/GrYsxNJiktg2vkgxsg5zWK.
 - **Releases:** deploy the web app (pages.yml) before the desktop builds (desktop.yml).
+- **Release the exact version commit, without asking again.** When the owner asks for a release, build the commit that holds
+  "Version X.Y.Z with release notes", even if `main` has moved on. Cloud sessions can't push a tag or create one through the API
+  (both are refused with HTTP 403), so don't try: push a branch at that commit (`git push origin <sha>:refs/heads/release-X.Y.Z`),
+  dispatch desktop.yml on it with `release=true` (the workflow tags `vX.Y.Z` on that commit), and delete the branch once the
+  release exists (`git push origin --delete release-X.Y.Z`). If `main` is still at the version commit, dispatch on `main`.
 - **Do not revert or change a default the owner asked for without their permission** (the default depth style is Lytro Desktop's style,
   "Classic Desktop"; the owner changed it from the blend on 2026-11-08).
 - **Comparison images** (website gallery, comparison page) are rendered with the app's defaults, so multi-view noise
