@@ -16,7 +16,7 @@ import { EXTRA } from '../extra.js';
 import { toImageData } from '../engine.js';
 import { tr } from '../i18n.js';
 
-export function initExport({ ensureFullLevel = async () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag }) {
+export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame = () => {}, endRenderedFrames = () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag }) {
   function baseName() {
     return state.current ? state.current.name.replace(/\.[^.]+$/, '') : 'lytro';
   }
@@ -539,6 +539,8 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       const msg = await next;
       next = i + 1 < count ? render(i + 1) : null;
       out.push(await encode(msg));
+      // (the picture follows: the frame just made, as the preview shows it; not for 3D's eyes)
+      if (list.length === state.frames.length) showRenderedFrame(i, state.frames[i]);
     }
     return out;
   }
@@ -669,6 +671,8 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
           }
         } else {
           img = full ? await createImageBitmap(full[i].blob) : frames[i];
+          // (the picture follows the frame going into the video, as the preview shows it)
+          showRenderedFrame(i, frames[i]);
           const g = frameGeometry(i, img.width, img.height);
           if (g) drawGeometry(nctx, img, g, native.width / g.width);
           else nctx.drawImage(img, 0, 0, native.width, native.height);
@@ -736,6 +740,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       if (cancel.isRequested()) showNotice(tr('video_export_cancelled'));
       else showError(err);
     } finally {
+      endRenderedFrames();
       videoRun = null;
       cancelBtn.hidden = true;
       cancelBtn.onclick = null;

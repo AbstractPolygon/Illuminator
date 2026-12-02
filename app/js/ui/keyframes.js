@@ -657,7 +657,8 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   };
 
   function playheadTime() {
-    if (state.showingFrames && state.frames.length > 1) return (state.drawFrame ?? state.index) / state.fps;
+    // (while frames are rendered the picture shows the newest one: the playhead stays where it is)
+    if (state.showingFrames && state.frames.length > 1 && !state.renderingShown) return (state.drawFrame ?? state.index) / state.fps;
     return Math.min(animLength(), state.keyTime || 0);
   }
 

@@ -10,6 +10,7 @@ import { initColorGrading } from './ui/colorwheel.js';
 import { initHistogramEditing } from './ui/histedit.js';
 import { initScriptingApi } from './ui/api.js';
 import { tiltPreset } from './core/tiltpresets.js';
+import { fillPicture, hasHoles } from './core/fillmodel.js';
 import { initMarks } from './ui/marks.js';
 import { initLooks } from './ui/looks.js';
 import { initQueue } from './ui/queue.js';
@@ -945,6 +946,8 @@ function sharpWanted() {
   if (!info || !info.hasRaw || state.mode !== 'camera' || !showsCamera() || state.fullResMode || state.playing || drag.on || stereoShown()) return false;
   // Detail recovery makes the picture itself from every sensor pixel (runRecovery): a sharp picture made after it would take its place, or stop it.
   if (+$('still-passes').value > 0) return false;
+  // (Fill with AI paints the picture past the lens's opening: the sharp picture, which keeps to the recorded views, would take its place)
+  if (fillWanted()) return false;
   // (a Resolution below 1 asks for a smaller, quicker picture)
   if (+$('detail').value < 1) return false;
   if (!hook('sharpAnyGpu') && /swiftshader|llvmpipe|software|softpipe|^CPU/i.test(info.renderer || 'CPU')) return false;  // (the flag: tests on a software renderer)
@@ -956,7 +959,57 @@ function sharpWanted() {
   return !(size && !fitsMemory('vram', superResVram(size[0], size[1])));
 }
 
+// Camera > Perspective > Fill with AI on the live picture: once the viewpoint (and every other change) has stopped for a moment, a viewpoint past the lens's opening
+// is made again with the parts no view saw marked, and the fill model paints them (core/fillmodel.js); while the picture is dragged or anything changes, the quick
+// stretch fill shows and a fill under way is dropped. Not while frames play or a still, the depth map or 3D is shown.
+const FILL_DELAY = 800;
+const viewFill = { timer: 0, token: 0 };
+// (a raw photo's viewpoint past the lens's opening: there is something no view saw. A Light L16 photo fills what its reference camera did not see from its other
+// cameras, ui/l16zoom.js, and keeps that on the live picture)
+function pastOpening() {
+  const info = state.info;
+  if (!info || !info.hasRaw || !(state.camera.u || state.camera.v)) return false;
+  return Math.hypot(state.camera.u, state.camera.v) > (info.radius || Infinity) * 1.001;
+}
+function fillWanted() {
+  return !!(state.info && $('view-fill').checked && !$('view-fill').disabled && state.mode === 'camera' && showsCamera() && !state.fullRes && !state.playing
+    && !drag.on && !state.depthShown && !state.showingFrames && !stereoShown() && pastOpening());
+}
+function scheduleFill() {
+  clearTimeout(viewFill.timer);
+  viewFill.timer = fillWanted() ? setTimeout(runFill, FILL_DELAY) : 0;
+}
+async function runFill() {
+  viewFill.timer = 0;
+  if (!fillWanted()) return;
+  if (state.view.busy || state.view.pending || !seekSettled()) {
+    viewFill.timer = setTimeout(runFill, FILL_DELAY);
+    return;
+  }
+  const token = ++viewFill.token;
+  const gen = openSeq.current();
+  const current = () => token === viewFill.token && !openSeq.superseded(gen) && fillWanted();
+  try {
+    const msg = await engine.request('view', { ...cameraParams({ live: true }), final: true, holes: true, ...(levelWidths() ? { maxWidth: wantedWidth() } : {}) }, { onProgress: () => {} });
+    if (!current() || !msg || !(msg.pixels || msg.bitmap) || !hasHoles(msg.holes)) return;
+    $('frame-label').textContent = tr('filling_with_ai');
+    const img = toImageData(msg);
+    const filled = await fillPicture(img, msg.holes);
+    if (!(img instanceof ImageData) && img.close) img.close();
+    if (!current()) return;
+    draw(filled, gen);
+  } catch (err) {
+    // (the quick picture stays)
+    console.warn('Fill with AI failed', err);
+  } finally {
+    if (token === viewFill.token && $('frame-label').textContent === tr('filling_with_ai')) $('frame-label').textContent = '';
+  }
+}
+
 function cancelSharp() {
+  clearTimeout(viewFill.timer);
+  viewFill.timer = 0;
+  viewFill.token++;
   clearTimeout(sharpTimer);
   sharpTimer = 0;
   sharp.token++;
@@ -966,6 +1019,7 @@ function cancelSharp() {
 function scheduleSharp() {
   clearTimeout(sharpTimer);
   sharpTimer = 0;
+  scheduleFill();
   if (!sharpWanted()) return;
   sharpTimer = setTimeout(runSharp, sharp.kept === sharpBaseKey() ? SHARP_KEPT_DELAY : SHARP_DELAY);
 }
@@ -1016,7 +1070,7 @@ function refresh() {
 }
 
 // animation: ui/animation.js
-const { animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a) });
+const { showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a) });
 
 // ---------------------------------------------------------------- full resolution, depth
 
@@ -2445,7 +2499,7 @@ const { curve } = initToneCurve({ $, applySettingsSoon: (...a) => applySettingsS
 const { setPicking, pickWhiteBalance } = initWhiteBalancePicker({ state, canRender: (...a) => canRender(...a), $, canvas, viewPoint: (...a) => viewPoint(...a), engine, showSliderValue: (...a) => showSliderValue(...a), applySettings: (...a) => applySettings(...a), scheduleSave: (...a) => scheduleSave(...a), showError: (...a) => showError(...a) });
 
 // export: ui/export.js
-const { baseName, shownScale, showAtPhotoSize, savePhoto, showPhotoFormat, savePng, showVideoCodecs, readParams, showUpscaleControls, frameList, exportVideo } = initExport({ state, $, canvas, ctx, layoutCanvas: (...a) => layoutCanvas(...a), showsCamera: (...a) => showsCamera(...a), stereoShown, showNotice: (...a) => showNotice(...a), engine, cameraParams: (...a) => cameraParams(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), modelUpscaleParams: (...a) => modelUpscaleParams(...a), sharpenParams: (...a) => sharpenParams(...a), finishModelEnlargement: (...a) => finishModelEnlargement(...a), showError: (...a) => showError(...a), showSliderValue: (...a) => showSliderValue(...a), scheduleSave: (...a) => scheduleSave(...a), draw: (...a) => draw(...a), cropValues: (...a) => cropValues(...a), animationRequest: (...a) => animationRequest(...a), eyeOffset, eyeParams, ensureAnimation: (...a) => ensureAnimation(...a), drawGeometry: (...a) => drawGeometry(...a), stereoTag, ensureFullLevel: () => ensureFullLevel() });
+const { baseName, shownScale, showAtPhotoSize, savePhoto, showPhotoFormat, savePng, showVideoCodecs, readParams, showUpscaleControls, frameList, exportVideo } = initExport({ state, $, canvas, ctx, layoutCanvas: (...a) => layoutCanvas(...a), showsCamera: (...a) => showsCamera(...a), stereoShown, showNotice: (...a) => showNotice(...a), engine, cameraParams: (...a) => cameraParams(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), modelUpscaleParams: (...a) => modelUpscaleParams(...a), sharpenParams: (...a) => sharpenParams(...a), finishModelEnlargement: (...a) => finishModelEnlargement(...a), showError: (...a) => showError(...a), showSliderValue: (...a) => showSliderValue(...a), scheduleSave: (...a) => scheduleSave(...a), draw: (...a) => draw(...a), cropValues: (...a) => cropValues(...a), animationRequest: (...a) => animationRequest(...a), eyeOffset, eyeParams, ensureAnimation: (...a) => ensureAnimation(...a), showRenderedFrame: (...a) => showRenderedFrame(...a), endRenderedFrames: (...a) => endRenderedFrames(...a), drawGeometry: (...a) => drawGeometry(...a), stereoTag, ensureFullLevel: () => ensureFullLevel() });
 const lenticular = initLenticular({ $, state, engine, cameraParams: (...a) => cameraParams(...a), eyeParams, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), cropValues: (...a) => cropValues(...a), drawGeometry: (...a) => drawGeometry(...a), animationPlan: (...a) => animationPlan(...a), invalidateAnimation: (...a) => invalidateAnimation(...a), showNotice: (...a) => showNotice(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), showError: (...a) => showError(...a), baseName, showSliderValue: (...a) => showSliderValue(...a) , scheduleSave: (...a) => scheduleSave(...a) });
 
 // camera import: ui/cameraimport.js
@@ -2869,6 +2923,12 @@ $('lens-centres').onchange = () => {
   setFullRes(false);
 };
 $('still-scale').addEventListener('change', showPhotoSizes);
+// (Fill with AI turned on: the picture is filled once things are still; turned off: the quick picture again)
+$('view-fill').addEventListener('change', () => {
+  if (!state.info || !showsCamera()) return;
+  if ($('view-fill').checked) scheduleFill();
+  else if (pastOpening()) renderCamera({ final: true });
+});
 // The lattice filter's controls (under Scale, in the Full sensor panel, so shown with Full sensor on); changing one is a new render.
 for (const id of ['lattice-on', 'lattice-strength', 'lattice-detect']) {
   $(id).addEventListener('input', () => {

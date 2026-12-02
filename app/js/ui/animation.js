@@ -146,7 +146,11 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
         if (state.animKey !== key) return;
         setHook('animFrameSize', msg.bitmap ? [msg.bitmap.width, msg.bitmap.height] : [msg.width, msg.height]); // for tests: the size the frames are made at
         state.frames[msg.index] = await previewFrame(msg, div);
-        if (state.showingFrames && msg.index === state.index) {
+        if (!state.playing) {
+          // (rendering: each frame is shown as it is made, the playhead stays)
+          showRenderedFrame(msg.index, state.frames[msg.index]);
+          updateFrameLabel();
+        } else if (state.showingFrames && msg.index === state.index) {
           showFrame(msg.index);
         } else if (state.showingFrames && !state.frames[state.index]) {
           // The frame at the playhead is still to come: show this one meanwhile, without moving the playhead to it.
@@ -157,8 +161,40 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
         }
       },
     });
-    state.animDone = promise.then(() => hideProgress(), (err) => showError(err));
+    state.animDone = promise.then(() => {
+      hideProgress();
+      endRenderedFrames();
+    }, (err) => {
+      endRenderedFrames();
+      showError(err);
+    });
     return state.animDone;
+  }
+
+  // While frames are rendered (Render preview, Export video), the picture shows the newest one as it is made (at most ten a second), without moving the playhead; when
+  // they are done, the frame at the playhead comes back (or the live picture, when it was not rendered).
+  let renderedShownAt = 0;
+  function showRenderedFrame(i, img) {
+    if (!img || state.playing || state.fullRes || state.depthShown || state.mode !== 'camera') return;
+    const now = performance.now();
+    if (now - renderedShownAt < 100) return;
+    renderedShownAt = now;
+    state.renderingShown = true;
+    state.showingFrames = true;
+    state.drawFrame = i;
+    draw(img);
+  }
+  function endRenderedFrames() {
+    if (!state.renderingShown) return;
+    state.renderingShown = false;
+    renderedShownAt = 0;
+    if (state.playing) return;
+    if (state.frames[state.index]) showFrame(state.index);
+    else {
+      state.showingFrames = false;
+      state.drawFrame = state.index;
+      previewAt(state.keyTime || 0);
+    }
   }
 
   // Whether any frame of the animation is not rendered yet (the array has empty slots, which some() and every() skip).
@@ -224,7 +260,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
   function invalidateAnimation() {
     // The playhead stays on the frame that was showing (while frames play, only
     // their index moves, not the playhead's time).
-    if (state.showingFrames && state.frames.length > 1) state.keyTime = (state.drawFrame ?? state.index) / state.fps;
+    if (state.showingFrames && state.frames.length > 1 && !state.renderingShown) state.keyTime = (state.drawFrame ?? state.index) / state.fps;
     if (state.animKey) {
       engine.cancel('frames');
       engine.cancel('refocus');
@@ -418,5 +454,5 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     state.showingFrames = false;
     updateFrameLabel();
   }
-  return { animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera };
+  return { showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera };
 }
