@@ -175,14 +175,20 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
   // they are done, the frame at the playhead comes back (or the live picture, when it was not rendered).
   let renderedShownAt = 0;
   function showRenderedFrame(i, img) {
-    if (!img || state.playing || state.fullRes || state.depthShown || state.mode !== 'camera') return;
+    if (!img || state.queueRunner || state.playing || state.fullRes || state.depthShown || state.mode !== 'camera') return;
     const now = performance.now();
     if (now - renderedShownAt < 100) return;
     renderedShownAt = now;
     state.renderingShown = true;
     state.showingFrames = true;
     state.drawFrame = i;
-    draw(img);
+    // (shown as it is: not enlarged to the video's size with the Upscaling method, which could be a model, for a picture that is gone a moment later)
+    state.skipEnlarge = true;
+    try {
+      draw(img);
+    } finally {
+      state.skipEnlarge = false;
+    }
   }
   function endRenderedFrames() {
     if (!state.renderingShown) return;

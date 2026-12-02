@@ -169,6 +169,8 @@ const { PREVIEW_IDS, busy, busyBadge, beginProcessing, updateProcessing, FIRST_P
 
 // library: ui/library.js
 const { thumbs, PHOTO_DRAG, selection, QUEUE_RUNNER, openLibrary, thumbFor, saveThumbnail, EMPTY_LIBRARY, cameraThumbs, photoSig, renderLibrary, startPhotoDrag } = initLibrary({ state, renderLibraryHead: (...a) => renderLibraryHead(...a), canvas, openSeq, virtualMasterName: (...a) => virtualMasterName(...a), busy, renderAlbums: (...a) => renderAlbums(...a), $: (...a) => $(...a), photoMenu: (...a) => photoMenu(...a), busyBadge: (...a) => busyBadge(...a), chooseListedPhoto: (...a) => chooseListedPhoto(...a), renderCameraSection: (...a) => renderCameraSection(...a), renderCameraGrid: (...a) => renderCameraGrid(...a), renderGrid: (...a) => renderGrid(...a), renderFilmstrip: (...a) => renderFilmstrip(...a) });
+// (the hidden copy that makes the render queue's files: its picture is never seen, so nothing is made just to be shown)
+state.queueRunner = !!QUEUE_RUNNER;
 
 // libraries and the albums list: ui/albums.js
 const { renderLibraryHead, useLibrary, renderAlbums } = initAlbums({ $: (...a) => $(...a), editName: (...a) => editName(...a), showError: (...a) => showError(...a), flushSave: (...a) => flushSave(...a), flushProcessed: (...a) => flushProcessed(...a), state, closePhoto: (...a) => closePhoto(...a), setSelectMode: (...a) => setSelectMode(...a), openLibrary: (...a) => openLibrary(...a), sendCalibrations: (...a) => sendCalibrations(...a), showGrid: (...a) => showGrid(...a), confirmInMenu: (...a) => confirmInMenu(...a), showMenu: (...a) => showMenu(...a), albumMenu: (...a) => albumMenu(...a), PHOTO_DRAG, renderLibrary: (...a) => renderLibrary(...a) });
@@ -943,7 +945,7 @@ const sharpBaseKey = () => `${state.current && state.current.photo}|${state.came
 
 function sharpWanted() {
   const info = state.info;
-  if (!info || !info.hasRaw || state.mode !== 'camera' || !showsCamera() || state.fullResMode || state.playing || drag.on || stereoShown()) return false;
+  if (!info || !info.hasRaw || state.queueRunner || state.mode !== 'camera' || !showsCamera() || state.fullResMode || state.playing || drag.on || stereoShown()) return false;
   // Detail recovery makes the picture itself from every sensor pixel (runRecovery): a sharp picture made after it would take its place, or stop it.
   if (+$('still-passes').value > 0) return false;
   // (Fill with AI paints the picture past the lens's opening: the sharp picture, which keeps to the recorded views, would take its place)
@@ -972,7 +974,7 @@ function pastOpening() {
   return Math.hypot(state.camera.u, state.camera.v) > (info.radius || Infinity) * 1.001;
 }
 function fillWanted() {
-  return !!(state.info && $('view-fill').checked && !$('view-fill').disabled && state.mode === 'camera' && showsCamera() && !state.fullRes && !state.playing
+  return !!(state.info && !state.queueRunner && $('view-fill').checked && !$('view-fill').disabled && state.mode === 'camera' && showsCamera() && !state.fullRes && !state.playing
     && !drag.on && !state.depthShown && !state.showingFrames && !stereoShown() && pastOpening());
 }
 function scheduleFill() {

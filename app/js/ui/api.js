@@ -157,8 +157,8 @@ export function initScriptingApi(host) {
       return { fNumber: values.fNumber, focus: +$('focus').value, view: { ...state.camera } };
     },
 
-    // Full sensor render (Render Settings > Full sensor): `scale` and `passes` as in the controls.
-    async fullSensor({ scale, passes } = {}) {
+    // Full sensor render (Render Settings > Full sensor): `scale` and `passes` as in the controls. `render: false` turns Full sensor on without making the still (for a video).
+    async fullSensor({ scale, passes, render = true } = {}) {
       need();
       if (!state.info.hasRaw && !(state.info.processed && state.info.processed.hires)) throw new Error(tr('this_file_has_no_raw_light'));
       setFullResMode(true);
@@ -166,6 +166,7 @@ export function initScriptingApi(host) {
       if (scale != null) values['still-scale'] = scale;
       if (passes != null) values['still-passes'] = passes;
       if (Object.keys(values).length) await api.set(values);
+      if (!render) return;
       $('render-btn').click();
       await settled();
     },

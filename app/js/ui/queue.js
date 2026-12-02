@@ -49,7 +49,9 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
       const saved = await state.lib.loadEdits(photo);
       edits = saved ? clone(saved) : null;
     }
-    const fullOn = $('fullres-on').checked && (open ? state.info.hasRaw : true);
+    // (a Light L16 photo on show ticks Full sensor by itself, as its Render is always the full one: that is not a choice to carry to other photos' jobs)
+    const l16Open = !!(state.info && state.info.processed && state.info.processed.source === 'l16');
+    const fullOn = $('fullres-on').checked && !l16Open && (open ? state.info.hasRaw : true);
     // The Video settings are the ones in the app now, for every video (put on in the hidden copy: see runJob).
     const videoSettings = kind === 'video' && !open ? Object.fromEntries(Object.entries(currentEdits().rendering || {}).filter(([k]) => k.startsWith('video'))) : null;
     return {
@@ -196,9 +198,13 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
       if (job.spec.animation) await api.setEdits({ ...api.getEdits(), animation: job.spec.animation });
       if (job.spec.look) await api.setEdits(applyLookToEdits(api.getEdits(), job.spec.look));
       // (a job added for another photo in the library cannot know whether it has a raw light field: no full sensor render for one without)
+      // (a video only turns it on: its frames are each rendered from the whole sensor as the video is made, with no still before them)
       if (job.spec.fullSensor && api.info().raw) {
-        step(phases.findIndex((p) => p.name === 'render'));
-        await api.fullSensor(job.spec.fullSensor);
+        if (job.spec.kind === 'video') await api.fullSensor({ ...job.spec.fullSensor, render: false });
+        else {
+          step(phases.findIndex((p) => p.name === 'render'));
+          await api.fullSensor(job.spec.fullSensor);
+        }
       }
       step(phases.length - 1);
       const out = job.spec.kind === 'video' ? await api.exportVideo() : await api.export(job.spec.export);
