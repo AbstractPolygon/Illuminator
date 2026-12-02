@@ -661,7 +661,8 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
           now: direct ? () => 0 : () => performance.now(),
           fps: state.fps,
           cancelled: cancel.isRequested,
-          onProgress: (p) => showProgress(tr('recording_video'), p),
+          // (a codec may name its step: uncompressed video is written, not compressed)
+          onProgress: (p) => showProgress((VIDEO_CODECS[pick.codec] && VIDEO_CODECS[pick.codec].progressText) || tr('compressing_video'), p),
         });
       } catch (err) {
         if (direct) direct.close();
