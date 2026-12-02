@@ -433,9 +433,10 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   }
 
   // Zoom (1..3) and pan (-1..1 each way) -> a picture shift and zoom.
+  // Pan moves the zoomed picture within its room, and on a cropped picture also the crop window across the picture (core/geometry.js panCrop).
   function framing(zoom, panX, panY) {
     const room = (1 - 1 / zoom) / 2;
-    return { shift: [-panX * room, -panY * room], zoom };
+    return { shift: [-panX * room, -panY * room], zoom, pan: [panX, panY] };
   }
 
   // Zoom and pan set from keyframes, as they were, finer than their sliders' steps (Zoom moves in 5%): the live picture (the slider, a play before
@@ -454,7 +455,7 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   function combineMotion(a, b) {
     if (!a) return b;
     if (!b) return a;
-    return { shift: [a.shift[0] + b.shift[0], a.shift[1] + b.shift[1]], zoom: a.zoom * b.zoom };
+    return { shift: [a.shift[0] + b.shift[0], a.shift[1] + b.shift[1]], zoom: a.zoom * b.zoom, pan: b.pan || a.pan || null };
   }
 
   function currentValue(k) {

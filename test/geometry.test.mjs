@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { geometry, apply, invert, rotateOrientation, flipOrientation, orientationParts, straightenScale, fitAspect } from '../app/js/core/geometry.js';
+import { geometry, apply, invert, rotateOrientation, flipOrientation, orientationParts, straightenScale, fitAspect, panCrop } from '../app/js/core/geometry.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 const nearPt = (p, q) => { near(p[0], q[0]); near(p[1], q[1]); };
@@ -103,4 +103,32 @@ test('automatic lens correction leaves the middle alone and pulls the corners in
   assert.ok(cx < 1000 && cy < 600 && cx > 800);
   assert.equal(lensParams({ auto: false }, cam), null);
   assert.equal(lensParams({}, { capture: {} }), null);
+});
+
+test('pan on a cropped picture slides the crop window across the frame, its size and shape kept (a camera pan)', () => {
+  const crop = { x: 0.3, y: 0.25, w: 0.4, h: 0.5 };
+  assert.deepEqual(panCrop(crop, [0, 0]), crop);
+  assert.deepEqual(panCrop(crop, null), crop);
+  // -1: the left (top) edge; 1: the right (bottom) edge; halfway: halfway there
+  const left = panCrop(crop, [-1, -1]);
+  near(left.x, 0);
+  near(left.y, 0);
+  const right = panCrop(crop, [1, 1]);
+  near(right.x, 0.6);
+  near(right.y, 0.5);
+  near(panCrop(crop, [0.5, 0]).x, 0.45);
+  near(panCrop(crop, [-0.5, 0]).x, 0.15);
+  assert.equal(panCrop(crop, [1, 1]).w, 0.4);
+  // a crop as wide as the frame does not move across it
+  near(panCrop({ x: 0, y: 0.2, w: 1, h: 0.5 }, [1, 0]).x, 0);
+  // in the geometry: the same finished size, the window moved across the rendered picture
+  const W = 1000;
+  const H = 600;
+  const still = geometry(W, H, { crop });
+  const panned = geometry(W, H, { crop, pan: [1, 0] });
+  assert.equal(panned.width, still.width);
+  assert.equal(panned.height, still.height);
+  // the finished picture's left edge shows the rendered picture at x = 0.6 of the frame
+  nearPt(apply(invert(panned.matrix), 0, 0), [600, 150]);
+  nearPt(apply(invert(still.matrix), 0, 0), [300, 150]);
 });

@@ -92,18 +92,29 @@ function clampCrop(crop) {
   return { x: Math.min(1 - w, Math.max(0, +crop.x || 0)), y: Math.min(1 - h, Math.max(0, +crop.y || 0)), w, h };
 }
 
+// A crop moved by the animation's pan ([x, y], -1 to 1): the crop window slides across the frame, its size and shape kept (a camera pan over the
+// picture): -1 to the left (top) edge, 1 to the right (bottom) edge, 0 where the crop is. A crop as wide as the frame does not move that way.
+export function panCrop(crop, pan) {
+  if (!pan || (!pan[0] && !pan[1])) return crop;
+  const along = (at, size, p) => {
+    const v = Math.max(-1, Math.min(1, +p || 0));
+    return v >= 0 ? at + v * (1 - size - at) : at + v * at;
+  };
+  return { ...crop, x: along(crop.x, crop.w, pan[0]), y: along(crop.y, crop.h, pan[1]) };
+}
+
 // For a W x H picture: the finished size, the straightened frame's size and
 // the matrix from rendered pixels to finished pixels. `shift` ([x, y],
 // fractions of the picture) and `zoom` (about the middle) move the rendered
-// picture first (the perspective pivot).
-export function geometry(W, H, { orientation = 1, angle = 0, crop = FULL_CROP, shift = [0, 0], zoom = 1 } = {}) {
+// picture first (the perspective pivot); `pan` moves the crop window (panCrop).
+export function geometry(W, H, { orientation = 1, angle = 0, crop = FULL_CROP, shift = [0, 0], zoom = 1, pan = null } = {}) {
   const { flip, turns } = orientationParts(orientation);
   const OW = turns % 2 ? H : W;
   const OH = turns % 2 ? W : H;
   const s = straightenScale(OW, OH, angle);
   const frameWidth = s * OW;
   const frameHeight = s * OH;
-  const c = clampCrop(crop);
+  const c = panCrop(clampCrop(crop), pan);
   let m = translate(-c.x * frameWidth, -c.y * frameHeight);
   m = multiply(m, translate(frameWidth / 2, frameHeight / 2));
   m = multiply(m, rotate((angle * Math.PI) / 180));
