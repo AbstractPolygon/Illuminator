@@ -100,6 +100,7 @@ Read with `hook('name')`, published with `setHook('name', value)`.
 
 | Name | Kind | Used at | Comment in the code |
 |---|---|---|---|
+| `animFrameSize` | harness value | app/js/ui/animation.js | for tests: the size the frames are made at |
 | `appliedSettings` | harness value | app/js/main.js | for tests: what the page sends the engine |
 | `awbDump` | callback: receives a stage's result | app/js/worker.js |  |
 | `bankFS` | harness value | app/js/core/lytroedof.js |  |

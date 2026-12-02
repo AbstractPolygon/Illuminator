@@ -526,7 +526,8 @@ function draw(img, gen = openSeq.current()) {
   }
   if (!state.photoBase || state.photoBase[0] !== w || state.photoBase[1] !== h) {
     state.photoBase = [w, h];
-    showPhotoSizes();
+    // (the Resolution sizes are through the crop too; they show the Photo Size ones)
+    showResolutionSizes();
   }
   state.geom = g ? { ...g, inverse: invert(k === 1 ? g.matrix : g.matrix.map((v) => v * k)), srcW: img.width, srcH: img.height } : null;
   if (g) drawGeometry(ctx, img, g, k);
@@ -887,7 +888,7 @@ async function renderCamera({ final = false } = {}) {
       // rebuilt picture follows once the changes stop (`final`), as the
       // noise reduction does.
       const passes = +$('still-passes').value;
-      const recovery = passes > 0 && !draft && state.info.hasRaw;
+      const recovery = passes > 0 && !draft && state.info.hasRaw && +$('detail').value >= 1;
       let msg = null;
       if (recovery && final) {
         runRecovery(gen, recoveryToken);
@@ -944,6 +945,8 @@ function sharpWanted() {
   if (!info || !info.hasRaw || state.mode !== 'camera' || !showsCamera() || state.fullResMode || state.playing || drag.on || stereoShown()) return false;
   // Detail recovery makes the picture itself from every sensor pixel (runRecovery): a sharp picture made after it would take its place, or stop it.
   if (+$('still-passes').value > 0) return false;
+  // (a Resolution below 1 asks for a smaller, quicker picture)
+  if (+$('detail').value < 1) return false;
   if (!hook('sharpAnyGpu') && /swiftshader|llvmpipe|software|softpipe|^CPU/i.test(info.renderer || 'CPU')) return false;  // (the flag: tests on a software renderer)
   // With the blur drawn from the depth map (aperture 0, the default bokeh) the sharp picture is made too, and the blur is put on it: what is in focus keeps
   // every sensor pixel's detail at any f-stop (on the live view alone it was as soft as one view). Optical refocusing (aperture above 0) keeps its view.
@@ -1013,7 +1016,7 @@ function refresh() {
 }
 
 // animation: ui/animation.js
-const { animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera } = initAnimation({ cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a) });
+const { animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a) });
 
 // ---------------------------------------------------------------- full resolution, depth
 
@@ -1400,7 +1403,12 @@ function setDepthShown(on, { restore = true } = {}) {
 const { showSidebarEnabled, setMode } = initModes({ state, $: (...a) => $(...a), updateRenderButton: (...a) => updateRenderButton(...a), updateSpreadOverlay: (...a) => updateSpreadOverlay(...a), hasDepth: (...a) => hasDepth(...a), isL16: (...a) => isL16(...a), setFullResMode: (...a) => setFullResMode(...a), showDepthMethods: (...a) => showDepthMethods(...a), BOKEH_SHAPE, PREVIEW_IDS, canDrag: (...a) => canDrag(...a), setFullRes: (...a) => setFullRes(...a), setDepthShown: (...a) => setDepthShown(...a), layoutCanvas: (...a) => layoutCanvas(...a), setPlaying: (...a) => setPlaying(...a), renderGridInfo: (...a) => renderGridInfo(...a), renderTimeline: (...a) => renderTimeline(...a), refresh: (...a) => refresh(...a), updateKeyButtons: (...a) => updateKeyButtons(...a) });
 
 // info: ui/info.js
-const { fmt, showResolutionSizes, showPhotoSizes, renderInfo } = initInfo({ $: (...a) => $(...a), state, scheduleSpeed: (...a) => scheduleSpeed(...a), updateKeyButtons: (...a) => updateKeyButtons(...a), gpuTimeText: (...a) => gpuTimeText(...a), renderGridInfo: (...a) => renderGridInfo(...a) });
+// (a size as made, through the crop, straighten and turn: the size shown and saved)
+function shownSize(w, h) {
+  const g = geometryFor(w, h);
+  return g ? [Math.round(g.width), Math.round(g.height)] : [w, h];
+}
+const { fmt, showResolutionSizes, showPhotoSizes, renderInfo } = initInfo({ shownSize, $: (...a) => $(...a), state, scheduleSpeed: (...a) => scheduleSpeed(...a), updateKeyButtons: (...a) => updateKeyButtons(...a), gpuTimeText: (...a) => gpuTimeText(...a), renderGridInfo: (...a) => renderGridInfo(...a) });
 
 // speed report: ui/speedreport.js
 const { timings, scheduleSpeed, speedReportText, gpuTimeText, showGpuTime, renderGridInfo } = initSpeedReport({ engine, $: (...a) => $(...a), state, previewMirror, cameraParams: (...a) => cameraParams(...a), showNotice: (...a) => showNotice(...a), fmt: (...a) => fmt(...a), renderInfo: (...a) => renderInfo(...a) });
@@ -1438,7 +1446,9 @@ function clampView(w, h) {
 // A Light L16 photo keeps the picture at several sizes (the worker's levelFor): the size that the zoom shows is made, a smaller one while the viewpoint is dragged.
 // `wantedWidth`: how many pixels across the whole picture is on the screen (the zoom, at the screen's pixel density).
 // (not in the command line and automated runs: what they save is the full size)
-const levelWidths = () => (!navigator.webdriver && state.info && state.info.processed && state.info.processed.levelWidths) || null;
+// (none at a Resolution below 1: the worker reduces the picture to that size, ProcessedPicture.scaledTo, and shows it at every zoom)
+const levelWidths = () => (!navigator.webdriver && state.info && state.info.processed && state.info.processed.levelWidths
+  && !(+$('detail').value < 1 && state.info.processed.source !== 'l16') && state.info.processed.levelWidths) || null;
 // (set while a save waits for the full size picture)
 let forceFullLevel = false;
 function wantedWidth(draft = false) {

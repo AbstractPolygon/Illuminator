@@ -552,9 +552,20 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     }
   };
 
-  // Settings > Saving renders: ask each time, a chosen folder (kept), or (a browser) its downloads folder.
+  // Settings > Saving renders, and the same setting in Render Settings > Save to: ask each time, a chosen folder (kept), or (a browser) its downloads folder.
   async function showOutput() {
     await outputInit();
+    {
+      const select = $('rs-output-mode');
+      for (const o of select.options) o.hidden = !outputChoices[o.value];
+      const mode = outputMode();
+      select.value = mode;
+      const folder = outputFolderName();
+      $('rs-output-path').hidden = mode !== 'folder' || !folder;
+      $('rs-output-path').textContent = folder || '';
+      $('rs-output-choose').hidden = !outputChoices.folder || mode !== 'folder';
+      $('rs-output-choose').textContent = folder ? tr('choose_another_folder') : tr('choose_folder');
+    }
     const select = $('output-mode');
     for (const o of select.options) o.hidden = !outputChoices[o.value];
     const mode = outputMode();
@@ -570,19 +581,25 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       : mode === 'downloads' ? (outputChoices.folder ? tr('where_the_browser_s_settings_say') : tr('where_the_browser_s_settings_say_2'))
       : native ? tr('a_save_window_opens_for_each') : tr('a_save_window_opens_for_each_2');
   }
-  $('output-mode').onchange = async () => {
-    const mode = $('output-mode').value;
-    if (mode === 'folder' && !outputFolderName()) {
-      // (choosing "A chosen folder" asks for the folder at once; cancelling keeps the setting as it was)
-      if (!(await chooseOutputFolder().catch((err) => (showError(err), false)))) return showOutput();
-    }
-    setOutputMode(mode);
-    showOutput();
-  };
-  $('output-choose').onclick = async () => {
-    await chooseOutputFolder().catch((err) => showError(err));
-    showOutput();
-  };
+  for (const id of ['output-mode', 'rs-output-mode']) {
+    $(id).onchange = async () => {
+      const mode = $(id).value;
+      if (mode === 'folder' && !outputFolderName()) {
+        // (choosing "A chosen folder" asks for the folder at once; cancelling keeps the setting as it was)
+        if (!(await chooseOutputFolder().catch((err) => (showError(err), false)))) return showOutput();
+      }
+      setOutputMode(mode);
+      showOutput();
+    };
+  }
+  for (const id of ['output-choose', 'rs-output-choose']) {
+    $(id).onclick = async () => {
+      await chooseOutputFolder().catch((err) => showError(err));
+      showOutput();
+    };
+  }
+  // (Render Settings shows where files go from the start)
+  showOutput().catch(() => {});
   $('output-forget').onclick = async () => {
     await forgetOutputFolder().catch((err) => showError(err));
     showOutput();

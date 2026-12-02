@@ -1,21 +1,22 @@
 import { tr } from '../i18n.js';
 // info: moved out of main.js. initInfo() runs where the section used to, with what it uses from the rest of the page.
 
-export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeText, renderGridInfo }) {
+export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeText, renderGridInfo, shownSize = (w, h) => [w, h] }) {
 
   function fmt(v, digits = 2) {
     return typeof v === 'number' ? v.toFixed(digits) : v;
   }
 
   // Resolution and Scale options show the picture size they give for this
-  // photo.
-  const RESOLUTION_NAMES = { 1: tr('1_fast'), 1.5: '1.5×', 2: '2×' };
+  // photo, through the crop and rotation (`shownSize`: the picture's size as shown, for its size as made).
+  const RESOLUTION_NAMES = { 0.25: '0.25×', 0.5: '0.5×', 0.75: '0.75×', 1: tr('1_fast'), 1.5: '1.5×', 2: '2×' };
   const L16_SCALE_NAMES = { 1: tr('1_camera_size'), 1.5: '1.5×', 2: '2×', 2.5: '2.5×', 3: '3×', 4: '4×' };
   const SCALE_NAMES = { 2: tr('2_lens_grid'), 3: tr('3_lens_grid'), 4: tr('4_lens_grid') };
   function showResolutionSizes() {
     const label = (select, names, sizes) => {
       for (const o of select.options) {
-        const size = sizes && sizes[o.value];
+        const made = sizes && sizes[o.value];
+        const size = made && shownSize(made[0], made[1]);
         o.textContent = `${names[o.value]}${size ? tr('value_value2_px', { value: size[0], value2: size[1] }) : ''}`;
       }
     };
@@ -25,7 +26,8 @@ export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeTex
     const native = state.info && state.info.processed && state.info.processed.native;
     for (const o of $('l16-resolution').options) {
       const k = +o.value;
-      o.textContent = `${L16_SCALE_NAMES[o.value]}${native ? tr('value_value2_px', { value: Math.round(native[0] * k), value2: Math.round(native[1] * k) }) : ''}`;
+      const size = native && shownSize(Math.round(native[0] * k), Math.round(native[1] * k));
+      o.textContent = `${L16_SCALE_NAMES[o.value]}${size ? tr('value_value2_px', { value: size[0], value2: size[1] }) : ''}`;
     }
     showPhotoSizes();
   }

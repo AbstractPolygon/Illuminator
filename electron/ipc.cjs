@@ -165,6 +165,29 @@ function createIpc(deps) {
   // The files being written piece by piece (save-begin), by id.
   const saving = new Map();
 
+  // The save dialog for a picture or a video (save-file, save-begin): it opens in the folder the last one of that kind was saved in (Settings keeps it, as
+  // lastSaveDirs { picture, video }), or in Pictures the first time and when that folder is gone. Returns the path chosen, or null when cancelled.
+  const VIDEO_FILE = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
+  async function askWhereToSave(name) {
+    const base = path.basename(String(name));
+    const kind = VIDEO_FILE.test(base) ? 'video' : 'picture';
+    const dirs = settings().lastSaveDirs || {};
+    let dir = typeof dirs[kind] === 'string' ? dirs[kind] : null;
+    try {
+      if (!dir || !(await fsp.stat(dir)).isDirectory()) dir = null;
+    } catch {
+      dir = null;
+    }
+    const res = await dialog.showSaveDialog(...withWin({ defaultPath: path.join(dir || app.getPath('pictures'), base) }));
+    if (res.canceled || !res.filePath) return null;
+    const chosen = path.dirname(res.filePath);
+    if (chosen !== dirs[kind]) {
+      settings().lastSaveDirs = { ...dirs, [kind]: chosen };
+      await saveSettings();
+    }
+    return res.filePath;
+  }
+
   const handlers = {
     'open-files': async (options) => {
       // `options` picks another kind of file (camera calibration backups).
@@ -566,10 +589,10 @@ function createIpc(deps) {
     },
 
     'save-file': async (name, bytes) => {
-      const res = await dialog.showSaveDialog(...withWin({ defaultPath: path.join(app.getPath('pictures'), name) }));
-      if (res.canceled || !res.filePath) return null;
-      await fsp.writeFile(res.filePath, Buffer.from(bytes));
-      return res.filePath;
+      const file = await askWhereToSave(name);
+      if (!file) return null;
+      await fsp.writeFile(file, Buffer.from(bytes));
+      return file;
     },
 
     // A file too big to send at once (a long video): opened here (in the chosen output folder, or where the save dialog says when `folder` is null),
@@ -578,9 +601,8 @@ function createIpc(deps) {
     'save-begin': async (name, folder) => {
       let file;
       if (folder == null) {
-        const res = await dialog.showSaveDialog(...withWin({ defaultPath: path.join(app.getPath('pictures'), path.basename(String(name))) }));
-        if (res.canceled || !res.filePath) return null;
-        file = res.filePath;
+        file = await askWhereToSave(name);
+        if (!file) return null;
       } else {
         file = await outputFile(folder, name);
       }

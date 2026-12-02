@@ -47,3 +47,7 @@ test('video frames: heights keep the shape, social sizes cut the center', () => 
   assert.equal(wide.crop.w, 900);
   assert.ok(Math.abs(wide.crop.h - 900 * 9 / 16) < 1e-9);
 });
+
+test('videoFrame: As rendered keeps the frames\' size (made even)', () => {
+  assert.deepEqual(videoFrame('rendered', 800, 451), { width: 800, height: 452, crop: { x: 0, y: 0, w: 800, h: 451 } });
+});

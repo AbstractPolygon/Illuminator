@@ -28,8 +28,9 @@ export function updateCheckOn() {
 // Release files are served from this address; a link from the API response that points anywhere else is not shown as a download.
 export const RELEASE_DOWNLOAD_PREFIX = 'https://github.com/AbstractPolygon/Illuminator/releases/download/';
 export const RELEASES_PAGE = 'https://github.com/AbstractPolygon/Illuminator/releases';
-export function downloadHref(url) {
-  return typeof url === 'string' && url.startsWith(RELEASE_DOWNLOAD_PREFIX) ? url : RELEASES_PAGE;
+// (`prefix` and `page`: another build's release address, app/js/extra.js `updates`)
+export function downloadHref(url, prefix = RELEASE_DOWNLOAD_PREFIX, page = RELEASES_PAGE) {
+  return typeof url === 'string' && url.startsWith(prefix) ? url : page;
 }
 
 const RELEASES_API = 'https://api.github.com/repos/AbstractPolygon/Illuminator/releases/latest';
@@ -50,7 +51,8 @@ const VERSION_TAG = /^v?\d+(\.\d+){0,3}$/;
 // status is 'invalid' (not a usable release: a draft, a prerelease, a tag that is not a version), 'uptodate', 'nofiles' (newer, but nothing for this computer is attached yet)
 // or 'available'. Each file is { name, os, arch, detail, href, size, mine } with `href` always a release download link (downloadHref) and `mine` for this platform.
 // `os` is 'win', 'mac', 'linux' or '' (not known: every platform is listed), `arch` 'x64', 'arm64' or '' (not known).
-export function interpretRelease(release, { os = '', arch = '', current = VERSION } = {}) {
+// `prefix` and `page`: the release address of a build whose releases are elsewhere (app/js/extra.js `updates`).
+export function interpretRelease(release, { os = '', arch = '', current = VERSION, prefix = RELEASE_DOWNLOAD_PREFIX, page = RELEASES_PAGE } = {}) {
   const none = { status: 'invalid', latest: '', files: [], news: [] };
   if (!release || typeof release !== 'object' || Array.isArray(release)) return none;
   if (release.draft === true || release.prerelease === true) return none;
@@ -64,7 +66,7 @@ export function interpretRelease(release, { os = '', arch = '', current = VERSIO
     .filter((x) => x.b && (!os || x.b.os === os) && (!arch || x.b.arch === arch))
     .map(({ a, b }) => ({
       name: b.name, os: b.os, arch: b.arch, detail: b.detail, mine: b.os === os,
-      href: downloadHref(a.browser_download_url),
+      href: downloadHref(a.browser_download_url, prefix, page),
       size: Number.isFinite(a.size) && a.size > 0 ? a.size : 0,
     }));
   if (!files.length) return { status: 'nofiles', latest, files, news: [] };
@@ -100,16 +102,22 @@ export function initUpdates({ showNotice, $ }) {
       if (manual) showNotice(tr('updates_are_downloaded_by_hand'), tr('this_is_version_version_download_new', { VERSION }));
       return;
     }
+    // (a build whose releases are elsewhere, app/js/extra.js `updates`: its fetchLatest gives the release, or { notice } when it cannot look yet, shown when asked)
+    const source = EXTRA && EXTRA.updates && typeof EXTRA.updates === 'object' ? EXTRA.updates : null;
     let release;
     try {
-      release = await fetchLatestRelease();
+      release = source ? await source.fetchLatest() : await fetchLatestRelease();
     } catch (e) {
       if (manual) showNotice(tr('could_not_check_for_a_new'), tr('value_check_the_internet_connection_and', { value: e && e.message ? e.message : e }));
       return;
     }
+    if (release && release.notice) {
+      if (manual) showNotice(release.notice.title, release.notice.text);
+      return;
+    }
     const os = thisOs();
     const arch = window.lytroNative.arch || '';
-    const { status, latest, files, news } = interpretRelease(release, { os, arch });
+    const { status, latest, files, news } = interpretRelease(release, { os, arch, ...(source ? { prefix: source.downloadPrefix, page: source.releasesPage } : {}) });
     if (status === 'invalid') {
       if (manual) showNotice(tr('could_not_check_for_a_new'), tr('github_sent_a_release_this_app'));
       return;

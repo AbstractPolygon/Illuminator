@@ -215,7 +215,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       const passes = +$('still-passes').value;
       let msg;
       // The memory limits (Settings > Memory), checked before the render is started: the card's share of it, and the 16-bit picture with its enlargement.
-      if ((state.fullRes && state.still) || (passes > 0 && state.info.hasRaw)) {
+      if ((state.fullRes && state.still) || (passes > 0 && state.info.hasRaw && +$('detail').value >= 1)) {
         const size = stillSizeFor(state.fullRes && state.still ? +$('still-scale').value : +$('detail').value);
         if (size && !fitsMemory('vram', superResVram(size[0], size[1]))) {
           showNotice(tr('not_saved'), memoryProblem('vram', superResVram(size[0], size[1]), tr('a_value_value2_full_sensor_render', { value: size[0], value2: size[1] }), tr('lower_the_scale_render_settings_quality')));
@@ -229,7 +229,7 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       if (state.fullRes && state.still) {
         const { promise } = engine.job('superRes', 'superres', { ...(state.stillFrame || cameraParams()), scale: +$('still-scale').value, passes, bits16: true, hdr }, { onProgress: showProgress });
         msg = await promise;
-      } else if (passes > 0 && state.info.hasRaw) {
+      } else if (passes > 0 && state.info.hasRaw && +$('detail').value >= 1) {
         const { promise } = engine.job('superRes', 'superres', { ...cameraParams(), scale: +$('detail').value, passes, label: tr('processing'), bits16: true, hdr }, { onProgress: showProgress });
         msg = await promise;
       } else {
@@ -543,16 +543,51 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
     return out;
   }
 
+  // While a video is made, Export video is its Cancel button (so is the progress bar's Cancel): the frames still being rendered stop, then the recording, and
+  // nothing is saved. Once the video is made (while it is saved) it shows Export video again, not to be pressed.
+  let videoRun = null;
+  function showVideoButton(mode) {
+    const b = $('webm-btn');
+    const key = mode === 'cancel' ? 'cancel' : 'export_video';
+    b.dataset.t = key;
+    b.textContent = tr(key);
+    b.title = mode === 'cancel' ? tr('stop_recording_and_discard_the_video') : '';
+    b.classList.toggle('cancelling', mode === 'cancel');
+    b.disabled = mode === 'busy';
+  }
+  function cancelVideo() {
+    if (!videoRun || videoRun.cancelling) return;
+    videoRun.cancelling = true;
+    videoRun.cancel.request();
+    for (const kind of ['frames', 'refocus', 'superres']) engine.cancel(kind).catch(() => {});
+    $('webm-btn').disabled = true;
+    $('video-cancel-btn').disabled = true;
+  }
+
   async function exportVideo() {
+    if (videoRun) {
+      cancelVideo();
+      return;
+    }
     const cancel = cancelControl(state);
     const cancelBtn = $('video-cancel-btn');
-    $('webm-btn').disabled = true;
+    cancel.begin();
+    videoRun = { cancel, cancelling: false };
+    showVideoButton('cancel');
+    cancelBtn.onclick = cancelVideo;
+    cancelBtn.disabled = false;
+    cancelBtn.hidden = false;
     try {
       await ensureAnimation();
+      if (cancel.isRequested()) {
+        // (the frames rendered so far stay out of the preview: it renders them all again)
+        if (state.frames.length && !state.frames.every(Boolean)) state.animKey = null;
+        showNotice(tr('video_export_cancelled'));
+        return;
+      }
       const frames = state.frames.filter(Boolean);
       if (frames.length < MIN_VIDEO_FRAMES) return;
       const order = playOrder(frames.length, state.loop);
-      cancel.begin();
       // Full resolution on: every frame rendered again from the whole sensor.
       const fullOn = !!(state.fullResMode && state.info && state.info.hasRaw);
       // Show 3D on: both eyes of every frame, combined in the 3D type.
@@ -642,10 +677,11 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
         // (a sharpening model sharpens each frame at its size, before it is enlarged to the video's size)
         return { big: upscaleImage(await sharpened(part, false), c.width, c.height, opts), img };
       };
-      // Cancel is offered only while frames are recorded; the loop stops at the next frame.
-      cancelBtn.onclick = () => { cancel.request(); cancelBtn.disabled = true; };
-      cancelBtn.disabled = false;
-      cancelBtn.hidden = false;
+      // (a cancel stops the recording at the next frame)
+      if (cancel.isRequested()) {
+        showNotice(tr('video_export_cancelled'));
+        return;
+      }
       let result;
       try {
         result = await recordFrames(order, {
@@ -670,6 +706,8 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
         throw err;
       }
       cancelBtn.hidden = true;
+      // (made: the Cancel buttons go while it is finished and saved)
+      if (!cancel.stopped(result)) showVideoButton('busy');
       let made;
       if (direct) {
         // A cancelled recording is dropped: no file, no error.
@@ -694,12 +732,15 @@ export function initExport({ ensureFullLevel = async () => {}, state, $, canvas,
       if (made.size < 1024) throw new Error(tr('no_video_was_recorded_this_computer', { name: VIDEO_FORMATS[pick.format].name, name2: VIDEO_CODECS[pick.codec].name }));
       await saveRender(made, `${baseName()}-${$('anim').value}${stereo ? stereoTag(mode) : ''}.${ext}`);
     } catch (err) {
-      showError(err);
+      // (a cancel during the full sensor or 3D frames stops them with an error: it is the cancel)
+      if (cancel.isRequested()) showNotice(tr('video_export_cancelled'));
+      else showError(err);
     } finally {
+      videoRun = null;
       cancelBtn.hidden = true;
       cancelBtn.onclick = null;
       hideProgress();
-      $('webm-btn').disabled = false;
+      showVideoButton('idle');
     }
   }
   return { baseName, shownScale, showAtPhotoSize, savePhoto, showPhotoFormat, savePng, showVideoCodecs, readParams, showUpscaleControls, frameList, frameGeometry, exportVideo };

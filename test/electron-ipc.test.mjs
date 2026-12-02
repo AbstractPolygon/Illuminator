@@ -636,3 +636,28 @@ test('save-begin, save-part, save-end: a big file in pieces, in the chosen folde
   assert.deepEqual([...fs.readFileSync(there)], [7]);
   await t.cleanup();
 });
+
+test('save dialogs open where the last picture or video was saved, each kind in its folder', async () => {
+  const t = await setup();
+  const pics = path.join(t.base, 'pics');
+  const vids = path.join(t.base, 'vids');
+  await fsp.mkdir(pics);
+  await fsp.mkdir(vids);
+  t.state.saveResult = { canceled: false, filePath: path.join(pics, 'a.png') };
+  await t.h['save-file']('a.png', new Uint8Array([1]));
+  t.state.saveResult = { canceled: false, filePath: path.join(vids, 'v.mp4') };
+  await t.h['save-file']('v.mp4', new Uint8Array([1]));
+  t.state.saveResult = { canceled: true };
+  await t.h['save-file']('b.jpg', new Uint8Array([1]));
+  await t.h['save-begin']('w.mov', null);
+  const asked = t.calls.dialogs.map((a) => a[0].defaultPath);
+  assert.equal(asked[0], path.join(t.base, 'pictures', 'a.png'));
+  assert.equal(asked[2], path.join(pics, 'b.jpg'));
+  assert.equal(asked[3], path.join(vids, 'w.mov'));
+  assert.deepEqual(t.settings.lastSaveDirs, { picture: pics, video: vids });
+  // a folder that is gone: Pictures again
+  await fsp.rm(pics, { recursive: true });
+  await t.h['save-file']('c.png', new Uint8Array([1]));
+  assert.equal(t.calls.dialogs.at(-1)[0].defaultPath, path.join(t.base, 'pictures', 'c.png'));
+  await t.cleanup();
+});

@@ -1226,6 +1226,9 @@
           <summary><h3 data-t="quality"></h3></summary>
           <label data-t-title="size_of_the_picture_made_from"><span data-t="resolution"></span>
             <select id="detail">
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option>
               <option value="1" selected data-t="1_fast"></option>
               <option value="1.5">1.5×</option>
               <option value="2">2×</option>
@@ -1425,6 +1428,7 @@
           <summary><h3 data-t="video"></h3></summary>
           <label data-t-title="size_of_the_short_side_social"><span data-t="size"></span>
             <select id="video-size">
+              <option value="rendered" data-t="as_rendered"></option>
               <option value="1080" selected data-t="1080p"></option>
               <option value="1440" data-t="1440p"></option>
               <option value="2160" data-t="4k_2160p"></option>
@@ -1456,6 +1460,18 @@
           <label data-t-title="the_video_s_bitrate_higher_keeps"><span data-t="quality"></span> <output data-for="video-quality" for="video-quality">16 Mbit/s</output>
             <input id="video-quality" type="range" min="1" max="40" step="1" value="16" data-default="16">
           </label>
+        </details>
+        <details class="subpanel" open>
+          <summary><h3 data-t="save_to"></h3></summary>
+          <label data-t-title="where_saved_pictures_videos_3d_images"><span data-t="save_to"></span>
+            <select id="rs-output-mode">
+              <option value="ask" data-t="ask_each_time"></option>
+              <option value="folder" data-t="a_chosen_folder"></option>
+              <option value="downloads" data-t="the_browser_s_downloads_folder"></option>
+            </select>
+          </label>
+          <p id="rs-output-path" class="path mono" hidden></p>
+          <button type="button" id="rs-output-choose" class="wide" data-t="choose_folder"></button>
         </details>
       </details>
       <details id="queue-panel" class="panel queue-panel" data-panel="camera">

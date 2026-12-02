@@ -171,6 +171,7 @@ export function describeSettings(spec) {
     const size = String(rendering['video-size'] ?? '');
     if (/^\d+x\d+$/.test(size)) out.push(size.replace('x', ' × '));
     else if (/^\d+$/.test(size) && +size) out.push(`${size}p`);
+    else if (size === 'rendered') out.push(tr('as_rendered'));
     else if (size) out.push(size);
     if (Number.isFinite(+rendering['video-quality']) && rendering['video-quality'] !== undefined) out.push(tr('value_mbit_s', { value: +rendering['video-quality'] }));
   } else {
@@ -179,6 +180,8 @@ export function describeSettings(spec) {
     if (e.colorSpace && e.colorSpace !== 'srgb' && COLOR_SPACES[e.colorSpace]) out.push(COLOR_SPACES[e.colorSpace].label);
     out.push(e.size && e.size !== 1 ? `${e.size}×` : tr('native_size'));
   }
+  // (a Resolution other than 1x: the size the picture or the frames are made at)
+  if (spec.resolution && +spec.resolution !== 1) out.push(`${tr('resolution')} ${+spec.resolution}×`);
   if (spec.fullSensor) out.push(tr('full_sensor_scale_value', { scale: spec.fullSensor.scale, value: spec.fullSensor.passes ? tr('recovery_passes', { passes: spec.fullSensor.passes }) : '' }));
   // (a job without an aperture says none; one between the stops, to two decimals)
   const f = camera.fstop === undefined || camera.fstop === null || camera.fstop === '' || !Number.isFinite(+camera.fstop) ? null : fNumberAt(camera.fstop);

@@ -334,8 +334,9 @@ export function outputFolderName() {
   return native ? outputDir : outputHandle ? outputHandle.name : null;
 }
 
-// Asks for the folder renders are saved to; true when one was chosen (the mode becomes 'folder').
-export async function chooseOutputFolder() {
+// Asks for the folder renders are saved to; true when one was chosen. `use` (Settings and Render Settings > Save to): every save goes there from now on (the mode
+// becomes 'folder'); without it (the render queue's folder) only the queue's files do, and Save and Export keep asking.
+export async function chooseOutputFolder({ use = true } = {}) {
   if (native && native.chooseOutputFolder) {
     const dir = await native.chooseOutputFolder();
     if (!dir) return false;
@@ -351,7 +352,7 @@ export async function chooseOutputFolder() {
     outputHandle = dir;
     await handleStore('readwrite', (store) => store.put(dir, 'output')).catch(() => {});
   } else return false;
-  setOutputMode('folder');
+  if (use) setOutputMode('folder');
   return true;
 }
 
@@ -412,7 +413,9 @@ export async function saveRender(blob, name, { batch = false } = {}) {
     const ext = (name.match(/\.[^.]+$/) || [''])[0];
     let file;
     try {
-      file = await window.showSaveFilePicker({ id: 'illuminator-render', suggestedName: name, ...(ext ? { types: [{ description: ext.slice(1).toUpperCase(), accept: { [blob.type || 'application/octet-stream']: [ext] } }] } : {}) });
+      // (the browser opens the picker where the last file with the same id was saved: pictures and videos each in their last folder)
+      const id = /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(name) ? 'illuminator-video' : 'illuminator-render';
+      file = await window.showSaveFilePicker({ id, suggestedName: name, ...(ext ? { types: [{ description: ext.slice(1).toUpperCase(), accept: { [blob.type || 'application/octet-stream']: [ext] } }] } : {}) });
     } catch (err) {
       if (err && err.name === 'AbortError') return null;
       throw err;

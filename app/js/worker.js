@@ -32,7 +32,7 @@ import { normalizeGrid, measureGrid, calibrateGrid, lensCenters, lensCenter, toL
 import { lensletGpu } from './gpu/lenslet.js';
 import {
   buildSampler, renderView, makeDevelopParams, apertureSamples, refocus,
-  colorMatrix, autoExposure, toneMap, sensorToOutput, viewSizes,
+  colorMatrix, autoExposure, toneMap, sensorToOutput, viewSizes, RESOLUTIONS,
   clipTrust,
 } from './core/render.js';
 import { makeSyntheticLfr } from './core/synthetic.js';
@@ -956,7 +956,8 @@ function summary() {
       processed: { kind: pp.kind, source: pp.source, count: pp.images.length, hasDepth: pp.hasDepth, canDrag: pp.canDrag, ...(pp.source === 'l16' ? { hires: true, native: [pp.width * 2, pp.height * 2] } : {}), ...(pp.levels ? { levelWidths: pp.levels.map((l) => l.width) } : {}) },
       width: pp.width,
       height: pp.height,
-      sizes: { 1: [pp.width, pp.height], 1.5: [pp.width, pp.height], 2: [pp.width, pp.height] },
+      // (the Resolutions below 1 reduce the picture; above, it is shown at its size)
+      sizes: Object.fromEntries(RESOLUTIONS.map((k) => [k, pp.scaledSize(k)])),
       radius: pp.radius,
       settings: state.settings,
       fringeAuto: state.fringeAuto,
@@ -976,7 +977,7 @@ function summary() {
     height: sampler.outH,
     // View size at each Resolution setting, and full resolution size at each
     // Scale (as renderSuperRes computes it).
-    sizes: viewSizes(lf.grid, cam, [1, 1.5, 2]),
+    sizes: viewSizes(lf.grid, cam, RESOLUTIONS),
     stillSizes: Object.fromEntries([2, 3, 4].map((k) => [k, [
       Math.floor((sampler.outW / state.settings.detail) * k),
       Math.floor((sampler.outH / state.settings.detail) * k),
@@ -1260,9 +1261,10 @@ async function open({ id, bytes, synthetic, userDepth = null, depthCache = null,
 // Animation frames along `path`: [{ u, v }] with the shared focus, aperture
 // and blur, or with any of them per frame ({ u, v, alpha, aperture, dof },
 // for keyframed animations).
-async function frames({ id, job, path, alpha = 0, aperture = 0, dof = 0, bokeh, holes = false }) {
+// `fit` (a processed photo): the share of the picture's size the video needs (below 1: made that much smaller, not larger than the video).
+async function frames({ id, job, path, alpha = 0, aperture = 0, dof = 0, bokeh, holes = false, fit = 1 }) {
   const list = path.map((f) => ({ u: f.u, v: f.v, alpha: f.alpha ?? alpha, aperture: f.aperture ?? aperture, dof: f.dof ?? dof, bokeh: f.bokeh ?? bokeh, masks: f.masks || null, color: f.color || null }));
-  if (state.pp) return processedFrames({ id, job, kind: 'frames', list, holes });
+  if (state.pp) return processedFrames({ id, job, kind: 'frames', list, holes, fit });
   requireRaw();
   state.jobs.frames = job;
   if (list.some((f) => f.aperture > 0) && !(await ensureRefocusViews(id))) return { cancelled: true };
@@ -1509,8 +1511,8 @@ async function withDepthOfField(id, rgb, w, h, alpha, dof, scale = 1, bokeh = {}
   }), w, h, fx, state.dev.clip);
 }
 
-async function refocusFrames({ id, job, alphas, u, v, aperture, dof = 0, bokeh }) {
-  if (state.pp) return processedFrames({ id, job, kind: 'refocus', list: alphas.map((alpha) => ({ u, v, alpha, aperture, dof, bokeh })) });
+async function refocusFrames({ id, job, alphas, u, v, aperture, dof = 0, bokeh, fit = 1 }) {
+  if (state.pp) return processedFrames({ id, job, kind: 'refocus', fit, list: alphas.map((alpha) => ({ u, v, alpha, aperture, dof, bokeh })) });
   requireRaw();
   state.jobs.refocus = job;
   if (!(await ensureRefocusViews(id))) return { cancelled: true };
@@ -4470,9 +4472,19 @@ function processedBlur({ aperture = 0, dof = 0 }) {
 // Nothing after it writes into it (each stage makes its own output). Keyed by the photo and by everything the picture depends on.
 let processedBuilt = null;
 
+// The picture a view or frame is made from: at the Resolution (Render Settings > Quality; below 1 a reduced copy, ProcessedPicture.scaledTo), then the kept smaller
+// copy that the zoom needs (`maxWidth`). `fit` (an animation's frames): the share of that size the video needs, below 1 a smaller picture still.
+// (a Light L16 photo has a Resolution of its own, for its final render: its views are not reduced, but its frames are made from the smallest kept copy the video fits)
+function processedLevel(maxWidth, fit = 1) {
+  const f = fit > 0 && fit < 1 ? fit : 1;
+  if (state.pp.source === 'l16') return state.pp.levelFor(f < 1 ? Math.ceil(state.pp.width * f) : maxWidth);
+  const pp = state.pp.scaledTo(Math.min(1, state.settings.detail || 1) * f);
+  return pp === state.pp ? pp.levelFor(maxWidth) : pp;
+}
+
 function processedPixels(params, { reuse = false } = {}) {
   // (a Light L16 photo: the size that the zoom needs, params.maxWidth)
-  const pp = state.pp.levelFor(params.maxWidth);
+  const pp = processedLevel(params.maxWidth, params.fit);
   let rgb;
   const key = reuse ? JSON.stringify(params) : null;
   if (reuse && processedBuilt && processedBuilt.pp === pp && processedBuilt.key === key) rgb = processedBuilt.rgb;
@@ -4502,7 +4514,7 @@ function blendViewsOnGpu(pp, u, v, lambda) {
 function processedGpu(params, message) {
   const gpu = state.gpu;
   if (!gpu || !state.pp || debugFlags().noProcessedGpu) return false;
-  const pp = state.pp.levelFor(params.maxWidth);
+  const pp = processedLevel(params.maxWidth, params.fit);
   const { width: w, height: h } = pp;
   const u = params.u || 0;
   const v = params.v || 0;
@@ -4591,7 +4603,7 @@ function processedOnGpu(params, message) {
 
 async function processedView({ id, holes, ...params }) {
   {
-    const level = state.pp.levelFor(params.maxWidth);
+    const level = processedLevel(params.maxWidth);
     const unseen = holes ? level.holes(params.u || 0, params.v || 0) : null;
     if (processedOnGpu(params, { id, type: 'result', ...(unseen ? { holes: unseen } : {}) })) return undefined;
   }
@@ -4602,12 +4614,14 @@ async function processedView({ id, holes, ...params }) {
   return undefined;
 }
 
-async function processedFrames({ id, job, list, kind, holes = false }) {
+async function processedFrames({ id, job, list: asked, kind, holes = false, fit = 1 }) {
   state.jobs[kind] = job;
+  // (each frame at the size the video needs, processedLevel)
+  const list = fit < 1 ? asked.map((f) => ({ ...f, fit })) : asked;
   for (let i = 0; i < list.length; i++) {
     if (state.jobs[kind] !== job) return { cancelled: true };
     {
-      const level = state.pp.levelFor(list[i].maxWidth);
+      const level = processedLevel(list[i].maxWidth, list[i].fit);
       const unseen = holes ? level.holes(list[i].u || 0, list[i].v || 0) : null;
       if (processedOnGpu(list[i], { id, type: 'frame', index: i, ...(unseen ? { holes: unseen } : {}) })) {
         await tick();

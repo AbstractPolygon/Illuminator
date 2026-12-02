@@ -101,6 +101,64 @@ function toLinear(rgba, n) {
   return out;
 }
 
+// RGBA bytes (w x h) reduced to W x H (each no larger): each pixel the average of the area of the picture it covers, partly covered pixels weighed by how much.
+export function reducePicture(src, w, h, W, H) {
+  // (the weights along one side: for each output position, the first source position and the share of each source position after it)
+  const spans = (n, N) => {
+    const step = n / N;
+    return Array.from({ length: N }, (_, i) => {
+      const a = i * step;
+      const b = Math.min(n, a + step);
+      const first = Math.floor(a);
+      const weights = [];
+      for (let s = first; s < b; s++) weights.push((Math.min(b, s + 1) - Math.max(a, s)) / step);
+      return { first, weights };
+    });
+  };
+  const xs = spans(w, W);
+  const ys = spans(h, H);
+  // (across first, into a row of W pixels for each source row, then down)
+  const rows = new Float32Array(W * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < W; x++) {
+      const { first, weights } = xs[x];
+      const o = 4 * (y * W + x);
+      for (let j = 0; j < weights.length; j++) {
+        const s = 4 * (y * w + first + j);
+        const f = weights[j];
+        rows[o] += src[s] * f;
+        rows[o + 1] += src[s + 1] * f;
+        rows[o + 2] += src[s + 2] * f;
+        rows[o + 3] += src[s + 3] * f;
+      }
+    }
+  }
+  const out = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    const { first, weights } = ys[y];
+    for (let x = 0; x < W; x++) {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      for (let j = 0; j < weights.length; j++) {
+        const s = 4 * ((first + j) * W + x);
+        const f = weights[j];
+        r += rows[s] * f;
+        g += rows[s + 1] * f;
+        b += rows[s + 2] * f;
+        a += rows[s + 3] * f;
+      }
+      const o = 4 * (y * W + x);
+      out[o] = Math.round(r);
+      out[o + 1] = Math.round(g);
+      out[o + 2] = Math.round(b);
+      out[o + 3] = Math.round(a);
+    }
+  }
+  return out;
+}
+
 export class ProcessedPicture {
   // images: [{ width, height, data (RGBA bytes), lambda?, u?, v? }], all one
   // size. depth: decodeDepth() result or null. pitchRatio: image pixels per
@@ -200,6 +258,46 @@ export class ProcessedPicture {
       }
     }
     this.depth = { ...d, lambda: lambda || smoothDepth(d.lambda, d.width, d.height, guide, { amount }) };
+  }
+
+  // The picture at `k` (below 1) times its size, for Render Settings > Resolution: views and animation frames made from it take less time. A kept smaller copy
+  // (levels) of that size is used as it is; otherwise the pictures are reduced (each pixel the average of the area it covers) and the depth map is shared (it is read
+  // by position), with k times the pixels of shift per lambda. This picture itself for k of 1 or more.
+  scaledTo(k) {
+    if (!(k > 0 && k < 1)) return this;
+    const kept = this.keptLevel(k);
+    if (kept) return kept;
+    const [width, height] = this.scaledSize(k);
+    if (!this.reduced || this.reduced.width !== width || this.reduced.height !== height) {
+      this.reduced = {
+        width,
+        height,
+        images: this.images.map((img) => ({ width, height, data: reducePicture(img.data, this.width, this.height, width, height), lambda: img.lambda, u: img.u, v: img.v })),
+        copy: null,
+      };
+    }
+    const r = this.reduced;
+    if (!r.copy || r.copy.depth !== this.depth) {
+      const copy = new ProcessedPicture({ kind: this.kind, source: this.source, images: r.images });
+      copy.pxPerLambda = this.pxPerLambda * (width / this.width);
+      for (const key of ['depth', 'depthOriginal', 'model', 'mixed', 'smoothing', 'lambdaRange', 'radius', 'veil']) if (this[key] !== undefined) copy[key] = this[key];
+      r.copy = copy;
+    }
+    return r.copy;
+  }
+
+  // The size scaledTo(k) gives: [width, height].
+  scaledSize(k) {
+    if (!(k > 0 && k < 1)) return [this.width, this.height];
+    const kept = this.keptLevel(k);
+    // (rounded up: a picture made for a video's size is never smaller than it)
+    return kept ? [kept.width, kept.height] : [Math.max(1, Math.ceil(this.width * k - 1e-6)), Math.max(1, Math.ceil(this.height * k - 1e-6))];
+  }
+
+  keptLevel(k) {
+    const width = Math.round(this.width * k);
+    const height = Math.round(this.height * k);
+    return (this.levels && this.levels.find((l) => l !== this && Math.abs(l.width - width) <= 1 && Math.abs(l.height - height) <= 1)) || null;
   }
 
   get canDrag() {

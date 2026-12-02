@@ -56,6 +56,8 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
       kind,
       look,
       videoSettings,
+      // (Render Settings > Quality > Resolution as it is now, for every job: the size its picture or video frames are made at)
+      resolution: $('detail').value,
       photoId: photo.id,
       name: photo.name,
       edits,
@@ -92,7 +94,8 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
         }
         spec.animation = lent;
       }
-      queue.add(spec, { kind, title: spec.name });
+      // (titled by the photo without its file's extension: what is made is a picture or a video in the format the card shows, named like the photo)
+      queue.add(spec, { kind, title: String(spec.name || '').replace(/\.[^.]+$/, '') || spec.name });
     });
     if (skipped) showNotice(tr('some_photos_have_no_animation'), tr('skipped_of_value_value2_animation_turned', { skipped, value: photos.length, value2: photos.length === 1 ? tr('photo_has_2') : tr('photos_have_2'), value3: skipped === 1 ? tr('it') : tr('them') }));
   }
@@ -186,9 +189,9 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
       const inputs = depthInputs ? await depthInputs(photo).catch(() => null) : null;
       await api.open(photo.name, bytes, { edits: job.spec.edits, sidecar, userDepth: inputs && inputs.userDepth, depthCache: inputs && inputs.depthCache });
       // The look goes on top of the photo's settings (or, for a photo never edited here, of the ones Lytro Desktop made).
-      if (job.spec.videoSettings) {
+      if (job.spec.videoSettings || job.spec.resolution) {
         const cur = api.getEdits();
-        await api.setEdits({ ...cur, rendering: { ...(cur.rendering || {}), ...job.spec.videoSettings } });
+        await api.setEdits({ ...cur, rendering: { ...(cur.rendering || {}), ...(job.spec.videoSettings || {}), ...(job.spec.resolution ? { detail: job.spec.resolution } : {}) } });
       }
       if (job.spec.animation) await api.setEdits({ ...api.getEdits(), animation: job.spec.animation });
       if (job.spec.look) await api.setEdits(applyLookToEdits(api.getEdits(), job.spec.look));
@@ -388,7 +391,8 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
   }
 
   async function chooseFolder() {
-    const chosen = await chooseOutputFolder();
+    // (the queue's folder only: Save and Export keep to Save to's setting)
+    const chosen = await chooseOutputFolder({ use: false });
     render();
     return chosen;
   }

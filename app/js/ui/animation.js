@@ -2,8 +2,10 @@
 import { valueAt, frameCount } from '../core/keyframes.js';
 import { toImageData } from '../engine.js';
 import { tr } from '../i18n.js';
+import { videoFrame } from '../core/video-format.js';
+import { setHook } from '../core/debugflags.js';
 
-export function initAnimation({ cameraParams, $, keyframeFrames, liveFraming, state, viewReach, engine, withPivotZoom, pivotFor, combineMotion, showProgress, hideProgress, draw, showError, cancelSharp, setFullRes, updatePreviewStatus, canRender, previewMirror, updatePlayhead, setDepthShown, showPlayIcon, previewAt }) {
+export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, keyframeFrames, liveFraming, state, viewReach, engine, withPivotZoom, pivotFor, combineMotion, showProgress, hideProgress, draw, showError, cancelSharp, setFullRes, updatePreviewStatus, canRender, previewMirror, updatePlayhead, setDepthShown, showPlayIcon, previewAt }) {
 
   function pathPoint(kind, t) {
     const a = 2 * Math.PI * t;
@@ -96,15 +98,38 @@ export function initAnimation({ cameraParams, $, keyframeFrames, liveFraming, st
     return small;
   }
 
-  function ensureAnimation() {
+  // The share of a processed photo's picture (at the Resolution) that the video needs: its frames are made no larger than the video (Render Settings > Video > Size),
+  // through the crop and with the animation's largest zoom, so they are not made large only to be reduced. 1 for a raw photo (its Resolution sets the frames' size)
+  // and with As rendered.
+  function videoFit(pivots) {
+    const info = state.info;
+    if (!info || !info.processed || !info.sizes) return 1;
+    const k = info.processed.source === 'l16' ? 1 : Math.min(1, +$('detail').value || 1);
+    const made = info.sizes[k] || info.sizes[1];
+    if (!made) return 1;
+    const [w, h] = shownSize(made[0], made[1]);
+    const frame = videoFrame($('video-size').value, w, h);
+    const zoom = Math.max(1, ...pivots.map((p) => (p && p.zoom) || 1));
+    return Math.min(1, (frame.width / frame.crop.w) * zoom);
+  }
+
+  // The animation's request with the frames' size (videoFit), its frames' pivots and the key its rendered frames are kept under.
+  function fittedRequest() {
     const req = animationRequest();
+    const pivots = framePivotsOf(req);
+    const fit = videoFit(pivots);
+    if (fit < 1) req.args = { ...req.args, fit };
+    return { req, pivots, key: JSON.stringify([req.type, req.args, previewDivisor()]) };
+  }
+
+  function ensureAnimation() {
+    const { req, pivots, key } = fittedRequest();
     const div = previewDivisor();
-    const key = JSON.stringify([req.type, req.args, div]);
     if (key === state.animKey) return state.animDone;
     engine.cancel(req.kind === 'frames' ? 'refocus' : 'frames');
     state.animKey = key;
     state.frames = new Array(req.type === 'frames' ? req.args.path.length : req.args.alphas.length);
-    state.framePivots = framePivotsOf(req);
+    state.framePivots = pivots;
     // Zoomed frames are drawn into a canvas this much larger, so the zoom is
     // resampled once (straight to the screen) instead of blown up twice.
     state.frameScale = Math.min(3, Math.max(1, ...state.framePivots.map((p) => (p && p.zoom) || 1)));
@@ -119,6 +144,7 @@ export function initAnimation({ cameraParams, $, keyframeFrames, liveFraming, st
       onFrame: async (msg) => {
         hideProgress();
         if (state.animKey !== key) return;
+        setHook('animFrameSize', msg.bitmap ? [msg.bitmap.width, msg.bitmap.height] : [msg.width, msg.height]); // for tests: the size the frames are made at
         state.frames[msg.index] = await previewFrame(msg, div);
         if (state.showingFrames && msg.index === state.index) {
           showFrame(msg.index);
@@ -284,8 +310,7 @@ export function initAnimation({ cameraParams, $, keyframeFrames, liveFraming, st
   // The preview's frames are all rendered for the animation as it is now (Render preview, or a play that rendered them).
   function previewRendered() {
     if (!state.animKey || !state.frames.length || !state.frames.every(Boolean)) return false;
-    const req = animationRequest();
-    return state.animKey === JSON.stringify([req.type, req.args, previewDivisor()]);
+    return state.animKey === fittedRequest().key;
   }
 
   // Play without a rendered preview: the playhead moves at the frame rate and each moment is shown the way the slider shows it (the live view for keyframes,
