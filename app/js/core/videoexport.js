@@ -4,10 +4,11 @@
 // A video needs at least two pictures: one frame is a still, not an animation.
 export const MIN_VIDEO_FRAMES = 2;
 
-// The frame numbers in the order they are recorded. A loop plays forward twice; ping-pong goes forward and back, without repeating the two end frames at the turns.
+// The frame numbers in the order they are recorded: the animation once (a player loops it); ping-pong goes forward and back, without repeating the two end
+// frames at the turns, so it loops without a stutter.
 export function playOrder(count, loop) {
   const forward = Array.from({ length: count }, (_, i) => i);
-  return loop === 'pingpong' ? [...forward, ...[...forward].reverse().slice(1, -1)] : [...forward, ...forward];
+  return loop === 'pingpong' ? [...forward, ...[...forward].reverse().slice(1, -1)] : forward;
 }
 
 // The time of frame `i` in the animation (seconds), and the frame a time (a keyframe's) falls on. Round trips for whole frames at any rate, 30000/1001 included.

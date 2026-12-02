@@ -34,11 +34,11 @@ test('a zero-length animation is one frame, which is not enough for a video', ()
   assert.deepEqual(playOrder(0, 'loop'), []);
 });
 
-test('play order: a loop is forward twice; ping-pong does not repeat the end frames', () => {
-  assert.deepEqual(playOrder(3, 'loop'), [0, 1, 2, 0, 1, 2]);
+test('play order: the animation once; ping-pong forward and back, without repeating the end frames', () => {
+  assert.deepEqual(playOrder(3, 'loop'), [0, 1, 2]);
   assert.deepEqual(playOrder(4, 'pingpong'), [0, 1, 2, 3, 2, 1]);
   assert.deepEqual(playOrder(2, 'pingpong'), [0, 1]);
-  assert.deepEqual(playOrder(3, undefined), [0, 1, 2, 0, 1, 2]);
+  assert.deepEqual(playOrder(3, undefined), [0, 1, 2]);
 });
 
 test('frameWait: on the beat, never negative', () => {
@@ -57,7 +57,7 @@ test('recordFrames emits every frame once, in order, on the beat', async () => {
   const times = [];
   const order = playOrder(3, 'loop');
   const r = await recordFrames(order, { fps: 30000 / 1001, now: c.now, sleep: c.sleep, prepare: async (n, i) => i, emit: (v, n) => times.push([n, v, c.now()]) });
-  assert.deepEqual(r, { cancelled: false, emitted: 6 });
+  assert.deepEqual(r, { cancelled: false, emitted: 3 });
   assert.deepEqual(times.map((x) => x[1]), order);
   times.forEach(([n, , t]) => assert.ok(Math.abs(t - (n * 1001) / 30) < 1e-6));
 });
