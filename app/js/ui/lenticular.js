@@ -135,7 +135,7 @@ export function initLenticular({ $, state, engine, cameraParams, eyeParams, with
     return c;
   }
 
-  // Camera > Perspective > Fill with AI: the parts of a view past the lens's opening that no view saw, painted by MI-GAN (core/fillmodel.js) instead of the quick fill.
+  // Camera > Perspective > Fill with AI: the parts of a view past the lens's opening that no view saw, painted by the fill model (core/fillmodel.js) instead of the quick fill.
   const aiFill = () => $('view-fill').checked && !$('view-fill').disabled;
   async function filled(img, holes, i, n) {
     if (!aiFill() || !hasHoles(holes)) return img;

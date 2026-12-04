@@ -132,3 +132,19 @@ test('pan on a cropped picture slides the crop window across the frame, its size
   nearPt(apply(invert(panned.matrix), 0, 0), [600, 150]);
   nearPt(apply(invert(still.matrix), 0, 0), [300, 150]);
 });
+
+test("the animation's pan moves the zoomed picture as it is shown, on a turned or mirrored photo too", () => {
+  // (unturned: the same as a shift of the picture, as it was)
+  const a = geometry(600, 400, { zoom: 2, panShift: [-0.2, 0.1] });
+  const b = geometry(600, 400, { zoom: 2, shift: [-0.2, 0.1] });
+  nearPt(apply(a.matrix, 123, 45), apply(b.matrix, 123, 45));
+  // (a pan to the right, negative panShift x, moves the picture left on screen whatever the orientation: the middle goes left, not up or down)
+  for (const orientation of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const still = geometry(600, 400, { orientation, zoom: 2 });
+    const moved = geometry(600, 400, { orientation, zoom: 2, panShift: [-0.2, 0] });
+    const [x0, y0] = apply(still.matrix, 300, 200);
+    const [x1, y1] = apply(moved.matrix, 300, 200);
+    assert.ok(x1 < x0 - 1, `orientation ${orientation}: ${x0} -> ${x1}`);
+    near(y1, y0);
+  }
+});

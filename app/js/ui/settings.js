@@ -3,7 +3,7 @@ import { native, pickFolder, openCalibrationFile, outputInit, outputMode, setOut
 import { groupPhotos } from '../library/scan.js';
 import { listCalibrations, loadCalibration, removeCalibration, importCalibration } from '../core/calibration.js';
 import { DEPTH_MODELS, downloadDepthModel, removeDepthModel, depthModelState, depthModelMethod } from '../core/depthmodels.js';
-import { FILL_MODEL, downloadFillModel, removeFillModel, fillModelState } from '../core/fillmodel.js';
+import { FILL_MODELS, downloadFillModel, removeFillModel, fillModelState, activeFillModel, setFillModelChoice } from '../core/fillmodel.js';
 import { aiUpscaleAvailable } from '../core/aiupscale.js';
 import { UPSCALE_MODELS, modelState, downloadModel, SHARPEN_MODELS, removeModel, modelMethod, sharpenMethod } from '../core/upscalemodels.js';
 import { setMemoryLimits } from '../core/memorybudget.js';
@@ -230,47 +230,64 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
   }
   refreshDepthModels().catch(() => {});
 
-  // Settings > Fill model (core/fillmodel.js): ticking downloads MI-GAN, unticking deletes it; while it is downloaded, Camera > Perspective > Fill with AI can be turned on.
+  // Settings > Fill model (core/fillmodel.js): ticking a model downloads it, unticking deletes it; while one is downloaded, Camera > Perspective > Fill with AI can be
+  // turned on. With both, "Use" says which one fills.
   let fillModelBusy = false;
   async function refreshFillModel() {
     const list = $('fill-model-list');
     if (!list.children.length) {
-      const row = document.createElement('label');
-      row.className = 'check model-row';
-      const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
-      box.dataset.model = FILL_MODEL.id;
-      const text = document.createElement('span');
-      text.textContent = tr('name_note_value_mb', { name: FILL_MODEL.name, note: FILL_MODEL.note, value: Math.round(FILL_MODEL.size / 1e6) });
-      const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
-      row.append(box, text, status);
-      list.append(row);
-      box.onchange = async () => {
-        if (fillModelBusy) {
-          box.checked = !box.checked;
-          return;
-        }
-        fillModelBusy = true;
-        box.disabled = true;
-        try {
-          if (box.checked) {
-            status.textContent = tr('downloading_0');
-            await downloadFillModel((p) => { status.textContent = tr('downloading_value', { value: Math.round(p * 100) }); });
-          } else {
-            await removeFillModel();
+      for (const model of FILL_MODELS) {
+        const row = document.createElement('label');
+        row.className = 'check model-row';
+        const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
+        box.dataset.model = model.id;
+        const text = document.createElement('span');
+        text.textContent = tr('name_note_value_mb', { name: model.name, note: model.note, value: Math.round(model.size / 1e6) });
+        const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
+        row.append(box, text, status);
+        list.append(row);
+        box.onchange = async () => {
+          if (fillModelBusy) {
+            box.checked = !box.checked;
+            return;
           }
-          status.textContent = '';
-        } catch (err) {
-          box.checked = false;
-          status.textContent = err && err.message ? err.message : String(err);
-        }
-        fillModelBusy = false;
-        await refreshFillModel();
-      };
+          fillModelBusy = true;
+          box.disabled = true;
+          try {
+            if (box.checked) {
+              status.textContent = tr('downloading_0');
+              await downloadFillModel((p) => { status.textContent = tr('downloading_value', { value: Math.round(p * 100) }); }, model);
+              // (the model just downloaded is the one used)
+              setFillModelChoice(model.id);
+            } else {
+              await removeFillModel(model);
+            }
+            status.textContent = '';
+          } catch (err) {
+            box.checked = false;
+            status.textContent = err && err.message ? err.message : String(err);
+          }
+          fillModelBusy = false;
+          await refreshFillModel();
+        };
+      }
+      const use = $('fill-model-use');
+      use.onchange = () => setFillModelChoice(use.value);
     }
-    const have = (await fillModelState()) === 'ready';
-    const box = list.querySelector(`input[data-model="${FILL_MODEL.id}"]`);
-    box.checked = have;
-    box.disabled = false;
+    const ready = [];
+    for (const model of FILL_MODELS) {
+      const have = (await fillModelState(model)) === 'ready';
+      const box = list.querySelector(`input[data-model="${model.id}"]`);
+      box.checked = have;
+      box.disabled = false;
+      if (have) ready.push(model);
+    }
+    const use = $('fill-model-use');
+    use.replaceChildren(...ready.map((m) => Object.assign(document.createElement('option'), { value: m.id, textContent: m.name })));
+    const active = await activeFillModel();
+    if (active) use.value = active.id;
+    $('fill-model-use-row').hidden = ready.length < 2;
+    const have = ready.length > 0;
     $('view-fill').disabled = !have;
     // (a preference kept in this browser, not a photo's edit)
     let wanted = false;
@@ -301,7 +318,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       { title: tr('depth_models'), where: tr('camera_depth_depth_method'), items: DEPTH_MODELS.map((m) => ({ m, have: () => depthModelState(m), get: (p) => downloadDepthModel(m, p) })), refresh: refreshDepthModels },
       { title: tr('upscaling_models'), where: tr('render_settings_upscaling_method'), gpu: true, items: UPSCALE_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshUpscaleModels },
       { title: tr('sharpening_models'), where: tr('render_settings_upscaling_sharpening_model'), gpu: true, items: SHARPEN_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshSharpenModels },
-      { title: tr('fill_model'), where: tr('camera_perspective_fill_with_ai'), items: [{ m: FILL_MODEL, have: () => fillModelState(), get: (p) => downloadFillModel(p) }], refresh: refreshFillModel },
+      { title: tr('fill_model'), where: tr('camera_perspective_fill_with_ai'), items: FILL_MODELS.map((m) => ({ m, have: () => fillModelState(m), get: (p) => downloadFillModel(p, m) })), refresh: refreshFillModel },
     ];
     const rows = [];
     for (const g of groups) {

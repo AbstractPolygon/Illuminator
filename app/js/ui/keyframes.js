@@ -44,7 +44,8 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
     { id: 'cam-tilt', name: tr('tilt'), tracks: ['tilt', 'tiltRotation'], when: () => $('tilt-on').checked },
     { id: 'cam-perspective', name: tr('perspective'), tracks: ['view', 'pivot'] },
     // The shape's settings show (and count) while their sliders do (the bokeh shape decides which).
-    { id: 'cam-bokeh', name: tr('bokeh'), tracks: ['bokehBlades', 'bokehPoints', 'bokehInner', 'bokehWidth', 'bokehOval', 'bokehRotation', 'bokehOnion', 'bokehIrregular', 'bokehRingBlur', 'bokehWarp', 'bokehSpots', 'bokehCat', 'bokehSwirl', 'bokehEdge', 'bokehEdgeFB', 'bokehBubble', 'bokehHole', 'bokehFringe', 'bokehHot', 'bokehGrain', 'bokehDiffraction', 'bokehStreak', 'bokehStreakLen', 'bokehStreakThreshold', 'bokehStar', 'bokehSpikes', 'bokehGhosts', 'bokehFog', 'bokehDirt', 'bokehSize', 'highlights'] },
+    // (Bokeh's sliders are in the Optics panel: its group is under Optics)
+    { id: 'cam-bokeh', name: tr('bokeh'), optics: true, tracks: ['bokehBlades', 'bokehPoints', 'bokehInner', 'bokehWidth', 'bokehOval', 'bokehRotation', 'bokehOnion', 'bokehIrregular', 'bokehRingBlur', 'bokehWarp', 'bokehSpots', 'bokehCat', 'bokehSwirl', 'bokehEdge', 'bokehEdgeFB', 'bokehBubble', 'bokehHole', 'bokehFringe', 'bokehHot', 'bokehGrain', 'bokehDiffraction', 'bokehStreak', 'bokehStreakLen', 'bokehStreakThreshold', 'bokehOuter', 'bokehStar', 'bokehSpikes', 'bokehGhosts', 'bokehFog', 'bokehDirt', 'bokehSize', 'highlights'] },
   ];
 
   // The Animation panel's tracks, by what is animated: Framing with
@@ -105,19 +106,22 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       groups.push({ id, name, sections: true, tracks: subs.filter((g) => !g.off).flatMap((g) => g.tracks) }, ...subs.map((g) => ({ ...g, parent: id })));
     };
     // A setting's track shows (and counts) while its slider can be used.
-    const settingSection = (panel) => section(panel.id, panel.name, panel.subs.map((sub) => ({
+    // (`first`: groups of camera tracks whose sliders sit in the panel, before its other sliders)
+    const settingSection = (panel, first = []) => section(panel.id, panel.name, [...first, ...panel.subs.map((sub) => ({
       id: sub.id, name: sub.name, tracks: sub.tracks.filter((k) => !settingControl(k).matches(':disabled')),
-    })).filter((sub) => sub.tracks.length));
+    }))].filter((sub) => sub.tracks.length));
+    // A camera section's tracks while they can be used.
+    const cameraSection = (sec) => ({ id: sec.id, name: sec.name, tracks: sec.tracks.filter((k) => (k !== 'pivot' || $('pivot-on').checked) && !(BOKEH_TRACK_ROWS[k] && $(BOKEH_TRACK_ROWS[k]).closest('[hidden]'))) });
     const [processPanel, opticsPanel] = settingPanels();
     // In the sidebar's order.
     if (mode === 'keyframes') {
       section('camera', tr('camera'), CAMERA_SECTIONS
-        .filter((sec) => !sec.when || sec.when())
-        .map((sec) => ({ id: sec.id, name: sec.name, tracks: sec.tracks.filter((k) => (k !== 'pivot' || $('pivot-on').checked) && !(BOKEH_TRACK_ROWS[k] && $(BOKEH_TRACK_ROWS[k]).closest('[hidden]'))) })));
+        .filter((sec) => !sec.optics && (!sec.when || sec.when()))
+        .map(cameraSection));
       settingSection(processPanel);
       // `off`: a disabled adjustment, whose keyframes the editor hides.
       section('local', tr('local_adjustments'), getMasks().map((m, i) => ({ id: m.id, name: m.name || maskLabel(m, i), off: !m.on, tracks: maskAttrs(m).map((a) => `mask:${m.id}:${a}`) })));
-      settingSection(opticsPanel);
+      settingSection(opticsPanel, CAMERA_SECTIONS.filter((sec) => sec.optics).map(cameraSection));
     }
     section('animation', tr('animation'), ANIMATION_SECTIONS.filter((sec) => sec.mode === mode).map((sec) => ({ id: sec.id, name: sec.name, tracks: sec.tracks })));
     for (const g of groups) for (const k of g.tracks) if (!state.anim.tracks[k]) state.anim.tracks[k] = [];
@@ -141,6 +145,8 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
     'frame-zoom': ['zoom'], 'frame-pan-x': ['panX'], 'frame-pan-y': ['panY'],
     amount: ['amount'], near: ['near'], far: ['far'],
   };
+  // (sliders with a camera track of their own: their keyframes go to that track, which the renderer reads, never to a setting track)
+  const CAMERA_CONTROLS = new Set(Object.keys(KEY_CONTROLS));
   // Settings of the selected local adjustment: control id -> attribute.
   const KEY_MASK_CONTROLS = {
     'mx-strength': 'strength', 'mr-x': 'x', 'mr-y': 'y', 'mr-w': 'w', 'mr-h': 'h', 'mr-feather': 'feather',
@@ -240,7 +246,7 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
         return {
           id: `set-${keyId(h3.dataset.t)}`,
           name,
-          tracks: [...sub.querySelectorAll('input[type=range]')].filter((el) => el.closest('label')).map((el) => `set:${el.id}`),
+          tracks: [...sub.querySelectorAll('input[type=range]')].filter((el) => el.closest('label') && !CAMERA_CONTROLS.has(el.id)).map((el) => `set:${el.id}`),
         };
       }).filter((sub) => sub.tracks.length) : [];
       return { id: key, name: title, subs };
@@ -415,6 +421,16 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       state.anim.length = Math.max(1, (raw.length - 1) * 2);
     } else {
       state.anim = parseAnimation($('anim-keys').value);
+      // (keyframes an earlier version put on a setting track of a slider that has a camera track: moved to the camera track, which the renderer reads)
+      let moved = false;
+      for (const [k, id] of Object.entries(TRACK_SLIDERS)) {
+        const old = state.anim.tracks[`set:${id}`];
+        if (!old) continue;
+        if (old.length && !(state.anim.tracks[k] && state.anim.tracks[k].length)) state.anim.tracks[k] = old;
+        delete state.anim.tracks[`set:${id}`];
+        moved = true;
+      }
+      if (moved) $('anim-keys').value = JSON.stringify(state.anim);
     }
     clearSelection();
     showAnimationLength();
@@ -433,10 +449,11 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   }
 
   // Zoom (1..3) and pan (-1..1 each way) -> a picture shift and zoom.
-  // Pan moves the zoomed picture within its room, and on a cropped picture also the crop window across the picture (core/geometry.js panCrop).
+  // Pan moves the zoomed picture within its room, and on a cropped picture also the crop window across the picture (core/geometry.js panCrop); both as the
+  // picture is shown (`panShift`, applied after the picture is turned), so a turned photo pans the way the screen does.
   function framing(zoom, panX, panY) {
     const room = (1 - 1 / zoom) / 2;
-    return { shift: [-panX * room, -panY * room], zoom, pan: [panX, panY] };
+    return { shift: [0, 0], panShift: [-panX * room, -panY * room], zoom, pan: [panX, panY] };
   }
 
   // Zoom and pan set from keyframes, as they were, finer than their sliders' steps (Zoom moves in 5%): the live picture (the slider, a play before
@@ -455,7 +472,8 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   function combineMotion(a, b) {
     if (!a) return b;
     if (!b) return a;
-    return { shift: [a.shift[0] + b.shift[0], a.shift[1] + b.shift[1]], zoom: a.zoom * b.zoom, pan: b.pan || a.pan || null };
+    const ps = (m) => m.panShift || [0, 0];
+    return { shift: [a.shift[0] + b.shift[0], a.shift[1] + b.shift[1]], panShift: [ps(a)[0] + ps(b)[0], ps(a)[1] + ps(b)[1]], zoom: a.zoom * b.zoom, pan: b.pan || a.pan || null };
   }
 
   function currentValue(k) {

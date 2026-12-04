@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('lytroNative', {
   writeOutput: (folder, name, bytes) => ipcRenderer.invoke('write-output', folder, name, bytes),
   // (a big file in pieces: begin, the parts in order, end)
   saveBegin: (name, folder) => ipcRenderer.invoke('save-begin', name, folder),
+  saveMade: (file, name, folder) => ipcRenderer.invoke('save-made', file, name, folder),
   savePart: (id, bytes) => ipcRenderer.invoke('save-part', id, bytes),
   saveEnd: (id, ok) => ipcRenderer.invoke('save-end', id, ok),
   pickFolder: (title, opts) => ipcRenderer.invoke('pick-folder', title, opts),

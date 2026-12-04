@@ -1,7 +1,7 @@
 // Video export through WebCodecs (core/videoencode.js): the frames' colors as standard video YUV (BT.709, video range), and the codec strings tried.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rgbaToI420, pickEncoderConfig, VIDEO_COLOR } from '../app/js/core/videoencode.js';
+import { rgbaToI420, pickEncoderConfig, VIDEO_COLOR, quantizerFor, frameOptions, keyframeEvery } from '../app/js/core/videoencode.js';
 
 test('RGB becomes BT.709 video-range YUV: black 16, white 235, grays without color, colors by the BT.709 matrix', () => {
   const W = 4;
@@ -33,4 +33,28 @@ test('the encoder config: the first codec string the browser takes, the containe
   assert.equal(await pickEncoderConfig('webm', 'h264', size, only(['avc1.640034'])), null, 'H.264 does not go in WebM');
   assert.equal(await pickEncoderConfig('mp4', 'vp8', size, only(['vp8'])), null, 'VP8 does not go in MP4');
   assert.equal(await pickEncoderConfig('mp4', 'h265', size, async () => { throw new Error('unknown'); }), null);
+});
+
+test('the encoder settings: rate control, constant quality\'s quantizer, the H.264 profile, the encoder, key frames', async () => {
+  const size = { width: 1280, height: 720, fps: 30, bitrate: 8e6 };
+  const any = async () => ({ supported: true });
+  const vbr = await pickEncoderConfig('mp4', 'h264', size, any);
+  assert.deepEqual([vbr.bitrateMode, vbr.bitrate, vbr.hardwareAcceleration], ['variable', 8e6, 'no-preference']);
+  const cbr = await pickEncoderConfig('mp4', 'h264', { ...size, settings: { rate: 'cbr', encoder: 'software' } }, any);
+  assert.deepEqual([cbr.bitrateMode, cbr.hardwareAcceleration], ['constant', 'prefer-software']);
+  const cq = await pickEncoderConfig('mp4', 'h265', { ...size, settings: { rate: 'cq', encoder: 'hardware' } }, any);
+  assert.deepEqual([cq.bitrateMode, cq.bitrate, cq.hardwareAcceleration], ['quantizer', undefined, 'prefer-hardware']);
+  // (each profile tries only its codec strings)
+  for (const [profile, prefix] of [['high', 'avc1.64'], ['main', 'avc1.4d'], ['baseline', 'avc1.42']]) {
+    const tried = [];
+    const c = await pickEncoderConfig('mp4', 'h264', { ...size, settings: { profile } }, async (x) => (tried.push(x.codec), { supported: true }));
+    assert.ok(c.codec.startsWith(prefix) && tried.every((t) => t.startsWith(prefix)), profile);
+  }
+  // (a file the build writes itself takes any codec)
+  assert.equal((await pickEncoderConfig(null, 'h265', size, any)).codec.slice(0, 4), 'hvc1');
+  // constant quality: 100 is the codec's best quantizer, 1 near its worst; the per-frame options name the codec
+  assert.deepEqual([quantizerFor('h264', 100), quantizerFor('h264', 1), quantizerFor('av1', 50)], [0, 50, 32]);
+  assert.deepEqual(frameOptions('h264', { rate: 'cq', quality: 100 }), { avc: { quantizer: 0 } });
+  assert.deepEqual(frameOptions('vp9', { rate: 'vbr' }), {});
+  assert.deepEqual([keyframeEvery(2, 30), keyframeEvery(0, 30), keyframeEvery(1, 23.976)], [60, 1, 24]);
 });

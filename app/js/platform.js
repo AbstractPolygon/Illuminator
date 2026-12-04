@@ -399,6 +399,11 @@ export async function saveRender(blob, name, { batch = false } = {}) {
   await outputInit();
   const mode = outputMode();
   const useFolder = mode === 'folder' || batch;
+  // (a file the desktop app made itself, { madeFile }: moved where the setting says)
+  if (blob && blob.madeFile && native && native.saveMade) {
+    if (batch && !outputDir) throw new Error(tr('no_folder_was_chosen_for_the'));
+    return native.saveMade(blob.madeFile, name, useFolder && outputDir ? outputDir : null);
+  }
   if (useFolder && native && outputDir && native.writeOutput) return inPieces(blob) ? saveInPieces(blob, name, outputDir) : native.writeOutput(outputDir, name, new Uint8Array(await blob.arrayBuffer()));
   if (useFolder && !native && outputHandle) {
     try {

@@ -661,3 +661,35 @@ test('save dialogs open where the last picture or video was saved, each kind in 
   assert.equal(t.calls.dialogs.at(-1)[0].defaultPath, path.join(t.base, 'pictures', 'c.png'));
   await t.cleanup();
 });
+
+test('save-made: a file the app made is moved where the save window says, or into the chosen folder; cancelled, it is deleted; other files are refused', async () => {
+  const t = await setup();
+  const madeDir = path.join(t.base, 'made');
+  await fsp.mkdir(madeDir);
+  const made = (name) => {
+    // (each in its folder, as the app makes them: the empty folder goes with the file)
+    fs.mkdirSync(madeDir, { recursive: true });
+    const f = path.join(madeDir, name);
+    fs.writeFileSync(f, name);
+    t.ipc.madeFiles.add(path.resolve(f));
+    return f;
+  };
+  // the save window: moved there
+  const out = path.join(t.base, 'chosen.mov');
+  t.state.saveResult = { canceled: false, filePath: out };
+  assert.equal(await t.h['save-made'](made('a.mov'), 'a.mov', null), out);
+  assert.equal(fs.readFileSync(out, 'utf8'), 'a.mov');
+  assert.ok(!fs.existsSync(path.join(madeDir, 'a.mov')));
+  // cancelled: deleted
+  t.state.saveResult = { canceled: true };
+  const b = made('b.mov');
+  assert.equal(await t.h['save-made'](b, 'b.mov', null), null);
+  assert.ok(!fs.existsSync(b));
+  // the chosen output folder
+  t.state.dialogResult = { canceled: false, filePaths: [path.join(t.base, 'lib2')] };
+  const folder = await t.h['choose-output-folder']();
+  assert.equal(await t.h['save-made'](made('c.mov'), 'c.mov', folder), path.join(folder, 'c.mov'));
+  await assert.rejects(t.h['save-made'](path.join(t.base, 'secret.txt'), 'x.mov', null), /No such file/);
+  assert.ok(fs.existsSync(path.join(t.base, 'secret.txt')), 'a file the app did not make is left alone');
+  await t.cleanup();
+});

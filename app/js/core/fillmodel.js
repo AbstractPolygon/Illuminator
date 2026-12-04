@@ -4,8 +4,12 @@
 // a 512 x 512 square around the area itself) and returns the picture with the area painted. Run with ONNX Runtime Web (vendored in app/vendor/ort), on the graphics card
 // where WebGPU is, else on the processor (about 2 s for a 700 x 480 picture).
 //
-// The model is not part of the app's download: it is fetched when its box in Settings > Fill model is ticked, from the pinned revision of the repository that publishes it
-// (Hugging Face, by the paper's first author), checked against its size and SHA-256, and kept in the browser's cache until the box is unticked.
+// LaMa (big-lama: Samsung AI Center, Apache 2.0; "Resolution-robust Large Mask Inpainting with Fourier Convolutions", WACV 2022) is the other choice: slower and
+// larger, it fills big areas and repeating patterns better. Its ONNX port works on a 512 x 512 square, so each area is filled from a square around it (with the picture
+// around the area for context), scaled to 512 and back (lamaCrops, fillWithLama).
+//
+// The models are not part of the app's download: each is fetched when its box in Settings > Fill model is ticked, from the pinned revision of the repository that
+// publishes it (Hugging Face), checked against its size and SHA-256, and kept in the browser's cache until the box is unticked. With both, Settings says which is used.
 
 import { loadOrt } from './ortload.js';
 import { sha256Hex } from './upscalemodels.js';
@@ -22,6 +26,39 @@ export const FILL_MODEL = {
   size: 28079181,
   sha256: '6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b',
 };
+export const LAMA_MODEL = {
+  id: 'lama',
+  name: 'LaMa',
+  note: 'Apache 2.0',
+  kind: 'lama',
+  url: 'https://huggingface.co/Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444/lama_fp32.onnx',
+  size: 208044816,
+  sha256: '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6',
+};
+export const FILL_MODELS = [FILL_MODEL, LAMA_MODEL];
+
+// The model Fill with AI uses: the one chosen in Settings > Fill model when it is downloaded, else the first downloaded (LaMa before MI-GAN), or null.
+const CHOICE_KEY = 'illuminator.fillModel';
+export function fillModelChoice() {
+  try {
+    return localStorage.getItem(CHOICE_KEY);
+  } catch {
+    return null;
+  }
+}
+export function setFillModelChoice(id) {
+  try {
+    localStorage.setItem(CHOICE_KEY, id);
+  } catch {
+    // (kept for this visit only)
+  }
+  releaseFillSession();
+}
+export async function activeFillModel() {
+  const ready = [];
+  for (const m of [LAMA_MODEL, FILL_MODEL]) if ((await fillModelState(m)) === 'ready') ready.push(m);
+  return ready.find((m) => m.id === fillModelChoice()) || ready[0] || null;
+}
 
 async function openCache() {
   try {
@@ -41,6 +78,7 @@ export async function fillModelState(model = FILL_MODEL) {
 
 export async function removeFillModel(model = FILL_MODEL) {
   await releaseFillSession();
+  if (fillModelChoice() === model.id) setFillModelChoice('');
   const cache = await openCache();
   if (cache) await cache.delete(model.url);
 }
@@ -79,12 +117,16 @@ async function readFillModel(model = FILL_MODEL) {
   return new Uint8Array(await hit.arrayBuffer());
 }
 
+// The model's session, kept for the model last used.
 let pending = null;
-async function session() {
+let pendingFor = null;
+async function session(model = FILL_MODEL) {
+  if (pending && pendingFor !== model.id) await releaseFillSession();
   if (!pending) {
+    pendingFor = model.id;
     pending = (async () => {
       const ort = await loadOrt();
-      const bytes = await readFillModel();
+      const bytes = await readFillModel(model);
       let s = null;
       if (await aiUpscaleAvailable()) {
         try {
@@ -107,6 +149,7 @@ async function session() {
 export async function releaseFillSession() {
   const p = pending;
   pending = null;
+  pendingFor = null;
   try {
     const entry = await p;
     if (entry && typeof entry.session?.release === 'function') await entry.session.release();
@@ -169,8 +212,148 @@ export function fillOutput(rgba, result, holes, w, h) {
 // Whether a mask has anything to fill.
 export const hasHoles = (holes) => !!holes && holes.some((v) => v);
 
+// The squares LaMa fills a mask in (1 = fill, w x h): each area's bounding box, grown by context around it (half its size, at least 48 pixels), made square where the
+// picture has room, boxes that overlap merged. [{ x, y, w, h }] in picture pixels.
+export function lamaCrops(mask, w, h) {
+  // (the areas' bounding boxes: one walk over each connected area)
+  const seen = new Uint8Array(w * h);
+  const boxes = [];
+  const stack = [];
+  for (let start = 0; start < w * h; start++) {
+    if (!mask[start] || seen[start]) continue;
+    let x0 = w;
+    let y0 = h;
+    let x1 = -1;
+    let y1 = -1;
+    stack.push(start);
+    seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop();
+      const x = i % w;
+      const y = (i - x) / w;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (j >= 0 && mask[j] && !seen[j]) {
+          seen[j] = 1;
+          stack.push(j);
+        }
+      }
+    }
+    boxes.push({ x0, y0, x1: x1 + 1, y1: y1 + 1 });
+  }
+  const grow = (b) => {
+    const size = Math.max(b.x1 - b.x0, b.y1 - b.y0);
+    const m = Math.max(48, Math.round(size / 2));
+    // (square around the box's middle, as far as the picture goes)
+    const side = Math.min(Math.max(w, h), size + 2 * m);
+    const cx = (b.x0 + b.x1) / 2;
+    const cy = (b.y0 + b.y1) / 2;
+    const sw = Math.min(w, Math.max(side, b.x1 - b.x0 + 2 * m));
+    const sh = Math.min(h, Math.max(side, b.y1 - b.y0 + 2 * m));
+    const x = Math.round(Math.min(w - sw, Math.max(0, cx - sw / 2)));
+    const y = Math.round(Math.min(h - sh, Math.max(0, cy - sh / 2)));
+    return { x0: x, y0: y, x1: x + sw, y1: y + sh };
+  };
+  let grown = boxes.map(grow);
+  // (boxes that overlap become one, grown again, until none do)
+  for (let changed = true; changed && grown.length > 1;) {
+    changed = false;
+    outer: for (let a = 0; a < grown.length; a++) {
+      for (let b = a + 1; b < grown.length; b++) {
+        const A = grown[a];
+        const B = grown[b];
+        if (A.x0 < B.x1 && B.x0 < A.x1 && A.y0 < B.y1 && B.y0 < A.y1) {
+          grown[a] = grow({ x0: Math.min(A.x0, B.x0), y0: Math.min(A.y0, B.y0), x1: Math.max(A.x1, B.x1), y1: Math.max(A.y1, B.y1) });
+          grown.splice(b, 1);
+          changed = true;
+          break outer;
+        }
+      }
+    }
+  }
+  // (many small areas: one crop over all of them)
+  if (grown.length > 12) grown = [grow({ x0: Math.min(...grown.map((b) => b.x0)), y0: Math.min(...grown.map((b) => b.y0)), x1: Math.max(...grown.map((b) => b.x1)), y1: Math.max(...grown.map((b) => b.y1)) })];
+  return grown.map((b) => ({ x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }));
+}
+
+const LAMA_SIZE = 512;
+
+// LaMa's inputs for a crop of an RGBA picture (w wide) and its mask: the crop scaled to fit 512 x 512 (its longer side 512; the rest of the square the crop's edge
+// repeated, kept), the picture 0..1 with the area to fill black, the mask 1 = fill. Also the scale.
+export function lamaInputs(rgba, mask, w, crop) {
+  const S = LAMA_SIZE;
+  const k = S / Math.max(crop.w, crop.h);
+  const image = new Float32Array(3 * S * S);
+  const m = new Float32Array(S * S);
+  const at = (x, y) => (Math.min(crop.y + crop.h - 1, Math.max(crop.y, y)) * w + Math.min(crop.x + crop.w - 1, Math.max(crop.x, x)));
+  for (let v = 0; v < S; v++) {
+    const inside = v < crop.h * k;
+    const sy = crop.y + Math.min(crop.h - 1, (v + 0.5) / k - 0.5);
+    for (let u = 0; u < S; u++) {
+      const sx = crop.x + Math.min(crop.w - 1, (u + 0.5) / k - 0.5);
+      const o = v * S + u;
+      // (the mask: the nearest pixel's; outside the crop, kept)
+      const keep = !(inside && u < crop.w * k && mask[at(Math.round(sx), Math.round(sy))]);
+      m[o] = keep ? 0 : 1;
+      if (!keep) continue;
+      // (the picture: bilinear)
+      const x0 = Math.floor(sx);
+      const y0 = Math.floor(sy);
+      const fx = sx - x0;
+      const fy = sy - y0;
+      const i00 = 4 * at(x0, y0);
+      const i10 = 4 * at(x0 + 1, y0);
+      const i01 = 4 * at(x0, y0 + 1);
+      const i11 = 4 * at(x0 + 1, y0 + 1);
+      for (let c = 0; c < 3; c++) {
+        const top = rgba[i00 + c] * (1 - fx) + rgba[i10 + c] * fx;
+        const bottom = rgba[i01 + c] * (1 - fx) + rgba[i11 + c] * fx;
+        image[c * S * S + o] = (top * (1 - fy) + bottom * fy) / 255;
+      }
+    }
+  }
+  return { image, mask: m, k };
+}
+
+// LaMa's output (planar RGB 0..255, 512 x 512) put back into the crop's area to fill, scaled back (bilinear); the rest of the picture stays as it was.
+export function lamaOutput(out, result, mask, w, crop, k) {
+  const S = LAMA_SIZE;
+  const px = (u, v, c) => result[c * S * S + Math.min(S - 1, Math.max(0, v)) * S + Math.min(S - 1, Math.max(0, u))];
+  for (let y = crop.y; y < crop.y + crop.h; y++) {
+    for (let x = crop.x; x < crop.x + crop.w; x++) {
+      const i = y * w + x;
+      if (!mask[i]) continue;
+      const su = (x - crop.x + 0.5) * k - 0.5;
+      const sv = (y - crop.y + 0.5) * k - 0.5;
+      const u0 = Math.floor(su);
+      const v0 = Math.floor(sv);
+      const fu = su - u0;
+      const fv = sv - v0;
+      for (let c = 0; c < 3; c++) {
+        const top = px(u0, v0, c) * (1 - fu) + px(u0 + 1, v0, c) * fu;
+        const bottom = px(u0, v0 + 1, c) * (1 - fu) + px(u0 + 1, v0 + 1, c) * fu;
+        out[4 * i + c] = top * (1 - fv) + bottom * fv;
+      }
+      out[4 * i + 3] = 255;
+    }
+  }
+}
+
+// LaMa over each crop in turn (a later crop sees the earlier ones filled). `run(image, mask)`: the model, resolving its planar RGB output.
+export async function fillWithLama(rgba, mask, w, h, run) {
+  const out = new Uint8ClampedArray(rgba);
+  for (const crop of lamaCrops(mask, w, h)) {
+    const { image, mask: m, k } = lamaInputs(out, mask, w, crop);
+    lamaOutput(out, await run(image, m), mask, w, crop, k);
+  }
+  return out;
+}
+
 // Fills the masked area of a picture (ImageData, or anything drawable with width and height, such as an ImageBitmap) with the model. Returns ImageData of the same size.
-export async function fillPicture(img, holes, { grow = 2 } = {}) {
+export async function fillPicture(img, holes, { grow = 2, model = null } = {}) {
   const w = img.width;
   const h = img.height;
   let data;
@@ -183,7 +366,17 @@ export async function fillPicture(img, holes, { grow = 2 } = {}) {
   }
   if (!hasHoles(holes) || holes.length !== w * h) return data;
   const mask = growMask(holes, w, h, grow);
-  const { ort, session: s } = await session();
+  const use = model || (await activeFillModel()) || FILL_MODEL;
+  if (use.kind === 'lama') {
+    const { ort, session: s } = await session(use);
+    const S = LAMA_SIZE;
+    const run = async (image, m) => {
+      const r = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', image, [1, 3, S, S]), [s.inputNames[1]]: new ort.Tensor('float32', m, [1, 1, S, S]) });
+      return r[s.outputNames[0]].data;
+    };
+    return new ImageData(await fillWithLama(data.data, mask, w, h, run), w, h);
+  }
+  const { ort, session: s } = await session(use);
   const { image, mask: m } = fillInputs(data.data, mask, w, h);
   const r = await s.run({ image: new ort.Tensor('uint8', image, [1, 3, h, w]), mask: new ort.Tensor('uint8', m, [1, 1, h, w]) });
   const result = r[s.outputNames[0]];

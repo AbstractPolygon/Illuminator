@@ -1589,6 +1589,36 @@ async function pickDepthFromClick(event) {
   setDepthPick(false);
 }
 $('mask-pick-depth').onclick = () => setDepthPick(!state.depthPick);
+
+// Perspective > Pick on picture: the next click on the picture sets Pivot depth to the depth there (turning Custom pivot on), so what was clicked stays still.
+function setPivotPick(on) {
+  state.pivotPick = on && !!(state.info && state.info.hasRaw);
+  $('pivot-pick').classList.toggle('active', state.pivotPick);
+  canvas.style.cursor = state.pivotPick ? 'crosshair' : '';
+}
+async function pickPivotFromClick(event) {
+  const [x, y] = viewPoint(event);
+  const gen = openSeq.current();
+  try {
+    const res = await engine.request('focusAt', { x, y, u: state.camera.u, v: state.camera.v, depth: true }, { onProgress: progressFor(gen) });
+    if (openSeq.superseded(gen)) return;
+    hideProgress();
+    if (res && typeof res.alpha === 'number') {
+      // (Pivot depth -100..100 is the depth -1.6..1.6, the focus's scale)
+      $('pivot').value = Math.round(Math.max(-100, Math.min(100, (res.alpha / 1.6) * 100)));
+      showSliderValue($('pivot'));
+      if (!$('pivot-on').checked) {
+        $('pivot-on').checked = true;
+        $('pivot-on').onchange();
+      }
+      $('pivot').onchange();
+    }
+  } catch (err) {
+    if (!openSeq.superseded(gen)) showError(err, tr('could_not_pick_the_pivot'));
+  }
+  setPivotPick(false);
+}
+$('pivot-pick').onclick = () => setPivotPick(!state.pivotPick);
 $('mask-depth-focus').onclick = () => {
   if (!hasDepth()) return;
   const f = +$('focus').value;
@@ -1597,6 +1627,7 @@ $('mask-depth-focus').onclick = () => {
 };
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.depthPick) setDepthPick(false);
+  if (e.key === 'Escape' && state.pivotPick) setPivotPick(false);
 });
 
 // Click to focus on the clicked spot. With a small aperture everything is
@@ -1614,6 +1645,11 @@ async function focusAt(event) {
   // Picking a depth mask's range: the click gives the depth, not the focus.
   if (state.depthPick) {
     await pickDepthFromClick(event);
+    return;
+  }
+  // Picking the perspective pivot: the click gives the depth that stays still.
+  if (state.pivotPick) {
+    await pickPivotFromClick(event);
     return;
   }
   const [x, y] = viewPoint(event);
@@ -2833,7 +2869,9 @@ $('png-btn').onclick = savePng;
       got = true;
       captureDownloads(null);
       clearTimeout(timer);
-      resolve({ name, type: blob.type, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      // (a file the desktop app made itself: passed on as it is, for the Render Queue to save)
+      if (blob && blob.madeFile) resolve({ name, type: blob.type, madeFile: blob.madeFile, size: blob.size });
+      else resolve({ name, type: blob.type, bytes: new Uint8Array(await blob.arrayBuffer()) });
     });
     exportVideo().then(() => {
       if (!got) {

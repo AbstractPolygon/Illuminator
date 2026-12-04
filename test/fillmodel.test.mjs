@@ -3,7 +3,7 @@
 // comes back the same size with the area painted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL } from '../app/js/core/fillmodel.js';
+import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL, FILL_MODELS, LAMA_MODEL, lamaCrops, lamaInputs, fillWithLama } from '../app/js/core/fillmodel.js';
 
 test('the fill model is pinned to one revision, with its size and hash', () => {
   assert.match(FILL_MODEL.url, /^https:\/\/huggingface\.co\/andraniksargsyan\/migan\/resolve\/[0-9a-f]{40}\/migan_pipeline_v2\.onnx$/);
@@ -42,4 +42,72 @@ test('inputs: the picture as planar RGB, as it is, and the mask, 0 to fill and 2
   assert.deepEqual(Array.from(out.subarray(4, 8)), [99, 99, 99, 255]);
   assert.deepEqual(Array.from(out.subarray(0, 4)), [10, 20, 30, 255]);
   assert.deepEqual(Array.from(out.subarray(20, 24)), [99, 99, 99, 255]);
+});
+
+test('LaMa is pinned to one revision, with its size and hash', () => {
+  assert.match(LAMA_MODEL.url, /^https:\/\/huggingface\.co\/Carve\/LaMa-ONNX\/resolve\/[0-9a-f]{40}\/lama_fp32\.onnx$/);
+  assert.equal(LAMA_MODEL.size, 208044816);
+  assert.match(LAMA_MODEL.sha256, /^[0-9a-f]{64}$/);
+  assert.deepEqual(FILL_MODELS.map((m) => m.id), ['migan', 'lama']);
+});
+
+test('LaMa crops: each area with context around it, overlapping ones merged, inside the picture', () => {
+  const w = 400;
+  const h = 300;
+  const mask = new Uint8Array(w * h);
+  const box = (x0, y0, x1, y1) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) mask[y * w + x] = 1;
+  };
+  box(10, 10, 20, 20);
+  box(300, 200, 340, 260);
+  const crops = lamaCrops(mask, w, h);
+  assert.equal(crops.length, 2);
+  for (const c of crops) {
+    assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= w && c.y + c.h <= h);
+  }
+  // (each crop holds its area with at least 48 pixels around it where the picture has room)
+  const a = crops.find((c) => c.x < 100);
+  assert.ok(a.x === 0 && a.y === 0 && a.w >= 20 + 48 && a.h >= 20 + 48);
+  const b = crops.find((c) => c.x >= 100);
+  assert.ok(b.x <= 300 - 48 && b.y <= 200 && b.x + b.w >= 340 + 48 && b.y + b.h === h);
+  // (two areas close together: one crop)
+  box(30, 10, 40, 20);
+  assert.equal(lamaCrops(mask, w, h).length, 2);
+});
+
+test('LaMa inputs and output: the crop scaled to 512, the area black and marked 1, only the area changes back', async () => {
+  const w = 256;
+  const h = 128;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    rgba[4 * i] = i % w;
+    rgba[4 * i + 1] = 100;
+    rgba[4 * i + 2] = 200;
+    rgba[4 * i + 3] = 255;
+  }
+  const mask = new Uint8Array(w * h);
+  for (let y = 50; y < 70; y++) for (let x = 100; x < 140; x++) mask[y * w + x] = 1;
+  const [crop] = lamaCrops(mask, w, h);
+  const { image, mask: m, k } = lamaInputs(rgba, mask, w, crop);
+  assert.equal(k, 512 / Math.max(crop.w, crop.h));
+  const S = 512;
+  // (a kept pixel: the picture's value, 0..1; a pixel in the area: black, marked 1)
+  const u = Math.round((10 - crop.x + 0.5) * k);
+  const v = Math.round((10 - crop.y + 0.5) * k);
+  assert.equal(m[v * S + u], 0);
+  assert.ok(Math.abs(image[S * S + v * S + u] - 100 / 255) < 1e-6);
+  const uh = Math.round((120 - crop.x + 0.5) * k);
+  const vh = Math.round((60 - crop.y + 0.5) * k);
+  assert.equal(m[vh * S + uh], 1);
+  assert.equal(image[vh * S + uh], 0);
+  // (a model that paints everything 7, 8, 9: only the area takes it)
+  const out = await fillWithLama(rgba, mask, w, h, async () => {
+    const r = new Float32Array(3 * S * S);
+    r.fill(7, 0, S * S);
+    r.fill(8, S * S, 2 * S * S);
+    r.fill(9, 2 * S * S);
+    return r;
+  });
+  assert.deepEqual([...out.slice(4 * (60 * w + 120), 4 * (60 * w + 120) + 4)], [7, 8, 9, 255]);
+  assert.deepEqual([...out.slice(4 * (10 * w + 10), 4 * (10 * w + 10) + 4)], [10, 100, 200, 255]);
 });

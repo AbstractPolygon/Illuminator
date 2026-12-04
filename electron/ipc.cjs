@@ -146,7 +146,9 @@ function createIpc(deps) {
 
   // what this build adds (electron/photoformats.cjs: nothing in some builds): channels named "extra-<name>", added at the end, and functions the handlers here use
   const { extraHandlers } = require('./photoformats.cjs');
-  const extra = typeof extraHandlers === 'function' ? extraHandlers({ fs, fsp, path, dialog, withWin, allow, describe }) : null;
+  // Files the desktop app made itself (a video from an installed encoder, electron/photoformats.cjs), waiting to be saved where the person says (save-made).
+  const madeFiles = new Set();
+  const extra = typeof extraHandlers === 'function' ? extraHandlers({ fs, fsp, path, dialog, withWin, allow, describe, madeFiles }) : null;
 
   // A name in an output folder chosen in this session (Settings > Saving renders): not over a file already there (" (2)" and so on), and not led out of the folder.
   async function outputFile(folder, name) {
@@ -616,6 +618,29 @@ function createIpc(deps) {
       const buf = Buffer.from(bytes);
       for (let at = 0; at < buf.length; ) at += (await s.fh.write(buf, at, buf.length - at)).bytesWritten;
     },
+    // A file the app made (madeFiles): moved to the chosen output folder, or where the save dialog says (`folder` null); cancelled, it is deleted. Returns the path, or null.
+    'save-made': async (file, name, folder) => {
+      const src = path.resolve(String(file));
+      if (!madeFiles.has(src)) throw new Error('No such file was made.');
+      madeFiles.delete(src);
+      const drop = async () => {
+        await fsp.rm(src, { force: true });
+        await fsp.rmdir(path.dirname(src)).catch(() => {});
+      };
+      const dest = folder == null ? await askWhereToSave(name) : await outputFile(folder, name);
+      if (!dest) {
+        await drop();
+        return null;
+      }
+      try {
+        await fsp.rename(src, dest);
+      } catch {
+        // (another drive: copied, then the made one deleted)
+        await fsp.copyFile(src, dest);
+      }
+      await drop();
+      return dest;
+    },
     'save-end': async (id, ok = true) => {
       const s = saving.get(id);
       if (!s) return null;
@@ -634,7 +659,7 @@ function createIpc(deps) {
     for (const [name, fn] of Object.entries(extra)) if (/^extra-[a-z0-9-]+$/.test(name)) handlers[name] = fn;
   }
 
-  return { handlers, allow, checkAllowed, libraryDir, describe };
+  return { handlers, allow, checkAllowed, libraryDir, describe, madeFiles };
 }
 
 const createHandlers = (deps) => createIpc(deps).handlers;

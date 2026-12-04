@@ -155,6 +155,7 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
   async function save(file) {
     const name = uniqueName(file.name, used);
     used.add(name);
+    if (file.madeFile) return saveRender({ madeFile: file.madeFile, size: file.size, type: file.type }, name, { batch: true });
     // (the folder of Settings > Saving renders, which the queue's Choose folder… sets too; a browser without one uses its downloads folder)
     return saveRender(new Blob([file.bytes], { type: file.type }), name, { batch: true });
   }

@@ -187,7 +187,7 @@ export function initScriptingApi(host) {
     async exportVideo() {
       need();
       const file = await exportVideo();
-      emit('exported', { name: file.name, type: file.type, size: file.bytes.length });
+      emit('exported', { name: file.name, type: file.type, size: file.bytes ? file.bytes.length : file.size });
       return file;
     },
 

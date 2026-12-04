@@ -81,9 +81,9 @@ export function straightenScale(w, h, deg) {
   return 1 / (Math.cos(t) + Math.max(w / h, h / w) * Math.sin(t));
 }
 
-export function isIdentity({ orientation = 1, angle = 0, crop = FULL_CROP, shift = [0, 0], zoom = 1 } = {}) {
+export function isIdentity({ orientation = 1, angle = 0, crop = FULL_CROP, shift = [0, 0], zoom = 1, panShift = [0, 0] } = {}) {
   return orientation === 1 && !angle && crop.x === 0 && crop.y === 0 && crop.w === 1 && crop.h === 1
-    && !shift[0] && !shift[1] && zoom === 1;
+    && !shift[0] && !shift[1] && zoom === 1 && !panShift[0] && !panShift[1];
 }
 
 function clampCrop(crop) {
@@ -106,8 +106,9 @@ export function panCrop(crop, pan) {
 // For a W x H picture: the finished size, the straightened frame's size and
 // the matrix from rendered pixels to finished pixels. `shift` ([x, y],
 // fractions of the picture) and `zoom` (about the middle) move the rendered
-// picture first (the perspective pivot); `pan` moves the crop window (panCrop).
-export function geometry(W, H, { orientation = 1, angle = 0, crop = FULL_CROP, shift = [0, 0], zoom = 1, pan = null } = {}) {
+// picture first (the perspective pivot); `pan` moves the crop window (panCrop). `panShift` ([x, y], fractions of the turned picture) moves the zoomed
+// picture as it is shown (the animation's pan): after the picture is turned and mirrored, so it follows the screen's left, right, up and down.
+export function geometry(W, H, { orientation = 1, angle = 0, crop = FULL_CROP, shift = [0, 0], zoom = 1, pan = null, panShift = [0, 0] } = {}) {
   const { flip, turns } = orientationParts(orientation);
   const OW = turns % 2 ? H : W;
   const OH = turns % 2 ? W : H;
@@ -118,6 +119,7 @@ export function geometry(W, H, { orientation = 1, angle = 0, crop = FULL_CROP, s
   let m = translate(-c.x * frameWidth, -c.y * frameHeight);
   m = multiply(m, translate(frameWidth / 2, frameHeight / 2));
   m = multiply(m, rotate((angle * Math.PI) / 180));
+  if (panShift[0] || panShift[1]) m = multiply(m, translate(zoom * panShift[0] * OW, zoom * panShift[1] * OH));
   m = multiply(m, rotate((turns * Math.PI) / 2));
   m = multiply(m, scale(flip ? -1 : 1, 1));
   m = multiply(m, scale(zoom, zoom));

@@ -87,6 +87,10 @@ Photo and Video are the last two subsections of *Render Settings*. Below Render 
 - *Compression:* the codec. WebM: *VP9*, *VP8* or *AV1*; MP4: *H.264*, *H.265 (HEVC)* or *AV1*. Only the kinds this browser or computer can record are offered; the others are marked *not available here*. H.265 depends on the computer's video hardware.
 - *File format:* *MP4* (plays nearly everywhere; the default, with *H.264*) or *WebM* (plays in browsers and most players).
 - *Quality:* the video's bitrate, 1 to 40 Mbit/s (16 by default). Higher keeps more detail and makes bigger files; for 4K, 30 or more works well.
+- *Rate control* (H.264, H.265, VP9, VP8 and AV1): *Variable bitrate* (the default: easy frames take fewer bits, hard ones more, around the Quality), *Constant bitrate* (a steady rate, for streaming) or *Constant quality* (every frame kept to the same quality, set by its *Constant quality* slider, 1 to 100; the file is as big as the picture needs, and Quality is not used). Constant quality needs an encoder that offers it; where it does not, the video is made at the bitrate and a notice says so.
+- *Profile* (H.264): *Automatic*, *High* (compresses best), *Main* or *Baseline* (for older phones and players).
+- *Key frames*: how often a whole picture is stored: every second, every 2 seconds (the default), every 5 seconds, or every frame (for editing programs: any frame can be cut at, the file is bigger).
+- *Encoder*: *Automatic*, *Hardware (faster)* (the graphics card's encoder) or *Software* (often keeps more detail at the same bitrate; slower).
 - *Export video* saves the animation, at the current *Resolution*, or with *Full sensor* on, every frame rendered from the whole sensor with its *Scale* and *Detail recovery*. See [[Exporting]].
 
 ## Save to

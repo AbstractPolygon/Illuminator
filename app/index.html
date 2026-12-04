@@ -520,6 +520,7 @@
           <label data-t-title="the_depth_that_stays_still_when_2"><span data-t="pivot_depth"></span> <output data-for="pivot" for="pivot">0</output>
             <input id="pivot" type="range" min="-100" max="100" step="1" value="0" data-default="0" disabled>
           </label>
+          <button id="pivot-pick" type="button" class="small" data-t="pick_on_picture" data-t-title="then_click_the_picture_what_you_click"></button>
         </details>
       </details>
       <details class="panel" data-panel="camera">
@@ -564,7 +565,7 @@
           <label id="bokeh-rotation-row" data-t-title="turns_the_blades_the_oval_the" hidden><span data-t="rotation"></span> <output data-for="bokeh-rotation" for="bokeh-rotation">0°</output>
             <input id="bokeh-rotation" type="range" min="-90" max="90" step="1" value="0" data-default="0">
           </label>
-          <label id="bokeh-onion-on-row" class="check" data-t-title="onion_rings_inside_each_bokeh_ball" hidden><input id="bokeh-onion-on" type="checkbox" checked> <span data-t="onion_rings"></span></label>
+          <label id="bokeh-onion-on-row" class="check" data-t-title="onion_rings_inside_each_bokeh_ball" hidden><input id="bokeh-onion-on" type="checkbox"> <span data-t="onion_rings"></span></label>
           <label id="bokeh-onion-row" data-t-title="onion_rings_concentric_rings_inside_each" hidden><span data-t="onion"></span> <output data-for="bokeh-onion" for="bokeh-onion">0</output>
             <input id="bokeh-onion" type="range" min="0" max="100" step="1" value="0" data-default="0">
           </label>
@@ -1460,6 +1461,39 @@
           <label data-t-title="the_video_s_bitrate_higher_keeps"><span data-t="quality"></span> <output data-for="video-quality" for="video-quality">16 Mbit/s</output>
             <input id="video-quality" type="range" min="1" max="40" step="1" value="16" data-default="16">
           </label>
+          <label id="video-rate-row" data-t-title="how_the_encoder_spends_bits_variable"><span data-t="rate_control"></span>
+            <select id="video-rate">
+              <option value="vbr" selected data-t="variable_bitrate"></option>
+              <option value="cbr" data-t="constant_bitrate"></option>
+              <option value="cq" data-t="constant_quality"></option>
+            </select>
+          </label>
+          <label id="video-cq-row" data-t-title="the_quality_every_frame_keeps_higher" hidden><span data-t="constant_quality"></span> <output data-for="video-cq" for="video-cq">70</output>
+            <input id="video-cq" type="range" min="1" max="100" step="1" value="70" data-default="70">
+          </label>
+          <label id="video-profile-row" data-t-title="the_h_264_profile_high_compresses"><span data-t="profile"></span>
+            <select id="video-profile">
+              <option value="auto" selected data-t="automatic"></option>
+              <option value="high" data-t="high_profile"></option>
+              <option value="main" data-t="main_profile"></option>
+              <option value="baseline" data-t="baseline"></option>
+            </select>
+          </label>
+          <label id="video-keyframes-row" data-t-title="how_often_a_whole_picture_is"><span data-t="key_frames"></span>
+            <select id="video-keyframes">
+              <option value="1" data-t="every_second"></option>
+              <option value="2" selected data-t="every_2_seconds"></option>
+              <option value="5" data-t="every_5_seconds"></option>
+              <option value="0" data-t="every_frame_for_editing"></option>
+            </select>
+          </label>
+          <label id="video-encoder-row" data-t-title="the_graphics_card_s_encoder_is"><span data-t="encoder"></span>
+            <select id="video-encoder">
+              <option value="auto" selected data-t="automatic"></option>
+              <option value="hardware" data-t="hardware_faster"></option>
+              <option value="software" data-t="software"></option>
+            </select>
+          </label>
         </details>
         <details class="subpanel" open>
           <summary><h3 data-t="save_to"></h3></summary>
@@ -1540,6 +1574,7 @@
         <summary><h3 data-t="fill_model"></h3></summary>
         <p class="hint" data-t="turns_on_camera_perspective_fill_with"></p>
         <div id="fill-model-list" class="models-list"></div>
+        <label class="row" id="fill-model-use-row" hidden><span data-t="use_label"></span><select id="fill-model-use" data-t-title="the_model_fill_with_ai_uses"></select></label>
       </details>
       <details class="setting model-group" id="models-setting">
         <summary><h3 data-t="upscaling_models"></h3></summary>
@@ -1760,6 +1795,10 @@
               <li><a href="https://github.com/Picsart-AI-Research/MI-GAN" target="_blank" rel="noopener" data-t="mi_gan"></a></li>
             </ul>
             <p class="hint about-copyright" data-t-html="copyright_2024_picsart_ai_research_pair"></p>
+            <ul class="links">
+              <li><a href="https://github.com/advimman/lama" target="_blank" rel="noopener" data-t="lama"></a></li>
+            </ul>
+            <p class="hint about-copyright" data-t-html="copyright_2021_samsung_ai_center_lama"></p>
             </details>
             <details class="credit-group">
               <summary><h3 class="credit-extra" data-t="object_models"></h3></summary>

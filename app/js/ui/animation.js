@@ -428,10 +428,18 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     updateFrameLabel();
   }
 
+  // Frames for the animation as it is now are still being rendered (Render preview, Export video): a play shows the ones made so far, and the render goes on.
+  function previewRendering() {
+    return !!state.animKey && framesMissing() && state.frames.some(Boolean) && state.animKey === fittedRequest().key;
+  }
+
   function setPlaying(p) {
     if (p && !$('anim-on').checked) return;
     if (!p) stopLivePlay();
-    if (p && !previewRendered()) {
+    // (a play of the live view would set the camera to each moment, and that stops the render and drops its frames)
+    const rendering = p && !previewRendered() && previewRendering();
+    if (rendering && !state.frames[state.index]) state.index = state.frames.findIndex(Boolean);
+    if (p && !rendering && !previewRendered()) {
       state.playing = false;
       startLivePlay();
       return;

@@ -15,6 +15,7 @@ used commercially; the leftover risk is low and the same for every app that ship
 | MiDaS v2.1 Small (Intel ISL's ONNX file, Heliosoph mirror) | MIT | credit |
 | MobileSAM (Acly's ONNX) | Apache 2.0 (the GitHub repository) and MIT (the weights' card); its decoder is Segment Anything's, Apache 2.0 | credit |
 | MI-GAN, Places2 pipeline (only that file: the FFHQ models carry FFHQ's non-commercial terms) | MIT, © 2024 Picsart AI Research | credit |
+| LaMa (big-lama, ONNX port; optional download) | Apache 2.0, © 2021 Samsung AI Center | credit |
 | Real-ESRGAN general, x4plus, x2plus | BSD 3-Clause, © 2021 Xintao Wang (do not use the authors' names to endorse the app) | `models/LICENSE-Real-ESRGAN.txt` |
 | SPAN x4 and x2 (NomosUni, Philip Hofmann) | CC BY 4.0 (the weights), Apache 2.0 (the SPAN network). The About credit (name, license, links) is the attribution CC BY asks; a format conversion is not a change under CC BY 4.0 (§2(a)(4)). The NomosUni training set's sources are not documented. | `models/LICENSE-*NomosUni*.txt` |
 | NAFNet GoPro width32 | MIT, © 2022 megvii-model, with BasicSR's Apache 2.0 | `models/LICENSE-NAFNet.txt` |

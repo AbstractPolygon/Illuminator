@@ -370,6 +370,17 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     for (const [id, f] of Object.entries(EXTRA.videoFormats.formats || {})) $('video-format').append(Object.assign(document.createElement('option'), { value: id, textContent: f.name }));
     for (const id of Object.keys(EXTRA.videoFormats.codecs || {})) $('video-codec').append(Object.assign(document.createElement('option'), { value: id, textContent: VIDEO_CODECS[id].name }));
   }
+  // The codec the browser's encoder makes for a Compression choice ('h264', 'h265', 'vp9', 'av1', 'vp8'), or null (ProRes, uncompressed: written by the app).
+  function encodedCodec(id) {
+    const c = VIDEO_CODECS[id];
+    if (c && c.encoder) return c.encoder;
+    return ['h264', 'h265', 'vp9', 'av1', 'vp8'].includes(id) ? id : null;
+  }
+  // Render Settings > Video's encoder settings (core/videoencode.js ENCODER_DEFAULTS).
+  function encoderSettings() {
+    return { rate: $('video-rate').value, quality: +$('video-cq').value, profile: $('video-profile').value, keyframes: +$('video-keyframes').value, encoder: $('video-encoder').value };
+  }
+
   function showVideoCodecs() {
     for (const o of $('video-format').options) {
       const ok = VIDEO_FORMATS[o.value].codecs.some((c) => videoType(o.value, c, canRecord));
@@ -381,25 +392,41 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
       if (usable) $('video-format').value = usable.value;
     }
     const format = $('video-format').value;
-    // (a format without a bitrate setting)
-    const noBitrate = !!VIDEO_FORMATS[format].noBitrate;
-    $('video-quality').disabled = noBitrate;
-    $('video-quality').title = noBitrate ? VIDEO_FORMATS[format].noBitrate : '';
     const select = $('video-codec');
     const fits = VIDEO_FORMATS[format].codecs;
     for (const o of select.options) {
-      const ok = fits.includes(o.value) && !!videoType(format, o.value, canRecord);
-      o.hidden = !fits.includes(o.value);
+      // (a codec a build offers only sometimes, `hidden`: ProRes without an installed encoder, not shown at all)
+      const shown = fits.includes(o.value) && !VIDEO_CODECS[o.value].hidden;
+      const ok = shown && !!videoType(format, o.value, canRecord);
+      o.hidden = !shown;
       o.disabled = !ok;
       o.textContent = VIDEO_CODECS[o.value].name + (fits.includes(o.value) && !ok ? tr('not_available_here') : '');
     }
     const current = select.selectedOptions[0];
     if (!current || current.hidden || current.disabled) {
-      const first = fits.find((c) => videoType(format, c, canRecord)) || fits[0];
+      const first = fits.find((c) => !VIDEO_CODECS[c].hidden && videoType(format, c, canRecord)) || fits.find((c) => !VIDEO_CODECS[c].hidden) || fits[0];
       select.value = first;
     }
+    showEncoderOptions();
+  }
+  // The encoder's settings, for the codecs the browser's encoder makes (not ProRes or uncompressed video, which have no bitrate): Rate control (Quality is the bitrate
+  // unless it is Constant quality, which has its slider), Profile for H.264, Key frames and Encoder.
+  function showEncoderOptions() {
+    const codec = VIDEO_CODECS[$('video-codec').value] || {};
+    const encoded = encodedCodec($('video-codec').value);
+    const noBitrate = codec.noBitrate || VIDEO_FORMATS[$('video-format').value].noBitrate;
+    const cq = !!encoded && $('video-rate').value === 'cq';
+    $('video-quality').disabled = !!noBitrate || cq;
+    $('video-quality').title = noBitrate || '';
+    for (const id of ['video-rate-row', 'video-keyframes-row', 'video-encoder-row']) $(id).hidden = !encoded;
+    $('video-cq-row').hidden = !cq;
+    $('video-profile-row').hidden = encoded !== 'h264';
   }
   $('video-format').addEventListener('change', showVideoCodecs);
+  // (a build's list changes once it knows what this computer has: ProRes from an installed encoder)
+  document.addEventListener('video-codecs-changed', showVideoCodecs);
+  for (const id of ['video-codec', 'video-rate']) $(id).addEventListener('change', showEncoderOptions);
+  $('video-cq').oninput = () => showSliderValue($('video-cq'));
   showVideoCodecs();
   $('video-quality').oninput = () => showSliderValue($('video-quality'));
   $('video-quality').ondblclick = () => {
@@ -622,11 +649,13 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
       // The video is made by WebCodecs where the browser encodes the chosen codec (core/videoencode.js: standard video colors, every frame in, as fast as frames are
       // made); else by the browser's recorder, which records the canvas in real time.
       const bitrate = videoBitrate($('video-quality').value);
+      const settings = encoderSettings();
       // (a format this build writes itself: its writer, app/js/extra.js videoFormats)
       const own = VIDEO_FORMATS[$('video-format').value].open;
       const direct = own
-        ? await own({ codec: $('video-codec').value, width: c.width, height: c.height, fps: state.fps })
-        : await openVideoEncoder({ format: $('video-format').value, codec: $('video-codec').value, width: c.width, height: c.height, fps: state.fps, bitrate }).catch(() => null);
+        ? await own({ codec: $('video-codec').value, width: c.width, height: c.height, fps: state.fps, bitrate, settings })
+        : await openVideoEncoder({ format: $('video-format').value, codec: $('video-codec').value, width: c.width, height: c.height, fps: state.fps, bitrate, settings }).catch(() => null);
+      if (direct && direct.qualityDropped) showNotice(tr('the_encoder_does_not_offer_constant', { name: VIDEO_CODECS[$('video-codec').value].name }));
       const pick = direct ? { format: $('video-format').value, codec: $('video-codec').value, type: direct.type, fallback: false } : chooseVideoType($('video-format').value, $('video-codec').value, canRecord);
       if (!pick) throw new Error(tr('this_browser_cannot_record_video'));
       const mime = pick.type;
