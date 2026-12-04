@@ -62,8 +62,8 @@ export function frameOf(grid) {
   return { cos: Math.cos(grid.rotation), sin: Math.sin(grid.rotation), ox: grid.ox, oy: grid.oy };
 }
 
-// The Resolution choices (Render Settings > Quality): the picture's size against its usual one. Below 1 a smaller picture, quicker to make (an animation, say).
-export const RESOLUTIONS = [0.25, 0.5, 0.75, 1, 1.5, 2];
+// The Resolution choices (Render Settings > Quality, shown as percentages): the picture's size against its usual one. Below 1 a smaller picture, quicker to make (an animation, say).
+export const RESOLUTIONS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2];
 
 // View size (pixels) at each `detail`, without building a sampler.
 export function viewSizes(grid, cam, details) {

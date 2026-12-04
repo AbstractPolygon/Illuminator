@@ -80,7 +80,7 @@ test('a job card describes its export settings', async () => {
   assert.deepEqual(describeSettings(video), ['MP4 · H.264', '1080 × 1920', '16 Mbit/s']);
   assert.deepEqual(describeSettings({ kind: 'video', edits: { rendering: { 'video-size': '2160' } } }), ['Video', '2160p']);
   // the Resolution the job is made at, when not 1x; As rendered keeps the frames' size
-  assert.deepEqual(describeSettings({ kind: 'video', resolution: '0.5', edits: { rendering: { 'video-size': 'rendered' } } }), ['Video', 'As rendered', 'Resolution 0.5×']);
+  assert.deepEqual(describeSettings({ kind: 'video', resolution: '0.5', edits: { rendering: { 'video-size': 'rendered' } } }), ['Video', 'As rendered', 'Resolution 50%']);
   assert.deepEqual(describeSettings({ kind: 'video', resolution: '1', edits: { rendering: { 'video-size': '1080' } } }), ['Video', '1080p']);
   for (const spec of [photo, video, { kind: 'photo' }]) assert.ok(Math.abs(phasesFor(spec).reduce((n, p) => n + p.weight, 0) - 1) < 1e-9);
 });

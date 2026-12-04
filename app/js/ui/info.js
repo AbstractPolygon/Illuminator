@@ -9,7 +9,7 @@ export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeTex
 
   // Resolution and Scale options show the picture size they give for this
   // photo, through the crop and rotation (`shownSize`: the picture's size as shown, for its size as made).
-  const RESOLUTION_NAMES = { 0.25: '0.25×', 0.5: '0.5×', 0.75: '0.75×', 1: tr('1_fast'), 1.5: '1.5×', 2: '2×' };
+  const RESOLUTION_NAMES = { 0.1: '10%', 0.25: '25%', 0.5: '50%', 0.75: '75%', 1: tr('100_fast'), 1.5: '150%', 2: '200%' };
   const L16_SCALE_NAMES = { 1: tr('1_camera_size'), 1.5: '1.5×', 2: '2×', 2.5: '2.5×', 3: '3×', 4: '4×' };
   const SCALE_NAMES = { 2: tr('2_lens_grid'), 3: tr('3_lens_grid'), 4: tr('4_lens_grid') };
   function showResolutionSizes() {

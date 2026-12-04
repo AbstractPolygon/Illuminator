@@ -181,7 +181,7 @@ export function describeSettings(spec) {
     out.push(e.size && e.size !== 1 ? `${e.size}×` : tr('native_size'));
   }
   // (a Resolution other than 1x: the size the picture or the frames are made at)
-  if (spec.resolution && +spec.resolution !== 1) out.push(`${tr('resolution')} ${+spec.resolution}×`);
+  if (spec.resolution && +spec.resolution !== 1) out.push(`${tr('resolution')} ${Math.round(+spec.resolution * 100)}%`);
   if (spec.fullSensor) out.push(tr('full_sensor_scale_value', { scale: spec.fullSensor.scale, value: spec.fullSensor.passes ? tr('recovery_passes', { passes: spec.fullSensor.passes }) : '' }));
   // (a job without an aperture says none; one between the stops, to two decimals)
   const f = camera.fstop === undefined || camera.fstop === null || camera.fstop === '' || !Number.isFinite(+camera.fstop) ? null : fNumberAt(camera.fstop);
