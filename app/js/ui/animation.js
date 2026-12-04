@@ -126,6 +126,8 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     const { req, pivots, key } = fittedRequest();
     const div = previewDivisor();
     if (key === state.animKey) return state.animDone;
+    // (a sharp picture or a fill for the live picture under way gives way to the frames)
+    cancelSharp();
     engine.cancel(req.kind === 'frames' ? 'refocus' : 'frames');
     state.animKey = key;
     state.frames = new Array(req.type === 'frames' ? req.args.path.length : req.args.alphas.length);

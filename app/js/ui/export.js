@@ -34,15 +34,11 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     return { method, sharpen: +$('upscale-sharpen').value / 100, lobes: +$('upscale-lobes').value };
   }
 
-  // The scale a picture of w x h is shown at: the Photo Size for a picture, the Video Size (when it is a height, as 1080p) for an animation frame. At most 4096 px wide.
-  function shownScale(w, h) {
-    let k = 1;
-    if (state.showingFrames) {
-      const v = $('video-size').value;
-      if (/^\d+$/.test(v)) k = +v / Math.min(w, h);
-    } else {
-      k = +$('photo-size').value || 1;
-    }
+  // The scale a picture w pixels wide is shown at: the Photo Size, at most 4096 px wide. The preview's frames are shown as they are made, never enlarged to the
+  // video's size (a preview is for quick looks; the video is enlarged when it is exported).
+  function shownScale(w) {
+    if (state.showingFrames) return 1;
+    const k = +$('photo-size').value || 1;
     return Math.max(1, Math.min(k, 4096 / Math.max(w, 1)));
   }
 

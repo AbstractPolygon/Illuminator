@@ -61,7 +61,7 @@ Each method keeps its settings: the sliders under *Method* show the chosen metho
 - *Lobes* (Lanczos only, 2 to 4, 3 by default): the filter's width. 2 is softer with less ringing at edges, 4 is crisper with more.
 - For a downloaded model: *Model strength* (how much of the model's result is used, the rest being the plain enlargement), *Clean up first* (smooths noise in the picture before the model sees it, keeping strong edges, so the model does not take noise for texture; 0 for none) and *Grain* (fine film-like grain on the result, mostly in the mid-tones, because a model's picture is smoother than a photograph; 0 for none). *Sharpen* then sharpens the model's enlargement.
 
-The pictures in the app are enlarged the same way: the picture on screen is shown at the *Photo size*, and animation frames at the Video *Size* (when it is a height such as 1080p), with these settings, so what you see is what is saved or exported. (Not while a slider or the picture is being dragged.)
+The picture on screen is enlarged the same way: it is shown at the *Photo size*, with these settings, so what you see is what is saved. (Not while a slider or the picture is being dragged.) The preview's animation frames are shown at the size they are rendered, for speed; an exported video is enlarged to its *Size*.
 
 ## Speed
 

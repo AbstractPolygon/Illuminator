@@ -541,7 +541,7 @@ function draw(img, gen = openSeq.current()) {
   scheduleDetail();
   scheduleHoles();
   // What the app shows is enlarged with the Upscaling settings too, as it will be saved or exported (not while dragging, nor the depth map).
-  if (!drag.on && !state.depthShown && !state.skipEnlarge && state.mode === 'camera') showAtPhotoSize(shownScale(w, h));
+  if (!drag.on && !state.depthShown && !state.skipEnlarge && state.mode === 'camera') showAtPhotoSize(shownScale(w));
   scheduleHistogram();
   if (state.wantThumb && state.mode === 'camera') saveThumbnail();
   state.emitEvent('rendered', { width: w, height: h });
@@ -943,9 +943,15 @@ let sharpTimer = 0;
 const sharp = { running: false, token: 0, kept: '' };
 const sharpBaseKey = () => `${state.current && state.current.photo}|${state.camera.u}|${state.camera.v}|${$('detail').value}`;
 
+// Frames are being rendered (Render preview, Export video) or shown: the sharp picture and Fill with AI are for the live picture only, and would compete with the frames
+// for the graphics card (and the sharp picture, at the full size, would be drawn over them).
+function framesBusy() {
+  return !!(state.showingFrames || state.previewing || state.renderingShown || [...engine.pending.values()].some((p) => p.type === 'frames' || p.type === 'refocusFrames'));
+}
+
 function sharpWanted() {
   const info = state.info;
-  if (!info || !info.hasRaw || state.queueRunner || state.mode !== 'camera' || !showsCamera() || state.fullResMode || state.playing || drag.on || stereoShown()) return false;
+  if (!info || !info.hasRaw || state.queueRunner || state.mode !== 'camera' || !showsCamera() || state.fullResMode || state.playing || drag.on || stereoShown() || framesBusy()) return false;
   // Detail recovery makes the picture itself from every sensor pixel (runRecovery): a sharp picture made after it would take its place, or stop it.
   if (+$('still-passes').value > 0) return false;
   // (Fill with AI paints the picture past the lens's opening: the sharp picture, which keeps to the recorded views, would take its place)
@@ -975,7 +981,7 @@ function pastOpening() {
 }
 function fillWanted() {
   return !!(state.info && !state.queueRunner && $('view-fill').checked && !$('view-fill').disabled && state.mode === 'camera' && showsCamera() && !state.fullRes && !state.playing
-    && !drag.on && !state.depthShown && !state.showingFrames && !stereoShown() && pastOpening());
+    && !drag.on && !state.depthShown && !framesBusy() && !stereoShown() && pastOpening());
 }
 function scheduleFill() {
   clearTimeout(viewFill.timer);
