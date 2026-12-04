@@ -51,9 +51,15 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     return { type: 'frames', kind: 'frames', loop: 'loop', values: [], args: { path, alpha: p.alpha, aperture: p.aperture, dof: p.dof, bokeh: p.bokeh } };
   }
 
+  // Stops the animation's frames of a kind ('frames' or 'refocus'), on the main engine and on the preview worker (which makes a raw photo's reduced preview frames).
+  function cancelFrames(kind) {
+    engine.cancel(kind);
+    previewMirror.cancel(kind);
+  }
+
   function resetAnimation() {
-    engine.cancel('frames');
-    engine.cancel('refocus');
+    cancelFrames('frames');
+    cancelFrames('refocus');
     state.frames = [];
     state.frameValues = [];
     state.animKey = null;
@@ -86,13 +92,26 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     return { list, pivots: framePivotsOf(req) };
   }
 
-  // Animation > Preview > Resolution: the frames are kept at a half, third or quarter of their size.
+  // Animation > Preview > Resolution: the frames are made at a half, third or quarter of their size (a raw photo's by the preview worker set to that share of the
+  // Resolution, a processed photo's from a smaller copy of its picture), and any frame wider than that (made by the main engine meanwhile) is reduced to it.
   const previewDivisor = () => Math.max(1, +$('pv-res').value || 1);
-  async function previewFrame(msg, div) {
+  // The width a preview frame is kept at: the frames' width (the Resolution's, with videoFit's share for a processed photo) divided by the divisor; Infinity at Full.
+  function frameTarget(div, fit = 1) {
+    const info = state.info;
+    if (div <= 1 || !info) return Infinity;
+    let w = info.width;
+    if (info.processed && info.processed.source !== 'l16' && info.sizes) {
+      const made = info.sizes[Math.min(1, +$('detail').value || 1)] || info.sizes[1];
+      if (made) w = made[0];
+    }
+    return Math.max(1, Math.round((w * fit) / div));
+  }
+  async function previewFrame(msg, target) {
     const src = msg.bitmap || toImageData(msg);
-    if (div === 1) return msg.bitmap || createImageBitmap(src);
-    const w = Math.max(1, Math.round(src.width / div));
-    const h = Math.max(1, Math.round(src.height / div));
+    // (a frame made at about the preview's size is kept as it is: within 5%, the rounding of the sizes)
+    if (!(src.width > target * 1.05)) return msg.bitmap || createImageBitmap(src);
+    const w = Math.max(1, Math.round(target));
+    const h = Math.max(1, Math.round((src.height * w) / src.width));
     const small = await createImageBitmap(src, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' });
     if (msg.bitmap && msg.bitmap.close) msg.bitmap.close();
     return small;
@@ -113,22 +132,27 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     return Math.min(1, (frame.width / frame.crop.w) * zoom);
   }
 
-  // The animation's request with the frames' size (videoFit), its frames' pivots and the key its rendered frames are kept under.
-  function fittedRequest() {
+  // The animation's request with the frames' size (videoFit, and the preview's divisor `div`), its frames' pivots, the width its frames are kept at and the key they
+  // are kept under.
+  function fittedRequest(div) {
     const req = animationRequest();
     const pivots = framePivotsOf(req);
     const fit = videoFit(pivots);
-    if (fit < 1) req.args = { ...req.args, fit };
-    return { req, pivots, key: JSON.stringify([req.type, req.args, previewDivisor()]) };
+    const target = frameTarget(div, fit);
+    // (a processed photo's frames made from the copy of its picture that the preview's size needs)
+    const share = state.info && state.info.processed ? fit / div : fit;
+    if (share < 1) req.args = { ...req.args, fit: share };
+    return { req, pivots, target, key: JSON.stringify([req.type, req.args, div]) };
   }
 
-  function ensureAnimation() {
-    const { req, pivots, key } = fittedRequest();
-    const div = previewDivisor();
+  // Renders the animation's frames unless they match the current settings. `full`: at the frames' full size whatever the preview's Resolution (Export video).
+  function ensureAnimation({ full = false } = {}) {
+    const div = full ? 1 : previewDivisor();
+    const { req, pivots, target, key } = fittedRequest(div);
     if (key === state.animKey) return state.animDone;
     // (a sharp picture or a fill for the live picture under way gives way to the frames)
     cancelSharp();
-    engine.cancel(req.kind === 'frames' ? 'refocus' : 'frames');
+    cancelFrames(req.kind === 'frames' ? 'refocus' : 'frames');
     state.animKey = key;
     state.frames = new Array(req.type === 'frames' ? req.args.path.length : req.args.alphas.length);
     state.framePivots = pivots;
@@ -141,13 +165,17 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     state.index = Math.min(state.frames.length - 1, Math.max(0, Math.round((state.keyTime || 0) * state.fps)));
     state.direction = 1;
     $('scrub').max = Math.max(0, state.frames.length - 1);
-    const { promise } = engine.job(req.type, req.kind, req.args, {
+    // A raw photo's reduced preview: made by the preview worker at that share of the Resolution, when it runs (else by the main engine, and reduced here).
+    const maker = div > 1 && state.info && state.info.hasRaw && !state.info.processed ? previewMirror.framesEngine(1 / div).then((e) => e || engine, () => engine) : Promise.resolve(engine);
+    const promise = maker.then((eng) => (state.animKey !== key ? { cancelled: true } : eng.job(req.type, req.kind, req.args, {
       onProgress: showProgress,
       onFrame: async (msg) => {
         hideProgress();
         if (state.animKey !== key) return;
         setHook('animFrameSize', msg.bitmap ? [msg.bitmap.width, msg.bitmap.height] : [msg.width, msg.height]); // for tests: the size the frames are made at
-        state.frames[msg.index] = await previewFrame(msg, div);
+        const frame = await previewFrame(msg, target);
+        if (state.animKey !== key) return;
+        state.frames[msg.index] = frame;
         if (!state.playing) {
           // (rendering: each frame is shown as it is made, the playhead stays)
           showRenderedFrame(msg.index, state.frames[msg.index]);
@@ -162,7 +190,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
           updateFrameLabel();
         }
       },
-    });
+    }).promise));
     state.animDone = promise.then(() => {
       hideProgress();
       endRenderedFrames();
@@ -227,8 +255,8 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     // The full resolution render (or its picture on show) gives way to the quick view again: frames are not drawn while it is up. This stops its render at once.
     if (state.fullRes) setFullRes(false, { restore: false });
     if (state.animKey && framesMissing()) {
-      engine.cancel('frames');
-      engine.cancel('refocus');
+      cancelFrames('frames');
+      cancelFrames('refocus');
       state.animKey = null;
       hideProgress();
       updatePreviewStatus();
@@ -249,11 +277,14 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     if (!f) return;
     singleBusy = true;
     const div = previewDivisor();
-    const { promise } = previewMirror.quick().job('frames', 'frames', { path: [f], alpha: f.alpha, aperture: f.aperture, dof: f.dof, bokeh: f.bokeh }, {
+    // (at a reduced preview Resolution, a raw photo's frame comes from the preview worker when it is set to it and in step)
+    const maker = (div > 1 && state.info.hasRaw && !state.info.processed && previewMirror.framesEngineNow(1 / div)) || previewMirror.quick();
+    const target = frameTarget(div);
+    const { promise } = maker.job('frames', 'frames', { path: [f], alpha: f.alpha, aperture: f.aperture, dof: f.dof, bokeh: f.bokeh }, {
       quick: true,
       onFrame: async (msg) => {
         if (state.frames[i] || state.fullRes || state.depthShown) return;
-        draw(await previewFrame(msg, div));
+        draw(await previewFrame(msg, target));
       },
     });
     promise.catch(() => {}).finally(() => {
@@ -270,8 +301,8 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     // their index moves, not the playhead's time).
     if (state.showingFrames && state.frames.length > 1 && !state.renderingShown) state.keyTime = (state.drawFrame ?? state.index) / state.fps;
     if (state.animKey) {
-      engine.cancel('frames');
-      engine.cancel('refocus');
+      cancelFrames('frames');
+      cancelFrames('refocus');
     }
     state.animKey = null;
     state.frames = [];

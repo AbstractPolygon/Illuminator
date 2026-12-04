@@ -4,6 +4,9 @@
 // or playhead is dragged, waits for it. This keeps a second engine (worker) with the same photo and settings, only while Animation is enabled; quick previews go to it whenever the
 // main engine is busy, and to the main engine otherwise (which has the depth and kept pictures already). It is a mirror: every request that changes what the worker holds (opening
 // the photo, settings, the LUT, calibrations, memory limits) is repeated on it, in order, and the main engine stays the one the page works with.
+//
+// It also renders the preview's frames of a raw photo when Animation > Preview > Resolution is below Full: the mirror is then set to that share of the Resolution (`setScale`),
+// so the frames are made small instead of made at the full size and reduced. While it is scaled, quick previews of the live picture go to the main engine.
 import { Engine } from '../engine.js';
 
 // The requests that change what a worker holds.
@@ -24,6 +27,7 @@ export class PreviewMirror {
     this.openBlob = null;
     this.openRest = null;
     this.generation = 0;
+    this.scale = 1;
     const original = primary.request.bind(primary);
     primary.request = (type, args = {}, opts) => {
       if (MIRRORED.has(type)) this.observe(type, args);
@@ -43,6 +47,7 @@ export class PreviewMirror {
   stop() {
     this.generation++;
     this.ready = false;
+    this.opening = false;
     this.queued = 0;
     this.chain = Promise.resolve();
     const e = this.engine;
@@ -66,7 +71,49 @@ export class PreviewMirror {
     }
     const cloned = copy(args);
     this.last.set(type, cloned);
-    if (this.engine) this.enqueue(type, cloned, this.generation);
+    if (this.engine) this.enqueue(type, this.scaled(type, cloned), this.generation);
+  }
+
+  // A mirrored request's arguments for the mirror: the settings at its share of the Resolution.
+  scaled(type, args) {
+    if (type !== 'settings' || this.scale === 1 || !args || !args.settings) return args;
+    // (a floor, so the light field's sampler is never only a few pixels wide; the page reduces such frames further)
+    return { ...args, settings: { ...args.settings, detail: Math.max(0.05, (+args.settings.detail || 1) * this.scale) } };
+  }
+
+  // Sets the mirror to `scale` of the Resolution (1: the same as the main engine). The settings are sent again when it changes.
+  setScale(scale) {
+    const k = scale > 0 && scale < 1 ? scale : 1;
+    if (k === this.scale) return;
+    this.scale = k;
+    if (this.engine && this.last.has('settings')) this.enqueue('settings', this.scaled('settings', copy(this.last.get('settings'))), this.generation);
+  }
+
+  // The mirror for the preview's frames at `scale` of the Resolution, once it is in step (a promise; null when there is none or it is still opening the photo, and the
+  // frames are made by the main engine).
+  async framesEngine(scale) {
+    this.setScale(scale);
+    if (!this.engine || this.opening) return null;
+    const generation = this.generation;
+    await this.chain;
+    return generation === this.generation && this.engine && this.ready && this.scale === scale ? this.engine : null;
+  }
+
+  // The scaled mirror when it is in step now (for one frame while the slider is dragged), else null.
+  framesEngineNow(scale) {
+    return this.engine && this.ready && this.scale < 1 && this.scale === scale ? this.engine : null;
+  }
+
+  // Stops the mirror's frames of a kind ('frames' or 'refocus').
+  cancel(kind) {
+    if (this.engine && this.engine.worker) this.engine.cancel(kind).catch(() => {});
+  }
+
+  // Whether the mirror is making frames.
+  framesPending() {
+    if (!this.engine) return false;
+    for (const p of this.engine.pending.values()) if (p.type === 'frames' || p.type === 'refocusFrames') return true;
+    return false;
   }
 
   // The open photo as the benchmark (core/benchmark.js) opens it again: its bytes, the open request's other arguments and the requests that set up a worker after
@@ -104,6 +151,7 @@ export class PreviewMirror {
     const generation = this.generation;
     const e = new Engine();
     this.engine = e;
+    this.opening = true;
     // (the open request needs the photo's bytes, read back from the Blob; requests that come meanwhile wait for it on the chain)
     this.queued = 1;
     this.chain = (async () => {
@@ -116,7 +164,7 @@ export class PreviewMirror {
         for (const type of ['memoryLimits', 'setCalibrations', 'setLut', 'setGrid', 'settings']) {
           if (!this.last.has(type)) continue;
           if (generation !== this.generation) return;
-          await e.request(type, copy(this.last.get(type)));
+          await e.request(type, this.scaled(type, copy(this.last.get(type))));
         }
         if (info && info.hasRaw) await e.request('prepare').catch(() => {});
       } catch (err) {
@@ -127,6 +175,7 @@ export class PreviewMirror {
         return;
       }
       if (generation !== this.generation) return;
+      this.opening = false;
       this.queued--;
       this.ready = this.queued === 0;
     })();
@@ -138,9 +187,9 @@ export class PreviewMirror {
     return false;
   }
 
-  // The engine for a quick preview: the mirror when it is in step and the main engine is busy, else the main engine.
+  // The engine for a quick preview: the mirror when it is in step (at the main engine's Resolution) and the main engine is busy, else the main engine.
   quick() {
-    return this.engine && this.ready && this.primaryBusy() ? this.engine : this.primary;
+    return this.engine && this.ready && this.scale === 1 && this.primaryBusy() ? this.engine : this.primary;
   }
 }
 

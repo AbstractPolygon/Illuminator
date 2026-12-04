@@ -603,7 +603,8 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     cancelBtn.disabled = false;
     cancelBtn.hidden = false;
     try {
-      await ensureAnimation();
+      // (at the frames' full size: Animation > Preview > Resolution is for the preview only)
+      await ensureAnimation({ full: true });
       if (cancel.isRequested()) {
         // (the frames rendered so far stay out of the preview: it renders them all again)
         if (state.frames.length && !state.frames.every(Boolean)) state.animKey = null;

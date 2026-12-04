@@ -946,7 +946,7 @@ const sharpBaseKey = () => `${state.current && state.current.photo}|${state.came
 // Frames are being rendered (Render preview, Export video) or shown: the sharp picture and Fill with AI are for the live picture only, and would compete with the frames
 // for the graphics card (and the sharp picture, at the full size, would be drawn over them).
 function framesBusy() {
-  return !!(state.showingFrames || state.previewing || state.renderingShown || [...engine.pending.values()].some((p) => p.type === 'frames' || p.type === 'refocusFrames'));
+  return !!(state.showingFrames || state.previewing || state.renderingShown || [...engine.pending.values()].some((p) => p.type === 'frames' || p.type === 'refocusFrames') || previewMirror.framesPending());
 }
 
 function sharpWanted() {
@@ -2716,6 +2716,7 @@ $('pv-loop').innerHTML = $('loop-btn').innerHTML;
 $('pv-play').onclick = () => setPlaying(!(state.playing || live.on));
 $('pv-res').onchange = () => {
   invalidateAnimation();
+  syncMirrorScale();
   if (state.showingFrames) backToCamera();
   updatePreviewStatus();
 };
@@ -3040,11 +3041,20 @@ for (const id of ['amount', 'near', 'far']) {
   };
 }
 
+// The preview worker's share of the Resolution: a raw photo's reduced preview frames (Animation > Preview > Resolution below Full) are made by it at that size; at Full, and for
+// processed photos, it works at the Resolution and makes quick previews of the live picture.
+function syncMirrorScale() {
+  const div = Math.max(1, +$('pv-res').value || 1);
+  const raw = !!(state.info && state.info.hasRaw && !state.info.processed);
+  previewMirror.setScale(raw && div > 1 ? 1 / div : 1);
+}
+
 // Animation > Enabled: playing, scrubbing and video export.
 function showAnimationEnabled() {
   const on = $('anim-on').checked;
   $('anim-controls').disabled = !on;
   previewMirror.want(on && !!state.info);
+  syncMirrorScale();
   const camera = state.mode === 'camera';
   for (const id of ['stop-btn', 'key-prev', 'key-next', 'play-btn', 'loop-btn', 'webm-btn', 'scrub', ...PREVIEW_IDS]) $(id).disabled = !state.info || !camera || !on;
   // The keyframe controls in the sidebar show only while animation is enabled.
