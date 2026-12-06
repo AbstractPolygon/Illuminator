@@ -36,7 +36,7 @@ export function resolutionMax(info) {
   return info && info.sizeRule ? info.sizeRule.max : info && info.processed ? 1 : RESOLUTION_MAX;
 }
 
-const sideOf = (size, side) => (side === 'width' ? size[0] : side === 'height' ? size[1] : side === 'short' ? Math.min(size[0], size[1]) : Math.max(size[0], size[1]));
+const sideOf = (size, side) => (typeof side === 'function' ? side(size) : side === 'width' ? size[0] : side === 'height' ? size[1] : side === 'short' ? Math.min(size[0], size[1]) : Math.max(size[0], size[1]));
 
 // The Resolution nearest a side of `px` pixels (`side`: width, height, short or long; as shown), held between the smallest and largest the photo takes; null when the photo does not say its size.
 export function sizeResolution(info, side, px, shown = (w, h) => [w, h]) {
@@ -94,11 +94,18 @@ export function sizePlan(info, side, px, shown = (w, h) => [w, h], ups = PHOTO_U
 }
 
 // What a standard size sets: a photo size, the Resolution and Photo > Size (null when the photo cannot make it); a video size, Video > Size
-// (`video`, which enlarges or reduces the frames) and the Resolution nearest it, so the frames have as much detail as the photo gives.
+// (`video`: a 16:9 frame, 9:16 for a portrait picture, the largest centered part of the picture with that shape, enlarged or reduced to it) and the
+// Resolution nearest that part's size, so the frames have as much detail as the photo gives.
 export function presetPlan(info, preset, shown = (w, h) => [w, h]) {
   if (preset.group === 'photo') return sizePlan(info, preset.side, preset.px, shown);
-  const k = sizeResolution(info, preset.side, preset.px, shown);
-  return k == null ? null : { k, video: String(preset.px) };
+  const one = resolutionSize(info, 1);
+  if (!one) return null;
+  const [w1, h1] = shown(one[0], one[1]);
+  const long = Math.round((preset.px * 16) / 9);
+  const [W, H] = w1 >= h1 ? [long, preset.px] : [preset.px, long];
+  // (the part's width: the picture's, or less where the picture is wider than the frame)
+  const k = sizeResolution(info, (s) => Math.min(s[0], (s[1] * W) / H), W, shown);
+  return k == null ? null : { k, video: `${W}x${H}` };
 }
 
 // The standard size the settings give (Resolution `k`, Photo > Size `up`, Video > Size `video`), or null. `prefer`: the id chosen last, kept when it

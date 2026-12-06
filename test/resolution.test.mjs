@@ -1,7 +1,7 @@
 // Render Settings > Quality > Resolution (app/js/core/resolution.js): sizes at any Resolution and the standard sizes, through a crop.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolutionSize, presetResolution, presetPlan, presetAt, sizePlan, RESOLUTION_PRESETS } from '../app/js/core/resolution.js';
+import { resolutionSize, presetPlan, presetAt, sizePlan, RESOLUTION_PRESETS } from '../app/js/core/resolution.js';
 import { viewSizes, RESOLUTIONS } from '../app/js/core/render.js';
 
 // an ILLUM-like raw photo: 7728 x 5368 sensor, lens spacing 13.9 px
@@ -19,22 +19,23 @@ test('the rule gives the listed sizes, and any Resolution between them', () => {
 });
 
 test('a standard size sets the side it names, through the crop', () => {
+  // Full HD is a 1920 x 1080 frame: the 4:3 picture's 16:9 part is its full width, 1920 wide
   const plan = presetPlan(picture, preset('1080p'));
-  assert.equal(plan.video, '1080');
-  assert.deepEqual(resolutionSize(picture, plan.k), [1440, 1080]);
-  assert.equal(presetAt(picture, plan.k, undefined, { video: '1080' }).id, '1080p');
+  assert.equal(plan.video, '1920x1080');
+  assert.deepEqual(resolutionSize(picture, plan.k), [1920, 1440]);
+  assert.equal(presetAt(picture, plan.k, undefined, { video: '1920x1080' }).id, '1080p');
   assert.equal(presetAt(picture, plan.k, undefined, { video: 'rendered' }), null);
+  // a portrait picture: 9:16
+  const tall = (w, h) => [h, w];
+  assert.equal(presetPlan(picture, preset('720p'), tall).video, '720x1280');
   // a square crop of the middle: the long side is the crop's
   const square = (w, h) => [Math.round(Math.min(w, h)), Math.round(Math.min(w, h))];
   const web = presetPlan(picture, preset('web'), square);
   assert.equal(web.up, 1);
   assert.deepEqual(square(...resolutionSize(picture, web.k)), [2048, 2048]);
   assert.equal(presetAt(picture, web.k, square).id, 'web');
-  // the raw photo (556 x 387 at 100%): 720p at about 186%, 1080p past 200%
-  const r = presetResolution(raw, preset('720p'));
-  assert.ok(r > 1 && r <= 2);
-  assert.equal(Math.min(...resolutionSize(raw, r)), 720);
-  assert.equal(presetResolution(raw, preset('1080p')), null);
+  // the raw photo (556 x 387 at 100%): 720p needs a 1280 wide part, past 200%: the most it takes
+  assert.deepEqual(presetPlan(raw, preset('720p')), { k: 2, video: '1280x720' });
 });
 
 test('a size the Resolution does not reach is enlarged by Photo size, or set by Video size', () => {
@@ -47,7 +48,7 @@ test('a size the Resolution does not reach is enlarged by Photo size, or set by 
   assert.equal(presetPlan(raw, preset('print-8x10')).up, 3);
   // 4K: Video size 2160 and the most Resolution the photo takes
   const uhd = presetPlan(raw, preset('2160p'));
-  assert.deepEqual(uhd, { k: 2, video: '2160' });
+  assert.deepEqual(uhd, { k: 2, video: '3840x2160' });
   // a picture past 4x its size cannot be made
   const small = { processed: { kind: 'picture' }, sizes: { 1: [400, 300] }, sizeRule: { base: [400, 300], max: 1 } };
   assert.equal(presetPlan(small, preset('print-8x10')), null);
@@ -59,6 +60,6 @@ test('a size the Resolution does not reach is enlarged by Photo size, or set by 
 
 test('other Resolutions are Custom', () => {
   const hd = { processed: { kind: 'picture' }, sizes: { 1: [1920, 1080] }, sizeRule: { base: [1920, 1080], max: 1 } };
-  assert.equal(presetAt(hd, 1, undefined, { video: '1080' }).id, '1080p');
+  assert.equal(presetAt(hd, 1, undefined, { video: '1920x1080' }).id, '1080p');
   assert.equal(presetAt(picture, 0.6), null);
 });
