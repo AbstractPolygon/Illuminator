@@ -1312,16 +1312,16 @@
         <summary><h2 data-t="render_settings"></h2></summary>
         <details class="subpanel">
           <summary><h3 data-t="quality"></h3></summary>
-          <label data-t-title="size_of_the_picture_made_from"><span data-t="resolution"></span> <output for="detail" data-for="detail">100%</output>
-            <input id="detail" type="range" min="0.1" max="2" step="any" value="1" data-default="1">
-          </label>
-          <label id="detail-preset-row" data-t-title="sets_resolution_to_a_standard_photo"><span data-t="standard_size"></span>
+          <label id="detail-preset-row" data-t-title="sets_resolution_to_a_standard_photo"><span data-t="size"></span>
             <select id="detail-preset"></select>
           </label>
           <div id="detail-custom-row" class="size-fields" hidden>
             <label data-t-title="saved_photo_width_in_pixels"><span data-t="width"></span><input id="detail-w" type="number" min="1" step="1"></label>
             <label data-t-title="saved_photo_height_in_pixels"><span data-t="height"></span><input id="detail-h" type="number" min="1" step="1"></label>
           </div>
+          <label data-t-title="size_of_the_picture_made_from"><span data-t="resolution_scale"></span> <output for="detail" data-for="detail">100%</output>
+            <input id="detail" type="range" min="0.1" max="2" step="any" value="1" data-default="1">
+          </label>
           <label id="l16-resolution-row" data-t-title="size_of_the_picture_render_makes" hidden><span data-t="resolution"></span>
             <select id="l16-resolution">
               <option value="1" data-t="1_camera_size"></option>
@@ -1768,12 +1768,12 @@
 
         <h3 data-t="quality"></h3>
         <label id="qe-depth-hq-row" class="check qe-check"><input id="qe-depth-hq" type="checkbox"> <span data-t="high_quality_depth_map"></span></label>
-        <label class="qe-row"><span data-t="resolution"></span><input id="qe-detail" type="range"><output data-for="qe-detail"></output></label>
-        <label class="qe-row"><span data-t="standard_size"></span><select id="qe-detail-preset"></select></label>
+        <label class="qe-row"><span data-t="size"></span><select id="qe-detail-preset"></select></label>
         <div id="qe-detail-custom-row" class="size-fields" hidden>
           <label><span data-t="width"></span><input id="qe-detail-w" type="number" min="1" step="1"></label>
           <label><span data-t="height"></span><input id="qe-detail-h" type="number" min="1" step="1"></label>
         </div>
+        <label class="qe-row"><span data-t="resolution_scale"></span><input id="qe-detail" type="range"><output data-for="qe-detail"></output></label>
         <label class="check qe-check"><input id="qe-fullres-on" type="checkbox"> <span data-t="full_sensor"></span></label>
         <div id="qe-fullres-panel">
           <label class="qe-row"><span data-t="scale"></span><select id="qe-still-scale"></select></label>
