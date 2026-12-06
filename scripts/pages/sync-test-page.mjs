@@ -6,6 +6,8 @@
 // keep whole, as parts: name.part0.wasm, name.part1.wasm, ... and name.parts.json, which the app puts back together, core/bigfile.js), rebuilds MIRROR_DIR/page.html from app/index.html (the page body, the style sheet link and
 // js/share.js, the Artifact page's own script), and prints the changed paths as JSON: pass them as `files` (with `root` = MIRROR_DIR and the same list as `overwrite_unread`)
 // when publishing page.html. Files that exist only in MIRROR_DIR (js/share.js) are left alone. With --all it prints every file of the mirror instead.
+// --model ID=FILE (any number of times) also puts a depth model (core/depthmodels.js, by its id) in the mirror as models/ID.onnx, in parts: the page cannot download it
+// from other sites, so the app reads that copy (checked against the model's SHA-256) when the model is not downloaded. The file is not kept in the repository.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +48,22 @@ function copyTree(rel) {
   write(`${rel}.parts.json`, Buffer.from(JSON.stringify({ count, size: data.length })));
 }
 for (const rel of ['js', 'lang', 'luts', 'vendor', 'models', 'lenses', 'styles.css']) copyTree(rel);
+// (depth models from outside the repository: --model ID=FILE)
+function writeParts(rel, data) {
+  fs.rmSync(path.join(mirror, rel), { force: true });
+  const count = Math.ceil(data.length / PART_BYTES);
+  for (let i = 0; i < count; i++) write(`${rel}.part${i}.wasm`, data.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
+  write(`${rel}.parts.json`, Buffer.from(JSON.stringify({ count, size: data.length })));
+}
+process.argv.forEach((arg, i) => {
+  if (arg !== '--model') return;
+  const [id, file] = (process.argv[i + 1] || '').split(/=(.*)/s);
+  if (!/^[a-z0-9-]+$/.test(id || '') || !file || !fs.existsSync(file)) {
+    console.error('--model takes ID=FILE (the model id in core/depthmodels.js and its .onnx file)');
+    process.exit(1);
+  }
+  writeParts(`models/${id}.onnx`, fs.readFileSync(file));
+});
 
 const html = fs.readFileSync(path.join(app, 'index.html'), 'utf8');
 const body = html.split(/<body[^>]*>/)[1].split('</body>')[0].replace(/^\n+/, '').trimEnd();

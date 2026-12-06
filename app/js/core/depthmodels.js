@@ -6,6 +6,7 @@
 // What they give is a relative depth (larger = nearer, in no unit); core/depthmodel.js fits it to the measured depth.
 
 import { sha256Hex } from './upscalemodels.js';
+import { fetchBig } from './bigfile.js';
 import { tr } from '../i18n.js';
 
 const CACHE = 'illuminator-depth-models-v1';
@@ -49,11 +50,33 @@ async function openCache() {
   }
 }
 
+// The copy of a model kept beside the app: the hosted test page (an Artifact page) cannot download from other sites, so its copy of the app carries the model as
+// models/<id>.onnx, in parts (core/bigfile.js; scripts/pages/sync-test-page.mjs --model). Elsewhere there is none.
+const keptUrl = (model) => new URL(`../../models/${model.id}.onnx`, import.meta.url).href;
+async function hasKeptCopy(model) {
+  try {
+    const res = await fetch(`${keptUrl(model)}.parts.json`);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+// Its bytes, when it is there and is the file expected; null otherwise.
+async function keptCopy(model) {
+  try {
+    const bytes = await fetchBig(keptUrl(model));
+    if (bytes.length === model.size && (await sha256Hex(bytes)) === model.sha256) return bytes;
+  } catch {
+    // (none here)
+  }
+  return null;
+}
+
 // 'none' (not downloaded), 'ready', or 'stale' (a file with another hash is kept).
 export async function depthModelState(model) {
   const cache = await openCache();
   const hit = cache && (await cache.match(model.url));
-  if (!hit) return 'none';
+  if (!hit) return (await hasKeptCopy(model)) ? 'ready' : 'none';
   return hit.headers.get('x-sha256') === model.sha256 ? 'ready' : 'stale';
 }
 
@@ -92,6 +115,10 @@ export async function downloadDepthModel(model, onProgress = () => {}) {
 export async function readDepthModel(model) {
   const cache = await openCache();
   const hit = cache && (await cache.match(model.url));
-  if (!hit || hit.headers.get('x-sha256') !== model.sha256) throw new Error(tr('name_is_not_downloaded_settings_depth', { name: model.name }));
-  return new Uint8Array(await hit.arrayBuffer());
+  if (hit && hit.headers.get('x-sha256') === model.sha256) return new Uint8Array(await hit.arrayBuffer());
+  // (not downloaded: the copy kept beside the app, where there is one, kept in the cache for next time)
+  const kept = await keptCopy(model);
+  if (!kept) throw new Error(tr('name_is_not_downloaded_settings_depth', { name: model.name }));
+  if (cache) await cache.put(model.url, new Response(kept, { headers: { 'content-type': 'application/octet-stream', 'x-sha256': model.sha256 } })).catch(() => {});
+  return kept;
 }
