@@ -217,7 +217,7 @@ async function extendCpu(id, rgb, w, h, split, ref) {
   return withExtension(rgb, w, h, state.depth.alpha, state.sampler.outW, state.sampler.outH, [split.u, split.v], split.total, ref, state.settings.detail, viewDepthRange());
 }
 
-// The pixels of a picture moved on past the lens edge that no view saw (core/viewextend.js uncoveredMask), for Fill with AI, which paints them in the page: sent with the
+// The pixels of a picture moved on past the lens edge that no view saw (core/viewextend.js uncoveredMask), for Fill with model, which paints them in the page: sent with the
 // picture when the request asks for `holes`. Null when nothing was moved on.
 async function holesFor(id, split, ref) {
   if (!split || !(await ensureViewDepth(id))) return null;

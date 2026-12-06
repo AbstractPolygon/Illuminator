@@ -1,4 +1,4 @@
-// AI fill for viewpoints past the lens edge (Camera > Perspective > Fill with AI): where a viewpoint moved on by the depth uncovers what no view of the photo saw (behind
+// Model fill for viewpoints past the lens edge (Camera > Perspective > Fill with model): where a viewpoint moved on by the depth uncovers what no view of the photo saw (behind
 // near objects, and at the picture's border), MI-GAN (Picsart AI Research, MIT license; "MI-GAN: A Simple Baseline for Image Inpainting on Mobile Devices", ICCV 2023)
 // paints it from the picture around it, instead of the quick fill's stretched background. Its ONNX pipeline takes the whole picture and the mask (any size; it works on
 // a 512 x 512 square around the area itself) and returns the picture with the area painted. Run with ONNX Runtime Web (vendored in app/vendor/ort), on the graphics card
@@ -37,7 +37,7 @@ export const LAMA_MODEL = {
 };
 export const FILL_MODELS = [FILL_MODEL, LAMA_MODEL];
 
-// The model Fill with AI uses: the one chosen in Settings > Fill model when it is downloaded, else the first downloaded (LaMa before MI-GAN), or null.
+// The model Fill with model uses: the one chosen in Settings > Fill model when it is downloaded, else the first downloaded (LaMa before MI-GAN), or null.
 const CHOICE_KEY = 'illuminator.fillModel';
 export function fillModelChoice() {
   try {

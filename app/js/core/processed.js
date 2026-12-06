@@ -392,7 +392,7 @@ export class ProcessedPicture {
     return withExtension(src, this.width, this.height, e.neg, d.width, d.height, [0, 0], [du, dv], 0, e.detail, e.range);
   }
 
-  // Which pixels of the picture for viewpoint (u, v) show what no camera view held (for Fill with AI): 1 = not seen. Null for a picture that is not moved this way.
+  // Which pixels of the picture for viewpoint (u, v) show what no camera view held (for Fill with model): 1 = not seen. Null for a picture that is not moved this way.
   holes(u, v) {
     if (this.source !== 'l16' || !this.depth || (Math.abs(u) < 1e-6 && Math.abs(v) < 1e-6)) return null;
     const e = this.extension();

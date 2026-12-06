@@ -943,7 +943,7 @@ let sharpTimer = 0;
 const sharp = { running: false, token: 0, kept: '' };
 const sharpBaseKey = () => `${state.current && state.current.photo}|${state.camera.u}|${state.camera.v}|${$('detail').value}`;
 
-// Frames are being rendered (Render preview, Export video) or shown: the sharp picture and Fill with AI are for the live picture only, and would compete with the frames
+// Frames are being rendered (Render preview, Export video) or shown: the sharp picture and Fill with model are for the live picture only, and would compete with the frames
 // for the graphics card (and the sharp picture, at the full size, would be drawn over them).
 function framesBusy() {
   return !!(state.showingFrames || state.previewing || state.renderingShown || [...engine.pending.values()].some((p) => p.type === 'frames' || p.type === 'refocusFrames') || previewMirror.framesPending());
@@ -954,7 +954,7 @@ function sharpWanted() {
   if (!info || !info.hasRaw || state.queueRunner || state.mode !== 'camera' || !showsCamera() || state.fullResMode || state.playing || drag.on || stereoShown() || framesBusy()) return false;
   // Detail recovery makes the picture itself from every sensor pixel (runRecovery): a sharp picture made after it would take its place, or stop it.
   if (+$('still-passes').value > 0) return false;
-  // (Fill with AI paints the picture past the lens's opening: the sharp picture, which keeps to the recorded views, would take its place)
+  // (Fill with model paints the picture past the lens's opening: the sharp picture, which keeps to the recorded views, would take its place)
   if (fillWanted()) return false;
   // (a Resolution below 1 asks for a smaller, quicker picture)
   if (+$('detail').value < 1) return false;
@@ -967,7 +967,7 @@ function sharpWanted() {
   return !(size && !fitsMemory('vram', superResVram(size[0], size[1])));
 }
 
-// Camera > Perspective > Fill with AI on the live picture: once the viewpoint (and every other change) has stopped for a moment, a viewpoint past the lens's opening
+// Camera > Perspective > Fill with model on the live picture: once the viewpoint (and every other change) has stopped for a moment, a viewpoint past the lens's opening
 // is made again with the parts no view saw marked, and the fill model paints them (core/fillmodel.js); while the picture is dragged or anything changes, the quick
 // stretch fill shows and a fill under way is dropped. Not while frames play or a still, the depth map or 3D is shown.
 const FILL_DELAY = 800;
@@ -1000,7 +1000,7 @@ async function runFill() {
   try {
     const msg = await engine.request('view', { ...cameraParams({ live: true }), final: true, holes: true, ...(levelWidths() ? { maxWidth: wantedWidth() } : {}) }, { onProgress: () => {} });
     if (!current() || !msg || !(msg.pixels || msg.bitmap) || !hasHoles(msg.holes)) return;
-    $('frame-label').textContent = tr('filling_with_ai');
+    $('frame-label').textContent = tr('filling_with_model');
     const img = toImageData(msg);
     const filled = await fillPicture(img, msg.holes);
     if (!(img instanceof ImageData) && img.close) img.close();
@@ -1008,9 +1008,9 @@ async function runFill() {
     draw(filled, gen);
   } catch (err) {
     // (the quick picture stays)
-    console.warn('Fill with AI failed', err);
+    console.warn('Fill with model failed', err);
   } finally {
-    if (token === viewFill.token && $('frame-label').textContent === tr('filling_with_ai')) $('frame-label').textContent = '';
+    if (token === viewFill.token && $('frame-label').textContent === tr('filling_with_model')) $('frame-label').textContent = '';
   }
 }
 
@@ -2970,7 +2970,7 @@ $('lens-centres').onchange = () => {
   setFullRes(false);
 };
 $('still-scale').addEventListener('change', showPhotoSizes);
-// (Fill with AI turned on: the picture is filled once things are still; turned off: the quick picture again)
+// (Fill with model turned on: the picture is filled once things are still; turned off: the quick picture again)
 $('view-fill').addEventListener('change', () => {
   if (!state.info || !showsCamera()) return;
   if ($('view-fill').checked) scheduleFill();

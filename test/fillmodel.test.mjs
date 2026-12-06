@@ -1,4 +1,4 @@
-// Fill with AI (core/fillmodel.js): the mask grown around each area, the model's inputs (the picture as planar RGB, as it is; mask 0 = fill) and the picture put back
+// Fill with model (core/fillmodel.js): the mask grown around each area, the model's inputs (the picture as planar RGB, as it is; mask 0 = fill) and the picture put back
 // together (only the filled area changes). The model itself was checked in the browser with the vendored runtime: mask 0 marks the area to paint, and a 704 x 480 picture
 // comes back the same size with the area painted.
 import test from 'node:test';

@@ -230,7 +230,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
   }
   refreshDepthModels().catch(() => {});
 
-  // Settings > Fill model (core/fillmodel.js): ticking a model downloads it, unticking deletes it; while one is downloaded, Camera > Perspective > Fill with AI can be
+  // Settings > Fill model (core/fillmodel.js): ticking a model downloads it, unticking deletes it; while one is downloaded, Camera > Perspective > Fill with model can be
   // turned on. With both, "Use" says which one fills.
   let fillModelBusy = false;
   async function refreshFillModel() {
@@ -318,7 +318,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       { title: tr('depth_models'), where: tr('camera_depth_depth_method'), items: DEPTH_MODELS.map((m) => ({ m, have: () => depthModelState(m), get: (p) => downloadDepthModel(m, p) })), refresh: refreshDepthModels },
       { title: tr('upscaling_models'), where: tr('render_settings_upscaling_method'), gpu: true, items: UPSCALE_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshUpscaleModels },
       { title: tr('sharpening_models'), where: tr('render_settings_upscaling_sharpening_model'), gpu: true, items: SHARPEN_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshSharpenModels },
-      { title: tr('fill_model'), where: tr('camera_perspective_fill_with_ai'), items: FILL_MODELS.map((m) => ({ m, have: () => fillModelState(m), get: (p) => downloadFillModel(p, m) })), refresh: refreshFillModel },
+      { title: tr('fill_model'), where: tr('camera_perspective_fill_with_model'), items: FILL_MODELS.map((m) => ({ m, have: () => fillModelState(m), get: (p) => downloadFillModel(p, m) })), refresh: refreshFillModel },
     ];
     const rows = [];
     for (const g of groups) {

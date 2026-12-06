@@ -81,12 +81,12 @@ export function initStereo({ $, state, canDrag, engine, showProgress, backToCame
     const shots = [];
     for (const u of eyes) {
       showProgress(tr('rendering_3d'), shots.length / 2);
-      // (Camera > Perspective > Fill with AI: the parts past the lens's opening no view saw, painted by the fill model)
+      // (Camera > Perspective > Fill with model: the parts past the lens's opening no view saw, painted by the fill model)
       const fill = $('view-fill').checked && !$('view-fill').disabled;
       const msg = await engine.request('view', { ...eyeParams(p, u), holes: fill }, { onProgress: () => {} });
       if (!msg || !(msg.pixels || msg.bitmap)) throw new Error(tr('3d_rendering_was_cancelled'));
       if (fill && hasHoles(msg.holes)) {
-        showProgress(tr('filling_with_ai'), shots.length / 2);
+        showProgress(tr('filling_with_model'), shots.length / 2);
         const img = toImageData(msg);
         shots.push(await fillPicture(img, msg.holes));
         if (!(img instanceof ImageData) && img.close) img.close();

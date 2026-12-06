@@ -149,7 +149,7 @@ export function reachToward(profile, u, v) {
 
 // Which pixels of a picture moved on past the lens edge (withExtension, same arguments but the picture) show what no view saw: where the search meets a jump in depth
 // (background uncovered behind a near object), and where the point it lands on lies outside the picture (the scene's edge brought in). 1 = not seen. The quick fill
-// stretches these; Camera > Perspective > Fill with AI paints them (core/fillmodel.js).
+// stretches these; Camera > Perspective > Fill with model paints them (core/fillmodel.js).
 // The map on the graphics card (gpu/uncovered.js uncoveredGpu's function), or null for the processor's: set by the worker that has the card.
 let maskOnCard = null;
 export function setUncoveredGpu(fn) {
