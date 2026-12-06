@@ -512,6 +512,8 @@ export function initCurvesView({ trackGroups, shownTracks, trackName, $, state, 
       // Not remembered; it still applies now.
     }
   }
+  // The narrowest the column goes: the preview's playback buttons stay in one row.
+  const SIDEBAR_MIN = 268;
   $('controls-resize').addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const handle = $('controls-resize');
@@ -522,7 +524,7 @@ export function initCurvesView({ trackGroups, shownTracks, trackName, $, state, 
     handle.classList.add('dragging');
     let frame = 0;
     const move = (ev) => {
-      const w = Math.min(max, Math.max(260, startW - (ev.clientX - startX)));
+      const w = Math.min(max, Math.max(SIDEBAR_MIN, startW - (ev.clientX - startX)));
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => setSidebarWidth(w));
     };
@@ -534,7 +536,7 @@ export function initCurvesView({ trackGroups, shownTracks, trackName, $, state, 
   $('controls-resize').ondblclick = () => setSidebarWidth(null);
   try {
     const saved = +localStorage.getItem('illuminator.sidebarWidth');
-    if (saved >= 260) $('controls').style.width = `${Math.min(640, saved)}px`;
+    if (saved >= 260) $('controls').style.width = `${Math.min(640, Math.max(SIDEBAR_MIN, saved))}px`;
   } catch {
     // Storage unavailable: the normal width.
   }

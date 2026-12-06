@@ -1,4 +1,5 @@
 import { tr } from '../i18n.js';
+import { RESOLUTION_PRESETS, resolutionSize, presetResolution, presetAt } from '../core/resolution.js';
 // info: moved out of main.js. initInfo() runs where the section used to, with what it uses from the rest of the page.
 
 export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeText, renderGridInfo, shownSize = (w, h) => [w, h] }) {
@@ -9,7 +10,6 @@ export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeTex
 
   // Resolution and Scale options show the picture size they give for this
   // photo, through the crop and rotation (`shownSize`: the picture's size as shown, for its size as made).
-  const RESOLUTION_NAMES = { 0.1: '10%', 0.25: '25%', 0.5: '50%', 0.75: '75%', 1: tr('100_fast'), 1.5: '150%', 2: '200%' };
   const L16_SCALE_NAMES = { 1: tr('1_camera_size'), 1.5: '1.5×', 2: '2×', 2.5: '2.5×', 3: '3×', 4: '4×' };
   const SCALE_NAMES = { 2: tr('2_lens_grid'), 3: tr('3_lens_grid'), 4: tr('4_lens_grid') };
   function showResolutionSizes() {
@@ -20,7 +20,14 @@ export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeTex
         o.textContent = `${names[o.value]}${size ? tr('value_value2_px', { value: size[0], value2: size[1] }) : ''}`;
       }
     };
-    label($('detail'), RESOLUTION_NAMES, state.info && state.info.sizes);
+    // Resolution: its percentage and the size it gives; Standard size: each size's Resolution for this photo, through the crop (the one the slider is at chosen, Custom otherwise).
+    const info = state.info;
+    const k = +$('detail').value || 1;
+    const made = resolutionSize(info, k);
+    const size = made && shownSize(made[0], made[1]);
+    const out = document.querySelector('output[data-for="detail"]');
+    if (out) out.textContent = `${Math.round(k * 100)}%${size ? tr('value_value2_px', { value: size[0], value2: size[1] }) : ''}`;
+    showPresets(info, k);
     label($('still-scale'), SCALE_NAMES, state.info && state.info.stillSizes);
     // A Light L16 photo's sizes: the camera's size (4160 x 3120) times each
     const native = state.info && state.info.processed && state.info.processed.native;
@@ -32,6 +39,30 @@ export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeTex
     showPhotoSizes();
   }
 
+  // The Standard size list: Custom, then the video and photo sizes (each with the size it gives here; one the photo cannot make is grayed out).
+  function showPresets(info, k) {
+    const sel = $('detail-preset');
+    if (!sel.options.length) {
+      sel.append(new Option(tr('custom_2'), ''));
+      for (const group of ['video', 'photo']) {
+        const g = document.createElement('optgroup');
+        g.label = tr(group);
+        for (const p of RESOLUTION_PRESETS.filter((x) => x.group === group)) g.append(new Option(p.key ? tr(p.key) : p.name(), p.id));
+        sel.append(g);
+      }
+    }
+    for (const p of RESOLUTION_PRESETS) {
+      const o = [...sel.options].find((x) => x.value === p.id);
+      const r = info ? presetResolution(info, p, shownSize) : null;
+      const made = r && resolutionSize(info, r);
+      const size = made && shownSize(made[0], made[1]);
+      o.textContent = `${p.key ? tr(p.key) : p.name()}${size ? tr('value_value2_px', { value: size[0], value2: size[1] }) : ''}`;
+      o.disabled = !!info && r === null;
+    }
+    const at = info ? presetAt(info, k, shownSize, sel.value) : null;
+    sel.value = at ? at.id : '';
+  }
+
   // Photo > Size options show the saved photo's size: the picture as shown
   // (through crop and rotation; with Full sensor on but not yet rendered, the
   // size its still will have) times each option.
@@ -40,7 +71,7 @@ export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeTex
     let base = state.info && state.photoBase ? [...state.photoBase] : null;
     if (base && state.fullResMode && !state.fullRes && state.info.stillSizes && state.info.sizes) {
       const still = state.info.stillSizes[$('still-scale').value];
-      const view = state.info.sizes[$('detail').value];
+      const view = resolutionSize(state.info, +$('detail').value);
       if (still && view) base = base.map((v) => v * (still[0] / view[0]));
     }
     for (const o of $('photo-size').options) {

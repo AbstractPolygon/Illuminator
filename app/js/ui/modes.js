@@ -53,7 +53,8 @@ export function initModes({ state, $, updateRenderButton, updateSpreadOverlay, h
     // (a processed photo is shown at its size or reduced: no Resolution above 1)
     const processed = !!(state.info && state.info.processed);
     $('detail').disabled = !raw && !processed;
-    for (const o of $('detail').options) o.disabled = processed && +o.value > 1;
+    $('detail-preset').disabled = !raw && !processed;
+    $('detail').max = processed ? 1 : 2;
     for (const id of ['stop-btn', 'key-prev', 'key-next', 'play-btn', 'loop-btn', 'webm-btn', 'scrub', ...PREVIEW_IDS]) $(id).disabled = !state.info || !camera || !$('anim-on').checked;
     $('png-btn').disabled = !state.info;
     $('quick-export-btn').disabled = !state.info;

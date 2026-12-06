@@ -1,3 +1,4 @@
+import { RESOLUTION_PRESETS, presetResolution } from './core/resolution.js';
 import { VERSION } from './version.js';
 import { readEdits, writeEdits, editsStore, EDITS_FORMAT, EDITS_VERSION, EDIT_GROUPS } from './edits.js';
 const EDIT_GROUPS_CAMERA = new Set(EDIT_GROUPS.camera);
@@ -1212,6 +1213,7 @@ function showStillScales() {
   // A Light L16 photo's resolution is set under Quality (its own list, the same setting as the Render scale); a raw photo's Resolution is the lens picture's size.
   $('l16-resolution-row').hidden = !l16;
   $('detail').closest('label').hidden = l16;
+  $('detail-preset-row').hidden = l16;
   $('still-scale-row').hidden = l16;
   if (sel.dataset.kind === (l16 ? 'l16' : 'raw')) {
     if (l16) $('l16-resolution').value = sel.value;
@@ -1467,8 +1469,11 @@ const { showSidebarEnabled, setMode } = initModes({ state, $: (...a) => $(...a),
 
 // info: ui/info.js
 // (a size as made, through the crop, straighten and turn: the size shown and saved)
+// (while the crop is being edited the whole picture is drawn, but the sizes are the crop's: the frame being drawn)
 function shownSize(w, h) {
-  const g = geometryFor(w, h);
+  if (state.mode !== 'camera') return [w, h];
+  const s = { ...geometrySettings(), crop: cropState.editing && cropState.rect ? cropState.rect : cropValues() };
+  const g = isIdentity(s) ? null : geometry(w, h, s);
   return g ? [Math.round(g.width), Math.round(g.height)] : [w, h];
 }
 const { fmt, showResolutionSizes, showPhotoSizes, renderInfo } = initInfo({ shownSize, $: (...a) => $(...a), state, scheduleSpeed: (...a) => scheduleSpeed(...a), updateKeyButtons: (...a) => updateKeyButtons(...a), gpuTimeText: (...a) => gpuTimeText(...a), renderGridInfo: (...a) => renderGridInfo(...a) });
@@ -2360,6 +2365,8 @@ $('crop-btn').onclick = () => (cropState.editing ? finishCrop(true) : startCrop(
 // The frame over the picture, in the viewer's coordinates.
 function positionCropBox() {
   if (!cropState.editing) return;
+  // (the Resolution sizes follow the frame as it is drawn)
+  showResolutionSizes();
   const box = $('crop-box');
   const left = parseFloat(canvas.style.left) || 0;
   const top = parseFloat(canvas.style.top) || 0;
@@ -2906,7 +2913,7 @@ $('webm-btn').onclick = exportVideo;
 // a change is made on the sidebar control (so it is saved and undoable like
 // any setting), then everything is read back (the video format limits the
 // compressions offered).
-const QUICK_EXPORT = ['stereo-on', 'stereo-mode', 'stereo-baseline', 'depth-hq', 'detail', 'fullres-on', 'still-scale', 'still-passes',
+const QUICK_EXPORT = ['stereo-on', 'stereo-mode', 'stereo-baseline', 'depth-hq', 'detail', 'detail-preset', 'fullres-on', 'still-scale', 'still-passes',
   'upscale-method', 'upscale-sharpen', 'photo-size', 'photo-format', 'photo-colorspace', 'photo-quality', 'video-size', 'video-codec', 'video-format', 'video-quality'];
 const QUICK_ROWS = ['stereo-on-row', 'depth-hq-row', 'fullres-panel', 'photo-quality-row'];
 const QUICK_BUTTONS = { 'qe-stereo-btn': 'stereo-btn', 'qe-render-btn': 'render-btn', 'qe-photo-btn': 'png-btn', 'qe-video-btn': 'webm-btn' };
@@ -2994,6 +3001,16 @@ for (const id of ['lattice-strength', 'lattice-detect']) {
     setFullRes(false);
   };
 }
+// Resolution is applied when the slider is let go (a new size makes the picture again); its label follows as it moves. A Standard size sets it.
+$('detail').oninput = () => showResolutionSizes();
+$('detail-preset').onchange = () => {
+  const preset = RESOLUTION_PRESETS.find((p) => p.id === $('detail-preset').value);
+  const k = preset && presetResolution(state.info, preset, shownSize);
+  if (k == null) return showResolutionSizes();
+  $('detail').value = k;
+  showResolutionSizes();
+  $('detail').dispatchEvent(new Event('change'));
+};
 $('still-passes').onchange = () => {
   setFullRes(false);
   if (!state.fullRes) refresh();
@@ -3493,6 +3510,8 @@ function applySettingsSoon() {
   });
 }
 function showSliderValue(input) {
+  // (Resolution shows its percentage with the size it gives: ui/info.js)
+  if (input.id === 'detail') return showResolutionSizes();
   const out = document.querySelector(`output[data-for="${input.id}"]`);
   if (!out) return;
   // (an animation's in-between value is held exactly, see ui/exactslider.js, and shown as it is: two more decimals than the slider's step where it is between steps)

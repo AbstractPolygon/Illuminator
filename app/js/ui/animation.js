@@ -4,6 +4,7 @@ import { toImageData } from '../engine.js';
 import { tr } from '../i18n.js';
 import { videoFrame } from '../core/video-format.js';
 import { setHook } from '../core/debugflags.js';
+import { resolutionSize } from '../core/resolution.js';
 
 export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, keyframeFrames, liveFraming, state, viewReach, engine, withPivotZoom, pivotFor, combineMotion, showProgress, hideProgress, draw, showError, cancelSharp, setFullRes, updatePreviewStatus, canRender, previewMirror, updatePlayhead, setDepthShown, showPlayIcon, previewAt }) {
 
@@ -101,7 +102,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     if (div <= 1 || !info) return Infinity;
     let w = info.width;
     if (info.processed && info.processed.source !== 'l16' && info.sizes) {
-      const made = info.sizes[Math.min(1, +$('detail').value || 1)] || info.sizes[1];
+      const made = resolutionSize(info, Math.min(1, +$('detail').value || 1)) || info.sizes[1];
       if (made) w = made[0];
     }
     return Math.max(1, Math.round((w * fit) / div));
@@ -124,7 +125,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     const info = state.info;
     if (!info || !info.processed || !info.sizes) return 1;
     const k = info.processed.source === 'l16' ? 1 : Math.min(1, +$('detail').value || 1);
-    const made = info.sizes[k] || info.sizes[1];
+    const made = resolutionSize(info, k) || info.sizes[1];
     if (!made) return 1;
     const [w, h] = shownSize(made[0], made[1]);
     const frame = videoFrame($('video-size').value, w, h);

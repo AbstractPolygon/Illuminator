@@ -966,6 +966,8 @@ function summary() {
       height: pp.height,
       // (the Resolutions below 1 reduce the picture; above, it is shown at its size)
       sizes: Object.fromEntries(RESOLUTIONS.map((k) => [k, pp.scaledSize(k)])),
+      // (any other Resolution: core/resolution.js)
+      sizeRule: { base: [pp.width, pp.height], max: 1 },
       radius: pp.radius,
       settings: state.settings,
       fringeAuto: state.fringeAuto,
@@ -986,6 +988,8 @@ function summary() {
     // View size at each Resolution setting, and full resolution size at each
     // Scale (as renderSuperRes computes it).
     sizes: viewSizes(lf.grid, cam, RESOLUTIONS),
+    // (any other Resolution, the slider's: core/resolution.js, as samplerExtent works it out)
+    sizeRule: { base: [cam.width / lf.grid.rowStep, cam.height / lf.grid.rowStep], max: 2 },
     stillSizes: Object.fromEntries([2, 3, 4].map((k) => [k, [
       Math.floor((sampler.outW / state.settings.detail) * k),
       Math.floor((sampler.outH / state.settings.detail) * k),
