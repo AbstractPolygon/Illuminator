@@ -4,6 +4,7 @@
 import { parseSpots, defaultSpot, MAX_SPOTS } from '../core/retouch.js';
 import { bestSource } from '../core/autosource.js';
 import { findBlemishes, nearSource } from '../core/blemishes.js';
+import { findFaces, faceRegions } from '../core/facemesh.js';
 import { tr } from '../i18n.js';
 
 export function initRetouch({ $, state, canvas, engine, applySettingsSoon, scheduleSave, viewPoint, sourceFraction, canRender, showError, showNotice, applyMatrix, stillDepth, refocus }) {
@@ -401,7 +402,14 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
       const [cx, cy] = toCanvas(x, y);
       return { x: cx * scale, y: cy * scale, r: s.r * big * scale };
     }));
-    const found = findBlemishes(img, { sensitivity: +$('rt-bl-sens').value / 100, maxRadius: (+$('rt-bl-size').value / 1000) * Math.max(t.width, t.height), limit: room + 1, avoid });
+    // the faces' eyes, brows, lips and nostrils (from the face model) are left alone; without it, the colors and shapes alone decide
+    let faces = [];
+    try {
+      faces = (await findFaces(img)).map((f) => faceRegions(f.points));
+    } catch (e) {
+      console.warn('face landmarks', e);
+    }
+    const found = findBlemishes(img, { sensitivity: +$('rt-bl-sens').value / 100, maxRadius: (+$('rt-bl-size').value / 1000) * Math.max(t.width, t.height), limit: room + 1, avoid, faces });
     if (!found.length) {
       showError(new Error(tr('try_a_higher_sensitivity_or_a')), tr('no_blemishes_found'));
       return;
@@ -413,7 +421,7 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     const added = kept.map((b) => {
       const r = Math.max(b.r / scale / big, 0.002);
       const [x, y] = canvasToPicture(b.x / scale, b.y / scale);
-      const src = nearSource(img, b.x, b.y, b.r);
+      const src = nearSource(img, b.x, b.y, b.r, faces);
       const [sx, sy] = src ? canvasToPicture(src.x / scale, src.y / scale) : [x + sourceGap(x, r), y];
       return { ...defaultSpot(), mode: 'heal', x, y, r, sx, sy, feather: 0.6, u0, v0, focus0 };
     });

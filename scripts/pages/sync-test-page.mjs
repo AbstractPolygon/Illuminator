@@ -37,7 +37,8 @@ function copyTree(rel) {
   }
   if (/LICENSE|\.md$/.test(rel) && rel.startsWith('models')) return;
   const data = fs.readFileSync(from);
-  if (data.length <= PART_BYTES) {
+  // (a model file, .onnx or its weights .data, is a type the page's host does not serve, so it is kept as parts too, whatever its size)
+  if (data.length <= PART_BYTES && !/\.(onnx|data)$/.test(rel)) {
     write(rel, data);
     return;
   }

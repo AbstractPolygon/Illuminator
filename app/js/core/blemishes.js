@@ -8,8 +8,12 @@
 // - it is round, not long: the curvature (box-filter second derivatives) is about the same in every direction, so hairs, wrinkles and creases are left alone;
 // - a lighter spot keeps some of the skin's color (a whitehead is cream), so the white shine of skin and the catchlights in eyes are left alone.
 // Places are compared with box sums (integral images), so a picture of a couple of million pixels takes a moment.
+// Where faces are found (their landmarks, core/facemesh.js), only their skin is searched, its color learned from them, and their eyes, brows, lips and nostrils
+// and the places next to them are left alone.
 //
 // Works on a copy of the picture (`img`: { width, height, data } with RGBA bytes, as ImageData). Positions and sizes are in its pixels.
+
+import { polygonDistance } from './facemesh.js';
 
 // Integral image of `f(i)` for each pixel: (w + 1) x (h + 1), the sum of everything above and left of each corner.
 function integral(w, h, f) {
@@ -39,8 +43,52 @@ export function blemishThresholds(sensitivity) {
 
 const SECTORS = Array.from({ length: 8 }, (_, k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]);
 
-// The blemishes, strongest first: [{ x, y, r (the radius a heal spot needs to cover it), score }]. `avoid`: circles ({ x, y, r }) already retouched; `limit`: the most to give.
-export function findBlemishes(img, { sensitivity = 0.5, maxRadius = 12, minRadius, limit = 32, avoid = [] } = {}) {
+// Whether a spot (x, y, radius r) is on a face's eyes, brows, lips or nostrils, or next to them. `faces`: from core/facemesh.js faceRegions.
+export function onFeature(faces, x, y, r = 0) {
+  return faces.some((f) => f.parts.some((p) => polygonDistance(p.poly, x, y) < p.margin + 0.7 * r));
+}
+const inFace = (faces, x, y) => faces.some((f) => polygonDistance(f.oval, x, y) === 0);
+
+// The skin of the faces found, learned from them: its colors (each a share of red and of green, so shading does not matter) and how light it is. Returns a test
+// (r, g, b) -> whether a pixel is that skin, which also holds under colored light (a face lit blue), or null when the faces show too little skin.
+export function faceSkin(img, faces) {
+  const { width: w, height: h, data } = img;
+  const rs = [];
+  const gs = [];
+  const ls = [];
+  for (const f of faces) {
+    const xs = f.oval.map((p) => p[0]);
+    const ys = f.oval.map((p) => p[1]);
+    const step = Math.max(1, f.width / 50);
+    for (let y = Math.max(0, Math.min(...ys)); y < Math.min(h, Math.max(...ys)); y += step) {
+      for (let x = Math.max(0, Math.min(...xs)); x < Math.min(w, Math.max(...xs)); x += step) {
+        if (polygonDistance(f.oval, x, y) > 0 || f.parts.some((p) => polygonDistance(p.poly, x, y) < 2 * p.margin + 0.02 * f.width)) continue;
+        const i = 4 * (Math.floor(y) * w + Math.floor(x));
+        const t = data[i] + data[i + 1] + data[i + 2];
+        if (t < 30) continue;
+        rs.push(data[i] / t);
+        gs.push(data[i + 1] / t);
+        ls.push(t / 765);
+      }
+    }
+  }
+  if (rs.length < 50) return null;
+  const median = (a) => [...a].sort((p, q) => p - q)[a.length >> 1];
+  const spread = (a, m) => median(a.map((v) => Math.abs(v - m)));
+  const mr = median(rs);
+  const mg = median(gs);
+  const tr = Math.max(0.025, 4 * spread(rs, mr));
+  const tg = Math.max(0.02, 4 * spread(gs, mg));
+  const dark = 0.4 * median(ls);
+  return (r, g, b) => {
+    const t = r + g + b;
+    return t / 765 >= dark && Math.abs(r / t - mr) < tr && Math.abs(g / t - mg) < tg;
+  };
+}
+
+// The blemishes, strongest first: [{ x, y, r (the radius a heal spot needs to cover it), score }]. `avoid`: circles ({ x, y, r }) already retouched; `limit`: the most to give;
+// `faces`: the faces' parts (core/facemesh.js faceRegions), whose eyes, brows, lips and nostrils are left alone.
+export function findBlemishes(img, { sensitivity = 0.5, maxRadius = 12, minRadius, limit = 32, avoid = [], faces = [] } = {}) {
   const w = img.width;
   const h = img.height;
   const { data } = img;
@@ -49,7 +97,9 @@ export function findBlemishes(img, { sensitivity = 0.5, maxRadius = 12, minRadiu
   const L = integral(w, h, lum);
   const L2 = integral(w, h, (i) => lum(i) ** 2);
   const A = integral(w, h, (i) => (data[4 * i] - data[4 * i + 1]) / 255);
-  const S = integral(w, h, (i) => (isSkin(data[4 * i], data[4 * i + 1], data[4 * i + 2]) ? 1 : 0));
+  // (where faces were found, their skin decides what is skin: hair, clothes and the background are not, whatever their color)
+  const skin = (faces.length && faceSkin(img, faces)) || isSkin;
+  const S = integral(w, h, (i) => (skin(data[4 * i], data[4 * i + 1], data[4 * i + 2]) ? 1 : 0));
   const W1 = w + 1;
   const sum = (T, x0, y0, x1, y1) => T[y1 * W1 + x1] - T[y0 * W1 + x1] - T[y1 * W1 + x0] + T[y0 * W1 + x0];
   // the mean of T over the square of half-size b around (x, y)
@@ -171,17 +221,21 @@ export function findBlemishes(img, { sensitivity = 0.5, maxRadius = 12, minRadiu
   }
   found.sort((a, b) => b.score - a.score);
   // The strongest of overlapping finds (the same spot at neighboring places and sizes) is kept.
-  const spots = [];
+  const all = [];
   for (const f of found) {
     const r = 1.6 * f.size + 1;
-    if (spots.some((k) => Math.hypot(k.x - f.x, k.y - f.y) < 1.1 * (k.r + r))) continue;
-    spots.push({ ...f, r });
+    if (all.some((k) => Math.hypot(k.x - f.x, k.y - f.y) < 1.1 * (k.r + r))) continue;
+    all.push({ ...f, r });
   }
+  // Where faces were found, only their skin is searched (in a portrait the rest is mostly hair, clothes and hands); a face's features are not blemishes, and do not count
+  // as spots crowding the ones near them.
+  const spots = faces.length ? all.filter((f) => inFace(faces, f.x, f.y) && !onFeature(faces, f.x, f.y, f.r)) : all;
   // Blemishes are few and apart. Where many spots of a size crowd together it is texture (stubble, pores, hair), and two dark spots side by side of the same
-  // size and darkness, deep shadows a few sizes apart, are nostrils: those are left alone.
+  // size and darkness, deep shadows a few sizes apart, are nostrils: those are left alone (on a face that was found, its nostrils are known).
   const crowded = (f) => spots.filter((k) => k !== f && Math.hypot(k.x - f.x, k.y - f.y) < 7 * f.size + k.size && k.size < 2.2 * f.size && f.size < 2.2 * k.size).length >= 3;
   const paired = (f) =>
     f.kind === 'dark' &&
+    !inFace(faces, f.x, f.y) &&
     spots.some((k) => {
       if (k === f || k.kind !== 'dark') return false;
       const dx = Math.abs(k.x - f.x);
@@ -212,9 +266,10 @@ export function findBlemishes(img, { sensitivity = 0.5, maxRadius = 12, minRadiu
   return kept;
 }
 
-// Where to copy a blemish from: a place close by (2.5 to 6 radii away) whose surroundings look like the blemish's and which is itself even, not another blemish.
+// Where to copy a blemish from: a place close by (2.5 to 6 radii away) whose surroundings look like the blemish's and which is itself even, not another blemish
+// nor a face's feature (`faces`, as findBlemishes takes).
 // Returns { x, y } in the picture's pixels, or null when nothing near fits (at the edges of a small picture).
-export function nearSource(img, x, y, r) {
+export function nearSource(img, x, y, r, faces = []) {
   const w = img.width;
   const h = img.height;
   const { data } = img;
@@ -230,6 +285,7 @@ export function nearSource(img, x, y, r) {
       const sx = x + d * r * Math.cos((n * Math.PI) / 8);
       const sy = y + d * r * Math.sin((n * Math.PI) / 8);
       if (sx < 1.5 * r || sy < 1.5 * r || sx > w - 1 - 1.5 * r || sy > h - 1 - 1.5 * r) continue;
+      if (faces.length && onFeature(faces, sx, sy, r)) continue;
       const theirs = ring(sx, sy, 1.4);
       const inside = [at(sx, sy), ...ring(sx, sy, 0.6)];
       let s = 0;
