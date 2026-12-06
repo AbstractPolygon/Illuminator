@@ -14,10 +14,13 @@ Press **Escape** or the icon again to leave the tool. *Show spots* hides the cir
 
 **Blemish removal** (under Retouch) finds the small spots on skin at once: pimples, whiteheads, moles you want gone, red marks, dust. Press **Remove blemishes** and each small spot that is darker, redder or lighter than the skin around it gets a heal spot, its source taken from clean skin close by.
 
-It looks only at skin, and only at spots on even skin. When the picture has faces, a face model (MediaPipe Face Mesh, which comes with the app) finds each face and its features, and then:
+It looks only at skin, and only at spots on even skin. With **Use face model** ticked (the default), a face model (MediaPipe Face Mesh, which comes with the app) finds each face and its features, and then:
 - only the faces' skin is searched: hair, clothes, hands and the background around a portrait are left out. A close-up with no whole face in it (a cheek, a forehead, a back) is searched everywhere;
+- with **Neck and shoulders** ticked, the skin of the neck and shoulders below each face is searched too. A hand held up to the face or neck counts as skin there, so check the spots on it;
 - the eyes, eyebrows, lips and nostrils, and the skin right next to them, are left alone;
 - what counts as skin is learned from the face, so skin under colored light (a face lit blue or purple) is searched too.
+
+While Blemish removal is open, the faces it found are outlined on the picture: each face, its eyes, brows, lips and nostrils, and (with Neck and shoulders) the area searched below it, dashed. After **Remove blemishes**, the message says how many faces were found, or that none was and the whole picture was searched. Untick Use face model to search the whole picture of a portrait too.
 
 Faces smaller than about a tenth of the picture are not found by the face model; for those, and in pictures without a face, colors and shapes alone decide. Either way it leaves alone:
 - eyes, lips, eyebrows, hair, stubble and beards, clothes and the background;

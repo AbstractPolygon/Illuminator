@@ -56,11 +56,25 @@ export function polygonDistance(poly, x, y) {
   return inside ? 0 : best;
 }
 
-// The parts of a face to leave alone, from its landmarks ([[x, y], ...] in the picture's pixels): { oval, width, parts: [{ name, poly, margin }] } (margin in pixels).
+// Where the neck and shoulders are, below the face: from the jaw down to about 2.5 face heights below the chin, widening to about twice the face's width each way
+// (in the face's frame, so a tilted head tilts it too). It is generous: blemish removal searches only skin in it, so clothes and the background stay out.
+const BODY = [[-0.35, 0.35], [-0.6, 0.9], [-1.6, 1.3], [-1.9, 2.5], [1.9, 2.5], [1.6, 1.3], [0.6, 0.9], [0.35, 0.35]];
+function bodyRegion(points, width) {
+  const [cx, cy] = points[152]; // the chin
+  const [tx, ty] = points[10]; // the top of the forehead
+  const height = Math.hypot(tx - cx, ty - cy) || 1;
+  const down = [(cx - tx) / height, (cy - ty) / height];
+  const right = [-down[1], down[0]];
+  const jaw = [58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288].map((i) => points[i]);
+  return convexHull([...jaw, ...BODY.map(([a, b]) => [cx + a * width * right[0] + b * height * down[0], cy + a * width * right[1] + b * height * down[1]])]);
+}
+
+// The parts of a face, from its landmarks ([[x, y], ...] in the picture's pixels): { oval, width, parts: [{ name, poly, margin }] (margin in pixels), body } (the neck and
+// shoulders below it).
 export function faceRegions(points) {
   const width = Math.hypot(points[454][0] - points[234][0], points[454][1] - points[234][1]);
   const parts = Object.entries(MARGIN).map(([name, m]) => ({ name, poly: convexHull(FACE_PARTS[name].map((i) => points[i])), margin: m * width }));
-  return { oval: FACE_PARTS.oval.map((i) => points[i]), width, parts };
+  return { oval: FACE_PARTS.oval.map((i) => points[i]), width, parts, body: bodyRegion(points, width) };
 }
 
 // The detector's anchors: a 16 x 16 grid with 2 per cell, then an 8 x 8 grid with 6 per cell (centers, in 0..1).

@@ -138,3 +138,16 @@ test('the skin is learned from the face: blue-lit skin counts, hair and clothes 
   assert.equal(findBlemishes(img, { maxRadius: 8 }).length, 0, 'without the face it is not skin');
   assert.equal(findBlemishes(img, { maxRadius: 8, faces: [face] }).length, 1);
 });
+
+test('Neck and shoulders: the skin below a face is searched only when asked', () => {
+  const points = landmarks(150, 90, 120);
+  const face = faceRegions(points);
+  assert.equal(polygonDistance(face.body, 150, 220), 0, 'the neck, below the chin');
+  assert.ok(polygonDistance(face.body, 150, 20) > 0, 'not above the face');
+  const img = picture(300, 300, [214, 168, 140], [[150, 220, 3, [150, 105, 90]], [100, 80, 3, [150, 105, 90]]]);
+  const near = (list, x, y) => list.some((b) => Math.hypot(b.x - x, b.y - y) < 4);
+  const faceOnly = findBlemishes(img, { maxRadius: 8, faces: [face] });
+  assert.ok(near(faceOnly, 100, 80) && !near(faceOnly, 150, 220));
+  const withBody = findBlemishes(img, { maxRadius: 8, faces: [face], body: true });
+  assert.ok(near(withBody, 100, 80) && near(withBody, 150, 220));
+});
