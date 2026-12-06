@@ -16,8 +16,11 @@ const LOW_VRAM = 1.5 * 1024 ** 3;
 const MAX_RESULT_BYTES = 1.5 * 1024 ** 3;
 
 // rgb: Uint16Array (w * h * 3, interleaved, 0..65535). Returns the enlarged picture the same way (w*scale by h*scale).
-export async function tiledUpscale(rgb, w, h, scale, run, { tile = AI_TILE, pad = AI_PAD, onProgress = () => {} } = {}) {
+// `feather` (pixels, at most `pad`): neighboring tiles overlap by twice that and are faded into each other across it, for a model whose result depends on the whole
+// tile (as Restormer's attention), which would otherwise show the tiles' edges. Each row of tiles is faded together in a strip, then the strip into the picture.
+export async function tiledUpscale(rgb, w, h, scale, run, { tile = AI_TILE, pad = AI_PAD, feather = 0, onProgress = () => {} } = {}) {
   const core = tile - 2 * pad;
+  const f = Math.max(0, Math.min(pad, Math.floor(feather)));
   const W = w * scale;
   const H = h * scale;
   const out = new Uint16Array(W * H * 3);
@@ -26,11 +29,22 @@ export async function tiledUpscale(rgb, w, h, scale, run, { tile = AI_TILE, pad 
   const plane = tile * tile;
   const chw = new Float32Array(3 * plane);
   const xs = new Int32Array(tile);
+  const T = tile * scale;
+  const F = f * scale;
+  // (the strip: the output rows of one row of tiles, with the overlap above and below)
+  const stripRows = f ? (core + 2 * f) * scale : 0;
+  const strip = f ? new Float32Array(W * stripRows * 3) : null;
+  const to16 = (v) => (v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535));
   let done = 0;
   for (let ty = 0; ty < rows; ty++) {
+    const y0 = ty * core;
+    const ch = Math.min(core, h - y0);
+    // the rows this row of tiles gives (output coordinates): its own, and the overlap with the rows of tiles above and below
+    const top = ty > 0 ? F : 0;
+    const bottom = ty < rows - 1 ? Math.min(F, H - (y0 + ch) * scale) : 0;
+    const sy0 = y0 * scale - top;
     for (let tx = 0; tx < cols; tx++) {
       const x0 = tx * core;
-      const y0 = ty * core;
       for (let i = 0; i < tile; i++) xs[i] = Math.min(w - 1, Math.max(0, x0 - pad + i));
       for (let j = 0; j < tile; j++) {
         const row = Math.min(h - 1, Math.max(0, y0 - pad + j)) * w;
@@ -43,24 +57,52 @@ export async function tiledUpscale(rgb, w, h, scale, run, { tile = AI_TILE, pad 
         }
       }
       const res = await run(chw);
-      const T = tile * scale;
       const cw = Math.min(core, w - x0);
-      const ch = Math.min(core, h - y0);
-      for (let j = 0; j < ch * scale; j++) {
-        const oy = y0 * scale + j;
-        const sy = pad * scale + j;
-        for (let i = 0; i < cw * scale; i++) {
-          const sx = pad * scale + i;
-          const o = 3 * (oy * W + x0 * scale + i);
-          const s = sy * T + sx;
-          for (let c = 0; c < 3; c++) {
-            const v = res[c * T * T + s];
-            out[o + c] = v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535);
+      if (!f) {
+        for (let j = 0; j < ch * scale; j++) {
+          const oy = y0 * scale + j;
+          const sy = pad * scale + j;
+          for (let i = 0; i < cw * scale; i++) {
+            const o = 3 * (oy * W + x0 * scale + i);
+            const s = sy * T + pad * scale + i;
+            for (let c = 0; c < 3; c++) out[o + c] = to16(res[c * T * T + s]);
+          }
+        }
+      } else {
+        // into the strip: the tile's columns with the overlap on each side that has a neighbor; the left overlap faded over what the tile to the left gave
+        const left = tx > 0 ? F : 0;
+        const right = tx < cols - 1 ? Math.min(F, W - (x0 + cw) * scale) : 0;
+        for (let j = 0; j < top + ch * scale + bottom; j++) {
+          const sy = pad * scale - top + j;
+          for (let i = -left; i < cw * scale + right; i++) {
+            const X = x0 * scale + i;
+            const o = 3 * (j * W + X);
+            const s = sy * T + pad * scale + i;
+            const k = left && i < F ? (i + F + 0.5) / (2 * F) : 1;
+            for (let c = 0; c < 3; c++) {
+              const v = res[c * T * T + s];
+              strip[o + c] = k === 1 ? v : strip[o + c] + (v - strip[o + c]) * k;
+            }
           }
         }
       }
       done++;
       onProgress(done / (cols * rows));
+    }
+    if (f) {
+      // the strip into the picture: its top overlap faded over what the row of tiles above gave
+      for (let j = 0; j < top + ch * scale + bottom; j++) {
+        const oy = sy0 + j;
+        const k = top && j < 2 * F ? (j + 0.5) / (2 * F) : 1;
+        for (let X = 0; X < W; X++) {
+          const o = 3 * (oy * W + X);
+          const s = 3 * (j * W + X);
+          for (let c = 0; c < 3; c++) {
+            const v = to16(strip[s + c]);
+            out[o + c] = k === 1 ? v : Math.round(out[o + c] + (v - out[o + c]) * k);
+          }
+        }
+      }
     }
   }
   return out;
@@ -125,7 +167,9 @@ export async function aiSharpen(model, readModel, rgb, w, h, amount = 1, onProgr
   const { ort, session } = await loadUpscaleSession(model, readModel);
   const tile = fitsMemory('vram', LOW_VRAM) ? AI_TILE : SMALL_TILE;
   const run = async (chw) => (await session.run({ input: new ort.Tensor('float32', chw, [1, 3, tile, tile]) })).output.data;
-  const sharp = await tiledUpscale(rgb, w, h, 1, run, { tile, onProgress: (p) => onProgress(tr('sharpening_with_name', { name: model.name }), p) });
+  // (a model may ask for more context around each tile, and for the tiles to be faded into each other: see tiledUpscale)
+  const pad = model.pad ? Math.min(model.pad, tile / 4) : AI_PAD;
+  const sharp = await tiledUpscale(rgb, w, h, 1, run, { tile, pad, feather: model.feather || 0, onProgress: (p) => onProgress(tr('sharpening_with_name', { name: model.name }), p) });
   return mixRgb16(rgb, sharp, amount);
 }
 

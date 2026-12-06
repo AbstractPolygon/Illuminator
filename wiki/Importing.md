@@ -34,7 +34,7 @@ An album exported with *Export album…* (see [[Library and Albums]]) is a `.zip
 
 ## From files
 
-Drag files onto the window (in the desktop app, also *File → Import Lytro File…*). To bring Lytro Desktop's edits for a single picture, open its `raw.lfp` together with its `stack.view.lfp`; an exported `IMG_0001.LFP` opened with `IMG_0001.LFR` works the same way.
+Drag files onto the window (in the desktop app, also *File → Import File…*). To bring Lytro Desktop's edits for a single picture, open its `raw.lfp` together with its `stack.view.lfp`; an exported `IMG_0001.LFP` opened with `IMG_0001.LFR` works the same way.
 
 ## Camera calibration
 

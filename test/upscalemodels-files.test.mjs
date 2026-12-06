@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { MODEL_DATA, MODEL_SOURCE } from '../app/js/core/upscalemodels-data.js';
+import { SHARPEN_MODELS } from '../app/js/core/upscalemodels.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'models', 'manifest.json'), 'utf8'));
@@ -25,4 +26,14 @@ test('the copies in models/ are the files the manifest names', () => {
     assert.ok(fs.readFileSync(path.join(root, 'models', 'README.md'), 'utf8').includes(m.sha256), `${m.file} hash in the README`);
   }
   assert.ok(fs.existsSync(path.join(root, 'models', 'LICENSE-Real-ESRGAN.txt')));
+});
+
+test('the copies in models/ of the sharpening models the build adds are the files it names', () => {
+  for (const m of SHARPEN_MODELS.filter((x) => !manifest.models.some((y) => y.id === x.id))) {
+    const bytes = fs.readFileSync(path.join(root, 'models', m.file));
+    assert.equal(bytes.length, m.size, `${m.file} size`);
+    assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), m.sha256, `${m.file} SHA-256`);
+    assert.ok(fs.readFileSync(path.join(root, 'models', 'README.md'), 'utf8').includes(m.sha256), `${m.file} hash in the README`);
+    assert.ok(fs.existsSync(path.join(root, 'models', m.converted.licenseFile)), `${m.file} license`);
+  }
 });

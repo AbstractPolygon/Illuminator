@@ -310,7 +310,7 @@ async function offerLinuxMenuEntry() {
       '[Desktop Entry]',
       'Type=Application',
       'Name=Illuminator',
-      'Comment=Lytro light field photo editor',
+      'Comment=Photo editor',
       `Exec="${appImage}" %F`,
       'Icon=illuminator',
       'Terminal=false',

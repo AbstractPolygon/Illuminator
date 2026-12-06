@@ -8,6 +8,7 @@
 
 import { MODEL_DATA, MODEL_SOURCE } from './upscalemodels-data.js';
 import { tr } from '../i18n.js';
+import { EXTRA } from '../extra.js';
 
 const CACHE = 'illuminator-upscale-models-v1';
 // Where a model is fetched from, in order: this repository's copy (models/), then the pinned revision of the source repository. Only a file with the expected SHA-256 is kept,
@@ -17,7 +18,8 @@ const SOURCE_BASE = `https://huggingface.co/${MODEL_SOURCE.repo}/resolve/${MODEL
 
 // Enlarging models (scale 2 or 4) and sharpening models (scale 1: the picture comes out at its size, as NAFNet deblur), both downloaded the same way.
 export const UPSCALE_MODELS = MODEL_DATA.filter((m) => m.scale > 1);
-export const SHARPEN_MODELS = MODEL_DATA.filter((m) => m.scale === 1);
+// (and the build's extra ones, EXTRA.sharpenModels)
+export const SHARPEN_MODELS = [...MODEL_DATA.filter((m) => m.scale === 1), ...((EXTRA && EXTRA.sharpenModels) || [])];
 export const sharpenMethod = (id) => `sharp:${id}`;
 export const sharpenModelOf = (value) => (typeof value === 'string' && value.startsWith('sharp:') ? SHARPEN_MODELS.find((m) => m.id === value.slice(6)) || null : null);
 

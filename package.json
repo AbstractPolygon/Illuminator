@@ -2,7 +2,7 @@
   "name": "illuminator",
   "productName": "Illuminator",
   "version": "0.7.70",
-  "description": "Open, refocus and animate Lytro ILLUM and first generation light field photographs",
+  "description": "Photo editor: refocus photos, change their viewpoint and animate them",
   "license": "PolyForm-Shield-1.0.0",
   "author": "AbstractPolygon, LLC",
   "homepage": "https://abstractpolygon.com",
@@ -89,13 +89,13 @@
       ],
       "category": "Graphics",
       "maintainer": "AbstractPolygon, LLC",
-      "synopsis": "Lytro light field photo editor",
+      "synopsis": "Photo editor",
       "syncDesktopName": true,
       "vendor": "AbstractPolygon, LLC",
       "desktop": {
         "entry": {
           "Name": "Illuminator",
-          "Comment": "Lytro light field photo editor",
+          "Comment": "Photo editor",
           "Categories": "Graphics;Photography;"
         }
       }
