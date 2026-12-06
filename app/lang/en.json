@@ -584,7 +584,7 @@
  "finding_the_focus": "Finding the focus",
  "finds_hot_and_dead_pixels_on": "Finds hot and dead pixels on the sensor and fills them from their neighbors before the picture is made",
  "finds_objects_and_puts_depth_edges": "Finds objects and puts depth edges on their outlines. Downloads a 45 MB model the first time",
- "finds_small_dark_or_red_spots": "Finds small dark or red spots on even skin and heals each one; each is a spot you can adjust",
+ "finds_small_dark_or_red_spots": "Finds small spots on skin (dark, red or whiteheads) and heals each; each is a spot you can adjust",
  "fine_rings_at_the_rim_of": "Fine rings at the rim of each ball, as the opening cuts the light",
  "finish_cropping": "Finish cropping",
  "finish_cropping_enter_esc_cancels": "Finish cropping (Enter); Esc cancels",
