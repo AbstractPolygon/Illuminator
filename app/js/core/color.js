@@ -8,6 +8,7 @@
 //         luminance in a gamma 2.2 space, keeping each pixel's hue
 //   color grading: three tone wheels tint the shadows, midtones and highlights (core/grade.js)
 //   saturation: vibrance (favours muted colors) and six hue ranges
+//   color mixer: the hue, saturation and luminance of eight color ranges (core/mixer.js)
 // The overall saturation slider is part of the color matrix.
 
 export const HUES = ['red', 'yellow', 'green', 'cyan', 'blue', 'magenta'];
@@ -55,6 +56,7 @@ export function whiteBalanceGains(kelvin, asShot, tint = 0) {
 
 import { curveTable, curveAt } from './curve.js';
 import { gradeParams, applyGrade } from './grade.js';
+import { mixerParams, applyMixer } from './mixer.js';
 
 export const DEFAULT_KELVIN = 5500;
 
@@ -92,9 +94,11 @@ export function makeLook(settings = {}) {
     curve: settings.curve ? curveTable(settings.curve) : null,
     // Color grading with the three tone wheels (core/grade.js), or null.
     grade: gradeParams(settings.grade),
+    // Color Mixer (core/mixer.js), or null.
+    mixer: mixerParams(settings.mixer),
   };
   const active = look.contrast || look.highlights || look.shadows || look.whites || look.blacks || look.recovery
-    || look.vibrance || look.hues.some((v) => v) || look.curve || look.grade;
+    || look.vibrance || look.hues.some((v) => v) || look.curve || look.grade || look.mixer;
   return active ? look : null;
 }
 
@@ -219,6 +223,7 @@ export function applyLook(px, look) {
     g = l + (g - l) * f;
     b = l + (b - l) * f;
   }
+  if (look.mixer) [r, g, b] = applyMixer(r, g, b, look.mixer);
   px[0] = r;
   px[1] = g;
   px[2] = b;

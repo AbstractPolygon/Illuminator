@@ -17,6 +17,7 @@ export const EDITS_VERSION = 1;
 
 const HUES = ['red', 'yellow', 'green', 'cyan', 'blue', 'magenta'];
 const FRINGES = ['purple', 'green', 'red', 'blue'];
+const MIXER = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'].flatMap((c) => [`mix-${c}-hue`, `mix-${c}-sat`, `mix-${c}-lum`]);
 const GRADE = ['shadows', 'mids', 'highlights'].flatMap((z) => [`grade-${z}-hue`, `grade-${z}-sat`, `grade-${z}-lum`]);
 
 // Controls saved with a photo, by panel. Every Render Settings control is one
@@ -27,7 +28,7 @@ export const EDIT_GROUPS = {
     'tone-blacks', 'tone-recovery', 'saturation', 'vibrance', ...HUES.map((h) => `hue-${h}`),
     'ccm-mode', ...Array.from({ length: 9 }, (_, i) => `ccm-${i}`),
     'curve-points', 'curve-highlights', 'curve-lights', 'curve-darks', 'curve-shadows',
-    ...GRADE, 'grade-blend', 'grade-balance'],
+    ...MIXER, ...GRADE, 'grade-blend', 'grade-balance'],
   camera: ['fstop', 'focus', 'dof-depth', 'depth-smooth', 'depth-hq', 'depth-style', 'depth-blend', 'depth-model-blend', 'depth-model-smooth', 'depth-model-curve', 'depth-model-params', 'depth-objects', 'depth-objects-soft', 'depth-contrast', 'depth-contrast-persp', 'lytro-depth', 'spread', 'spread-smooth', 'spread-blur', 'tilt-on', 'tilt', 'tilt-rotation', 'pivot-on', 'pivot', 'view-reach', 'bokeh', 'bokeh-blades', 'bokeh-oval', 'bokeh-rotation', 'bokeh-onion', 'bokeh-points', 'bokeh-inner', 'bokeh-width', 'bokeh-irregular', 'bokeh-ring-blur', 'bokeh-warp', 'bokeh-onion-on', 'bokeh-size', 'bokeh-spots', 'bokeh-cat', 'bokeh-swirl', 'bokeh-edge', 'bokeh-edge-fb', 'bokeh-bubble', 'bokeh-hole', 'bokeh-fringe', 'bokeh-hot', 'bokeh-grain', 'bokeh-diffraction', 'bokeh-streak', 'bokeh-streak-len', 'bokeh-streak-threshold', 'bokeh-outer', 'bokeh-star', 'bokeh-spikes', 'bokeh-ghosts', 'bokeh-fog', 'bokeh-dirt', 'bokeh-image', 'highlights'],
   details: ['sharp-amount', 'sharp-radius', 'sharp-detail', 'sharp-masking', 'mv-on', 'mv-blend', 'nr-luminance', 'nr-color', 'nr-dust', 'nr-speckle', 'nr-speckle-size', 'nr-hot'],
   defringe: ['lens-auto', 'lens-distortion', 'lens-vignetting', 'lens-midpoint', 'lens-softness', 'flare-on', 'flare-amount', 'fringe-on', 'fringe-auto', 'fringe-radius', 'fringe-threshold', ...FRINGES.flatMap((k) => [`fringe-${k}`, `fringe-${k}-hue`])],

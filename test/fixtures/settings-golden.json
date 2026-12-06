@@ -144,6 +144,48 @@
    "wb": {
     "kelvin": 5500,
     "tint": 0
+   },
+   "mixer": {
+    "red": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "orange": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "yellow": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "green": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "aqua": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "blue": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "purple": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "magenta": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    }
    }
   },
   "state": {
@@ -389,7 +431,31 @@
    "view-fill": false,
    "view-reach": "100",
    "wb-temperature": "5500",
-   "wb-tint": "0"
+   "wb-tint": "0",
+   "mix-red-hue": "0",
+   "mix-red-sat": "0",
+   "mix-red-lum": "0",
+   "mix-orange-hue": "0",
+   "mix-orange-sat": "0",
+   "mix-orange-lum": "0",
+   "mix-yellow-hue": "0",
+   "mix-yellow-sat": "0",
+   "mix-yellow-lum": "0",
+   "mix-green-hue": "0",
+   "mix-green-sat": "0",
+   "mix-green-lum": "0",
+   "mix-aqua-hue": "0",
+   "mix-aqua-sat": "0",
+   "mix-aqua-lum": "0",
+   "mix-blue-hue": "0",
+   "mix-blue-sat": "0",
+   "mix-blue-lum": "0",
+   "mix-purple-hue": "0",
+   "mix-purple-sat": "0",
+   "mix-purple-lum": "0",
+   "mix-magenta-hue": "0",
+   "mix-magenta-sat": "0",
+   "mix-magenta-lum": "0"
   }
  },
  {
@@ -555,6 +621,48 @@
    "wb": {
     "kelvin": 6400,
     "tint": -121
+   },
+   "mixer": {
+    "red": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "orange": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "yellow": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "green": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "aqua": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "blue": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "purple": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "magenta": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    }
    }
   },
   "state": {
@@ -800,7 +908,31 @@
    "view-fill": false,
    "view-reach": "270",
    "wb-temperature": "6400",
-   "wb-tint": "-121"
+   "wb-tint": "-121",
+   "mix-red-hue": "0",
+   "mix-red-sat": "0",
+   "mix-red-lum": "0",
+   "mix-orange-hue": "0",
+   "mix-orange-sat": "0",
+   "mix-orange-lum": "0",
+   "mix-yellow-hue": "0",
+   "mix-yellow-sat": "0",
+   "mix-yellow-lum": "0",
+   "mix-green-hue": "0",
+   "mix-green-sat": "0",
+   "mix-green-lum": "0",
+   "mix-aqua-hue": "0",
+   "mix-aqua-sat": "0",
+   "mix-aqua-lum": "0",
+   "mix-blue-hue": "0",
+   "mix-blue-sat": "0",
+   "mix-blue-lum": "0",
+   "mix-purple-hue": "0",
+   "mix-purple-sat": "0",
+   "mix-purple-lum": "0",
+   "mix-magenta-hue": "0",
+   "mix-magenta-sat": "0",
+   "mix-magenta-lum": "0"
   }
  },
  {
@@ -966,6 +1098,48 @@
    "wb": {
     "kelvin": 6050,
     "tint": 62
+   },
+   "mixer": {
+    "red": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "orange": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "yellow": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "green": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "aqua": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "blue": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "purple": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "magenta": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    }
    }
   },
   "state": {
@@ -1211,7 +1385,31 @@
    "view-fill": false,
    "view-reach": "280",
    "wb-temperature": "6050",
-   "wb-tint": "62"
+   "wb-tint": "62",
+   "mix-red-hue": "0",
+   "mix-red-sat": "0",
+   "mix-red-lum": "0",
+   "mix-orange-hue": "0",
+   "mix-orange-sat": "0",
+   "mix-orange-lum": "0",
+   "mix-yellow-hue": "0",
+   "mix-yellow-sat": "0",
+   "mix-yellow-lum": "0",
+   "mix-green-hue": "0",
+   "mix-green-sat": "0",
+   "mix-green-lum": "0",
+   "mix-aqua-hue": "0",
+   "mix-aqua-sat": "0",
+   "mix-aqua-lum": "0",
+   "mix-blue-hue": "0",
+   "mix-blue-sat": "0",
+   "mix-blue-lum": "0",
+   "mix-purple-hue": "0",
+   "mix-purple-sat": "0",
+   "mix-purple-lum": "0",
+   "mix-magenta-hue": "0",
+   "mix-magenta-sat": "0",
+   "mix-magenta-lum": "0"
   }
  },
  {
@@ -1377,6 +1575,48 @@
    "wb": {
     "kelvin": 5700,
     "tint": -56
+   },
+   "mixer": {
+    "red": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "orange": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "yellow": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "green": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "aqua": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "blue": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "purple": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "magenta": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    }
    }
   },
   "state": {
@@ -1622,7 +1862,31 @@
    "view-fill": false,
    "view-reach": "280",
    "wb-temperature": "5700",
-   "wb-tint": "-56"
+   "wb-tint": "-56",
+   "mix-red-hue": "0",
+   "mix-red-sat": "0",
+   "mix-red-lum": "0",
+   "mix-orange-hue": "0",
+   "mix-orange-sat": "0",
+   "mix-orange-lum": "0",
+   "mix-yellow-hue": "0",
+   "mix-yellow-sat": "0",
+   "mix-yellow-lum": "0",
+   "mix-green-hue": "0",
+   "mix-green-sat": "0",
+   "mix-green-lum": "0",
+   "mix-aqua-hue": "0",
+   "mix-aqua-sat": "0",
+   "mix-aqua-lum": "0",
+   "mix-blue-hue": "0",
+   "mix-blue-sat": "0",
+   "mix-blue-lum": "0",
+   "mix-purple-hue": "0",
+   "mix-purple-sat": "0",
+   "mix-purple-lum": "0",
+   "mix-magenta-hue": "0",
+   "mix-magenta-sat": "0",
+   "mix-magenta-lum": "0"
   }
  },
  {
@@ -1788,6 +2052,48 @@
    "wb": {
     "kelvin": 6500,
     "tint": 106
+   },
+   "mixer": {
+    "red": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "orange": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "yellow": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "green": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "aqua": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "blue": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "purple": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    },
+    "magenta": {
+     "hue": 0,
+     "sat": 0,
+     "lum": 0
+    }
    }
   },
   "state": {
@@ -2033,7 +2339,31 @@
    "view-fill": false,
    "view-reach": "160",
    "wb-temperature": "6500",
-   "wb-tint": "106"
+   "wb-tint": "106",
+   "mix-red-hue": "0",
+   "mix-red-sat": "0",
+   "mix-red-lum": "0",
+   "mix-orange-hue": "0",
+   "mix-orange-sat": "0",
+   "mix-orange-lum": "0",
+   "mix-yellow-hue": "0",
+   "mix-yellow-sat": "0",
+   "mix-yellow-lum": "0",
+   "mix-green-hue": "0",
+   "mix-green-sat": "0",
+   "mix-green-lum": "0",
+   "mix-aqua-hue": "0",
+   "mix-aqua-sat": "0",
+   "mix-aqua-lum": "0",
+   "mix-blue-hue": "0",
+   "mix-blue-sat": "0",
+   "mix-blue-lum": "0",
+   "mix-purple-hue": "0",
+   "mix-purple-sat": "0",
+   "mix-purple-lum": "0",
+   "mix-magenta-hue": "0",
+   "mix-magenta-sat": "0",
+   "mix-magenta-lum": "0"
   }
  }
 ]

@@ -869,6 +869,93 @@
             <input id="hue-magenta" type="range" min="-100" max="100" step="1" value="0" data-default="0">
           </label>
         </details>
+        <details class="subpanel" id="mixer-panel">
+          <summary><h3 data-t="color_mixer"></h3></summary>
+          <div class="mixer-modes" role="group" data-t-aria-label="color_mixer">
+            <button type="button" class="mixer-mode" data-part="hue" aria-pressed="true" data-t="hue" data-t-title="mixer_show_the_hue_sliders"></button>
+            <button type="button" class="mixer-mode" data-part="sat" aria-pressed="false" data-t="saturation" data-t-title="mixer_show_the_saturation_sliders"></button>
+            <button type="button" class="mixer-mode" data-part="lum" aria-pressed="false" data-t="luminance" data-t-title="mixer_show_the_luminance_sliders"></button>
+          </div>
+          <div class="mixer-sliders" data-part="hue">
+            <label data-t-title="mixer_turns_this_color_toward_the"><span data-t="red"></span> <output for="mix-red-hue" data-for="mix-red-hue">0</output>
+              <input id="mix-red-hue" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_turns_this_color_toward_the"><span data-t="orange"></span> <output for="mix-orange-hue" data-for="mix-orange-hue">0</output>
+              <input id="mix-orange-hue" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_turns_this_color_toward_the"><span data-t="yellow"></span> <output for="mix-yellow-hue" data-for="mix-yellow-hue">0</output>
+              <input id="mix-yellow-hue" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_turns_this_color_toward_the"><span data-t="green"></span> <output for="mix-green-hue" data-for="mix-green-hue">0</output>
+              <input id="mix-green-hue" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_turns_this_color_toward_the"><span data-t="aqua"></span> <output for="mix-aqua-hue" data-for="mix-aqua-hue">0</output>
+              <input id="mix-aqua-hue" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_turns_this_color_toward_the"><span data-t="blue"></span> <output for="mix-blue-hue" data-for="mix-blue-hue">0</output>
+              <input id="mix-blue-hue" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_turns_this_color_toward_the"><span data-t="purple"></span> <output for="mix-purple-hue" data-for="mix-purple-hue">0</output>
+              <input id="mix-purple-hue" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_turns_this_color_toward_the"><span data-t="magenta"></span> <output for="mix-magenta-hue" data-for="mix-magenta-hue">0</output>
+              <input id="mix-magenta-hue" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+          </div>
+          <div class="mixer-sliders" data-part="sat" hidden>
+            <label data-t-title="mixer_how_strong_this_color_is"><span data-t="red"></span> <output for="mix-red-sat" data-for="mix-red-sat">0</output>
+              <input id="mix-red-sat" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_strong_this_color_is"><span data-t="orange"></span> <output for="mix-orange-sat" data-for="mix-orange-sat">0</output>
+              <input id="mix-orange-sat" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_strong_this_color_is"><span data-t="yellow"></span> <output for="mix-yellow-sat" data-for="mix-yellow-sat">0</output>
+              <input id="mix-yellow-sat" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_strong_this_color_is"><span data-t="green"></span> <output for="mix-green-sat" data-for="mix-green-sat">0</output>
+              <input id="mix-green-sat" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_strong_this_color_is"><span data-t="aqua"></span> <output for="mix-aqua-sat" data-for="mix-aqua-sat">0</output>
+              <input id="mix-aqua-sat" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_strong_this_color_is"><span data-t="blue"></span> <output for="mix-blue-sat" data-for="mix-blue-sat">0</output>
+              <input id="mix-blue-sat" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_strong_this_color_is"><span data-t="purple"></span> <output for="mix-purple-sat" data-for="mix-purple-sat">0</output>
+              <input id="mix-purple-sat" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_strong_this_color_is"><span data-t="magenta"></span> <output for="mix-magenta-sat" data-for="mix-magenta-sat">0</output>
+              <input id="mix-magenta-sat" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+          </div>
+          <div class="mixer-sliders" data-part="lum" hidden>
+            <label data-t-title="mixer_how_bright_this_color_is"><span data-t="red"></span> <output for="mix-red-lum" data-for="mix-red-lum">0</output>
+              <input id="mix-red-lum" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_bright_this_color_is"><span data-t="orange"></span> <output for="mix-orange-lum" data-for="mix-orange-lum">0</output>
+              <input id="mix-orange-lum" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_bright_this_color_is"><span data-t="yellow"></span> <output for="mix-yellow-lum" data-for="mix-yellow-lum">0</output>
+              <input id="mix-yellow-lum" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_bright_this_color_is"><span data-t="green"></span> <output for="mix-green-lum" data-for="mix-green-lum">0</output>
+              <input id="mix-green-lum" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_bright_this_color_is"><span data-t="aqua"></span> <output for="mix-aqua-lum" data-for="mix-aqua-lum">0</output>
+              <input id="mix-aqua-lum" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_bright_this_color_is"><span data-t="blue"></span> <output for="mix-blue-lum" data-for="mix-blue-lum">0</output>
+              <input id="mix-blue-lum" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_bright_this_color_is"><span data-t="purple"></span> <output for="mix-purple-lum" data-for="mix-purple-lum">0</output>
+              <input id="mix-purple-lum" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="mixer_how_bright_this_color_is"><span data-t="magenta"></span> <output for="mix-magenta-lum" data-for="mix-magenta-lum">0</output>
+              <input id="mix-magenta-lum" type="range" min="-100" max="100" step="1" value="0" data-default="0">
+            </label>
+          </div>
+          <button id="mixer-reset" type="button" class="wide" data-t="reset_mixer"></button>
+        </details>
         <details class="subpanel" id="grade-panel">
           <summary><h3 data-t="color_grading"></h3></summary>
           <div class="grade-wheels" role="group" data-t-aria-label="tone_wheels">

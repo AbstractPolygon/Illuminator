@@ -11,6 +11,9 @@
   `node scripts/pages/site-sync.mjs BEFORE.html AFTER.html` (BEFORE is the previous version, AFTER the new one; Artifact read saves each),
   bring changed "What's new" bullets into `docs/release-notes/<version>.md` so the next release does not undo them, then commit and push
   (pushing deploys the site). Anything the script reports as not placed is done by hand.
+- **App test pages: update them with every app change, right away.** Each time a change to the app is committed and pushed, publish the hosted
+  test page (https://claude.ai/artifact/7iMs8Ui6dosv8Ao9CRk7iG, with `node scripts/pages/sync-test-page.mjs DIR`) in the same turn, before replying or
+  starting anything else. Never batch changes for later, never end a turn with an app change the test page does not have, and say in the reply that it was updated.
 - **Other hosted pages, kept current with every change:** the app test page
   https://claude.ai/artifact/7iMs8Ui6dosv8Ao9CRk7iG and the plan https://claude.ai/artifact/GrYsxNJiktg2vkgxsg5zWK.
 - **Releases:** deploy the web app (pages.yml) before the desktop builds (desktop.yml).

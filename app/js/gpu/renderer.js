@@ -15,6 +15,7 @@
 // of the pipeline (depth of field, defringing, tone mapping) is unchanged.
 
 import { gradeUniforms } from '../core/grade.js';
+import { MIXER_GRAY } from '../core/mixer.js';
 import { searchPlanner, DEPTH_FAST_SEARCH } from '../core/depth.js';
 
 import { ENGINE_USM, engineUsmMap, rangeSigma, chromaSigma, sharpenWindow, HALO_LIMIT, speckleThreshold, dustRadius, DUST_LOW, DUST_HIGH } from '../core/detail.js';
@@ -1795,6 +1796,10 @@ uniform vec3 uLutMax;
 uniform vec4 uTone;        // contrast, highlights, shadows, whites
 uniform vec3 uTone2;       // blacks, vibrance, highlight recovery
 uniform float uHues[6];    // red, yellow, green, cyan, blue, magenta
+uniform int uMixOn;        // Color Mixer (core/mixer.js): each range's hue turn (degrees), saturation (-1..1) and luminance (stops)
+uniform float uMixHue[8];
+uniform float uMixSat[8];
+uniform float uMixLum[8];
 uniform int uCurveOn;
 uniform int uGradeOn;      // color grading with the three tone wheels (core/grade.js)
 uniform vec3 uGrade[3];    // the shadows', midtones' and highlights' offsets, in gamma 2.2 space
@@ -1904,6 +1909,39 @@ vec3 recoverHighlights(vec3 c, float amount) {
   return c + (vec3(l) - c) * t;
 }
 
+// Same as applyMixer in core/mixer.js.
+const float MIX_CENTERS[9] = float[9](0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 270.0, 300.0, 360.0);
+vec3 fromHsv(float h, float s, float v) {
+  h = mod(h, 360.0) / 60.0;
+  vec3 k = mod(vec3(5.0, 3.0, 1.0) + h, 6.0);
+  return v - v * s * clamp(min(k, 4.0 - k), 0.0, 1.0);
+}
+vec3 applyMixer(vec3 c) {
+  float mx = max(c.r, max(c.g, c.b));
+  float d = mx - min(c.r, min(c.g, c.b));
+  if (d <= 1e-6 || mx <= 1e-6) return c;
+  float s = d / mx;
+  float h = hueOf(c);
+  float k = smoothstep(0.0, ${MIXER_GRAY.toFixed(4)}, s);
+  int i = 7;
+  for (int n = 7; n > 0; n--) { if (h < MIX_CENTERS[n]) i = n - 1; }
+  int j = i == 7 ? 0 : i + 1;
+  float t = (h - MIX_CENTERS[i]) / (MIX_CENTERS[i + 1] - MIX_CENTERS[i]);
+  float w = t * t * (3.0 - 2.0 * t);
+  float dh = mix(uMixHue[i], uMixHue[j], w);
+  float ds = mix(uMixSat[i], uMixSat[j], w);
+  float dl = mix(uMixLum[i], uMixLum[j], w);
+  float l0 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  if (dh != 0.0) {
+    c = fromHsv(h + dh * k, s, mx);
+    float l1 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    if (l1 > 1e-9) c *= l0 / l1;
+  }
+  if (ds != 0.0) c = l0 + (c - l0) * max(0.0, 1.0 + ds * k);
+  if (dl != 0.0) c *= exp2(dl * k);
+  return c;
+}
+
 vec3 applyLook(vec3 c) {
   if (uTone2.z > 0.0) c = recoverHighlights(c, uTone2.z);
   float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -1928,6 +1966,7 @@ vec3 applyLook(vec3 c) {
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = l + (c - l) * max(f, 0.0);
   }
+  if (uMixOn == 1) c = applyMixer(c);
   return c;
 }
 
@@ -5788,6 +5827,12 @@ void main() {
       gl.uniform4f(P.u.uTone, look.contrast, look.highlights, look.shadows, look.whites);
       gl.uniform3f(P.u.uTone2, look.blacks, look.vibrance, look.recovery || 0);
       gl.uniform1fv(P.u.uHues, Float32Array.from(look.hues));
+      gl.uniform1i(P.u.uMixOn, look.mixer ? 1 : 0);
+      if (look.mixer) {
+        gl.uniform1fv(P.u.uMixHue, Float32Array.from(look.mixer.hue));
+        gl.uniform1fv(P.u.uMixSat, Float32Array.from(look.mixer.sat));
+        gl.uniform1fv(P.u.uMixLum, Float32Array.from(look.mixer.lum));
+      }
       gl.uniform1i(P.u.uCurveOn, look.curve ? 1 : 0);
       if (look.curve) gl.uniform1fv(P.u.uCurve, look.curve);
       gl.uniform1i(P.u.uGradeOn, look.grade ? 1 : 0);

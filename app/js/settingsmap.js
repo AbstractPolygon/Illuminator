@@ -8,6 +8,7 @@
 // being rendered). That keeps this file free of the page, so it can be tested with plain objects (test/settings.test.mjs).
 
 import { parsePoints } from './core/curve.js';
+import { MIXER_COLORS } from './core/mixer.js';
 
 export const TONES = ['contrast', 'highlights', 'shadows', 'whites', 'blacks', 'recovery'];
 // Texture, Clarity and Dehaze (core/localtone.js): in the Tone section too, applied after the Details pass.
@@ -16,6 +17,8 @@ export const HUE_SLIDERS = ['red', 'yellow', 'green', 'cyan', 'blue', 'magenta']
 export const FRINGES = ['purple', 'green', 'red', 'blue'];
 export const CURVE_REGIONS = ['shadows', 'darks', 'lights', 'highlights'];
 export const GRADE_ZONES = ['shadows', 'mids', 'highlights'];
+// Color Mixer (core/mixer.js): the hue, saturation and luminance of eight color ranges.
+export const MIXER_PARTS = ['hue', 'sat', 'lum'];
 
 // How a control's value is read: a name here, or a function (element, num) => value.
 const READ = {
@@ -40,6 +43,7 @@ export const COLOR_SETTINGS = [
   ['useCcm', 'ccm-mode', (el) => el.value !== 'none'],
   ['color.vibrance', 'vibrance', 'pct'],
   ...HUE_SLIDERS.map((k) => [`color.${k}`, `hue-${k}`, 'pct']),
+  ...MIXER_COLORS.flatMap((k) => MIXER_PARTS.map((p) => [`mixer.${k}.${p}`, `mix-${k}-${p}`, 'pct'])),
   ['flare.on', 'flare-on', 'bool'],
   ['flare.amount', 'flare-amount', 'pct'],
   ['lens.auto', 'lens-auto', 'bool'],

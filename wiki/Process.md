@@ -43,6 +43,16 @@ A curve over brightness, from black (left) to white (right): click to add a poin
 
 *Saturation*, *Vibrance* (boosts muted colors more than strong ones), and saturation for *Red*, *Yellow*, *Green*, *Cyan*, *Blue* and *Magenta*.
 
+## Color Mixer
+
+Changes eight colors one at a time: red, orange, yellow, green, aqua, blue, purple and magenta. The *Hue*, *Saturation* and *Luminance* buttons choose which eight sliders show; all 24 are kept with the photo.
+
+- **Hue** turns a color toward its neighbors, up to 30 degrees either way (red toward magenta or orange, for example), keeping its brightness.
+- **Saturation** takes a color out (-100 leaves it gray) or makes it up to twice as strong (+100).
+- **Luminance** darkens or brightens a color, up to 1¼ stops either way.
+
+Colors between two sliders take from both, so changes blend smoothly with no hard edges. Grays and nearly gray areas are left alone. It works on the colors as Tone, Color and Color Grading leave them. *Reset mixer* puts every slider back to 0. Each slider can be keyframed in an animation.
+
 ## Color Grading
 
 Three tone wheels tint the shadows, the midtones and the highlights separately: cool shadows and warm highlights, a green cast in the middle, or any other split. It sits between *Color* and *Color Matrix*.

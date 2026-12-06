@@ -7,6 +7,7 @@ import { sliderStep } from './ui/exactslider.js';
 import { F_STOPS } from './core/fstops.js';
 import { initRetouch } from './ui/retouch.js';
 import { initColorGrading } from './ui/colorwheel.js';
+import { initColorMixer } from './ui/colormixer.js';
 import { initHistogramEditing } from './ui/histedit.js';
 import { initScriptingApi } from './ui/api.js';
 import { tiltPreset } from './core/tiltpresets.js';
@@ -2538,6 +2539,7 @@ initNumberFields();
 
 // tone curve: ui/tonecurve.js
 const { curve } = initToneCurve({ $, applySettingsSoon: (...a) => applySettingsSoon(...a), scheduleSave: (...a) => scheduleSave(...a), showSliderValue: (...a) => showSliderValue(...a) });
+initColorMixer({ $, applySettingsSoon: (...a) => applySettingsSoon(...a), scheduleSave: (...a) => scheduleSave(...a), showSliderValue: (...a) => showSliderValue(...a) });
 
 // white balance eyedropper: ui/whitebalance.js
 const { setPicking, pickWhiteBalance } = initWhiteBalancePicker({ state, canRender: (...a) => canRender(...a), $, canvas, viewPoint: (...a) => viewPoint(...a), engine, showSliderValue: (...a) => showSliderValue(...a), applySettings: (...a) => applySettings(...a), scheduleSave: (...a) => scheduleSave(...a), showError: (...a) => showError(...a) });

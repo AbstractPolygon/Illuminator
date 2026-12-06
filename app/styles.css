@@ -468,6 +468,34 @@ input[type=range]:hover::-moz-range-track { background: var(--channel, var(--mut
 #hue-cyan { --channel: linear-gradient(to right, #000, #30e0e0); }
 #hue-blue { --channel: linear-gradient(to right, #000, #3060ff); }
 #hue-magenta { --channel: linear-gradient(to right, #000, #f030f0); }
+/* Process > Color Mixer: each slider's channel shows what it does (the hue it turns between, gray to the color, dark to light). */
+.mixer-modes { display: flex; gap: 4px; margin: 2px 0 6px; }
+.mixer-mode { flex: 1; background: none; border: 0; padding: 3px 6px; border-radius: 5px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.mixer-mode[aria-pressed="true"] { color: var(--text, #e6e8eb); background: #262b33; }
+#mix-red-hue { --channel: linear-gradient(to right, hsl(330 90% 55%), hsl(0 90% 55%), hsl(30 90% 55%)); }
+#mix-red-sat { --channel: linear-gradient(to right, hsl(0 0% 50%), hsl(0 95% 55%)); }
+#mix-red-lum { --channel: linear-gradient(to right, hsl(0 80% 12%), hsl(0 90% 50%), hsl(0 90% 88%)); }
+#mix-orange-hue { --channel: linear-gradient(to right, hsl(0 90% 55%), hsl(30 90% 55%), hsl(60 90% 55%)); }
+#mix-orange-sat { --channel: linear-gradient(to right, hsl(30 0% 50%), hsl(30 95% 55%)); }
+#mix-orange-lum { --channel: linear-gradient(to right, hsl(30 80% 12%), hsl(30 90% 50%), hsl(30 90% 88%)); }
+#mix-yellow-hue { --channel: linear-gradient(to right, hsl(30 90% 55%), hsl(60 90% 55%), hsl(90 90% 55%)); }
+#mix-yellow-sat { --channel: linear-gradient(to right, hsl(60 0% 50%), hsl(60 95% 55%)); }
+#mix-yellow-lum { --channel: linear-gradient(to right, hsl(60 80% 12%), hsl(60 90% 50%), hsl(60 90% 88%)); }
+#mix-green-hue { --channel: linear-gradient(to right, hsl(90 90% 55%), hsl(120 90% 55%), hsl(150 90% 55%)); }
+#mix-green-sat { --channel: linear-gradient(to right, hsl(120 0% 50%), hsl(120 95% 55%)); }
+#mix-green-lum { --channel: linear-gradient(to right, hsl(120 80% 12%), hsl(120 90% 50%), hsl(120 90% 88%)); }
+#mix-aqua-hue { --channel: linear-gradient(to right, hsl(150 90% 55%), hsl(180 90% 55%), hsl(210 90% 55%)); }
+#mix-aqua-sat { --channel: linear-gradient(to right, hsl(180 0% 50%), hsl(180 95% 55%)); }
+#mix-aqua-lum { --channel: linear-gradient(to right, hsl(180 80% 12%), hsl(180 90% 50%), hsl(180 90% 88%)); }
+#mix-blue-hue { --channel: linear-gradient(to right, hsl(210 90% 55%), hsl(240 90% 55%), hsl(270 90% 55%)); }
+#mix-blue-sat { --channel: linear-gradient(to right, hsl(240 0% 50%), hsl(240 95% 55%)); }
+#mix-blue-lum { --channel: linear-gradient(to right, hsl(240 80% 12%), hsl(240 90% 50%), hsl(240 90% 88%)); }
+#mix-purple-hue { --channel: linear-gradient(to right, hsl(240 90% 55%), hsl(270 90% 55%), hsl(300 90% 55%)); }
+#mix-purple-sat { --channel: linear-gradient(to right, hsl(270 0% 50%), hsl(270 95% 55%)); }
+#mix-purple-lum { --channel: linear-gradient(to right, hsl(270 80% 12%), hsl(270 90% 50%), hsl(270 90% 88%)); }
+#mix-magenta-hue { --channel: linear-gradient(to right, hsl(270 90% 55%), hsl(300 90% 55%), hsl(330 90% 55%)); }
+#mix-magenta-sat { --channel: linear-gradient(to right, hsl(300 0% 50%), hsl(300 95% 55%)); }
+#mix-magenta-lum { --channel: linear-gradient(to right, hsl(300 80% 12%), hsl(300 90% 50%), hsl(300 90% 88%)); }
 input[type=range]:disabled { --channel: var(--line); }
 input[type=range]:focus { outline: none; }
 input[type=range]:focus-visible::-webkit-slider-thumb { background: var(--text); }
