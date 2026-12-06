@@ -67,4 +67,4 @@ The tint keeps the light of each pixel, so grading changes color and not brightn
 
 ## Color Matrix
 
-How the camera's colors become screen colors: *Camera* (the matrix the camera recorded), *None* (the sensor's colors as they are) or *Custom*, an editable 3 × 3 matrix that starts from the camera's (rows are output red, green and blue; columns camera red, green and blue).
+How the camera's colors become screen colors: *Camera* (the matrix the camera recorded), *None* (the sensor's colors as they are) or *Custom*, an editable 3 × 3 matrix that starts from the camera's (rows are output red, green and blue; columns camera red, green and blue). The section is shown only for Lytro photos with their sensor data (Light L16 photos, pictures and pictures Lytro Desktop finished have no use for it). It works with both looks, *Desktop Classic* and *Flat*.

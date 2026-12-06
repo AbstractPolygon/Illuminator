@@ -340,7 +340,7 @@ function updateColor() {
   // Fold the white balance gains into the matrix columns.
   // The Lytro Desktop look balances the result slightly (core/base.js); the engine's own pipeline scales by its colour units instead.
   state.matrix = exactColor
-    ? camCcm.map((v, i) => v * state.engineScale[i % 3] * state.wbGains[i % 3])
+    ? chosenCcm(s, camCcm).map((v, i) => v * state.engineScale[i % 3] * state.wbGains[i % 3])
     : ccm.map((v, i) => v * state.wbGains[i % 3] * (state.lytro ? lytroBalance(state.lf.cam.capture && state.lf.cam.capture.cct)[Math.floor(i / 3)] : 1));
   // Reduce flare: the veil is measured once on the center view.
   const { outW, outH } = state.sampler;
@@ -409,6 +409,14 @@ function customWbGains(s) {
   return customGains(k, (s.wb.tint || 0) / 600, state.engineWb.gains).map((g, i) => g / state.lf.cam.wb[i]);
 }
 
+// The Color Matrix choice on the engine's colors (Desktop Classic on a photo with the engine's color units): Camera keeps `engine` (the engine's matrix at the photo's temperature),
+// None takes the camera's colors as they are, Custom its nine values, the same as colorMatrix does for the other looks.
+function chosenCcm(s, engine) {
+  if (s && Array.isArray(s.ccm) && s.ccm.length === 9) return s.ccm;
+  if (s && s.useCcm === false) return IDENTITY;
+  return engine;
+}
+
 function engineCcm(s) {
   const cam = state.lf.cam;
   if (!cam.ccm) return cam.ccm;
@@ -437,7 +445,7 @@ function colorState(color) {
   const exact = s.lytroLook !== false && !!state.engineScale && Array.isArray(ccm) && ccm.length === 9 && s.engineColor !== false;
   const lytro = s.lytroLook !== false ? { saturation: s.saturation ?? 1, exact } : null;
   const matrix = exact
-    ? ccm.map((v, i) => v * state.engineScale[i % 3] * gains[i % 3])
+    ? chosenCcm(s, ccm).map((v, i) => v * state.engineScale[i % 3] * gains[i % 3])
     : colorMatrix(state.lf.cam, lytro ? { ...s, saturation: 1 } : s).map((v, i) => v * gains[i % 3] * (lytro ? lytroBalance(state.lf.cam.capture && state.lf.cam.capture.cct)[Math.floor(i / 3)] : 1));
   // The veil is measured once (with Reduce flare on); its amount animates.
   const veil = s.flare && s.flare.on ? state.veil : null;

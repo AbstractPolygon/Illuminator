@@ -29,6 +29,8 @@ export function initModes({ state, $, updateRenderButton, updateSpreadOverlay, h
     $('fullres-on').closest('label').hidden = !raw;
     // Detail recovery only adds to what a Lytro photo's sensor gives (the full sensor render): a Light L16 photo's render and pictures do not use it.
     $('still-passes-row').hidden = !raw;
+    // The Color Matrix works on a Lytro photo's sensor colors: Light L16 photos, pictures and pictures Lytro Desktop finished have no use for it.
+    $('ccm-panel').hidden = !raw;
     if (isL16() && camera) {
       if (!state.fullResMode) setFullResMode(true);
     } else if (!raw || !camera) setFullResMode(false);
