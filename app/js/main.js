@@ -1,4 +1,4 @@
-import { RESOLUTION_PRESETS, presetResolution } from './core/resolution.js';
+import { RESOLUTION_PRESETS, presetPlan, sizePlan } from './core/resolution.js';
 import { VERSION } from './version.js';
 import { readEdits, writeEdits, editsStore, EDITS_FORMAT, EDITS_VERSION, EDIT_GROUPS } from './edits.js';
 const EDIT_GROUPS_CAMERA = new Set(EDIT_GROUPS.camera);
@@ -2913,9 +2913,9 @@ $('webm-btn').onclick = exportVideo;
 // a change is made on the sidebar control (so it is saved and undoable like
 // any setting), then everything is read back (the video format limits the
 // compressions offered).
-const QUICK_EXPORT = ['stereo-on', 'stereo-mode', 'stereo-baseline', 'depth-hq', 'detail', 'detail-preset', 'fullres-on', 'still-scale', 'still-passes',
+const QUICK_EXPORT = ['stereo-on', 'stereo-mode', 'stereo-baseline', 'depth-hq', 'detail', 'detail-preset', 'detail-w', 'detail-h', 'fullres-on', 'still-scale', 'still-passes',
   'upscale-method', 'upscale-sharpen', 'photo-size', 'photo-format', 'photo-colorspace', 'photo-quality', 'video-size', 'video-codec', 'video-format', 'video-quality'];
-const QUICK_ROWS = ['stereo-on-row', 'depth-hq-row', 'fullres-panel', 'photo-quality-row'];
+const QUICK_ROWS = ['detail-custom-row', 'stereo-on-row', 'depth-hq-row', 'fullres-panel', 'photo-quality-row'];
 const QUICK_BUTTONS = { 'qe-stereo-btn': 'stereo-btn', 'qe-render-btn': 'render-btn', 'qe-photo-btn': 'png-btn', 'qe-video-btn': 'webm-btn' };
 function showQuickExport() {
   for (const id of QUICK_EXPORT) {
@@ -3003,14 +3003,37 @@ for (const id of ['lattice-strength', 'lattice-detect']) {
 }
 // Resolution is applied when the slider is let go (a new size makes the picture again); its label follows as it moves. A Standard size sets it.
 $('detail').oninput = () => showResolutionSizes();
-$('detail-preset').onchange = () => {
-  const preset = RESOLUTION_PRESETS.find((p) => p.id === $('detail-preset').value);
-  const k = preset && presetResolution(state.info, preset, shownSize);
-  if (k == null) return showResolutionSizes();
-  $('detail').value = k;
+// (the standard sizes and Custom's fields give the saved size, which these enlarge)
+for (const id of ['photo-size', 'video-size']) $(id).addEventListener('change', () => showResolutionSizes());
+// A standard size, or a width or height typed under Custom, sets the Resolution and what enlarges the saved picture (Photo > Size; for a video size, Video > Size).
+function applySizePlan(plan) {
+  if (!plan) return showResolutionSizes();
+  $('detail').value = plan.k;
+  for (const [id, v] of [['photo-size', plan.up], ['video-size', plan.video]]) {
+    if (v != null && $(id).value !== String(v)) {
+      $(id).value = String(v);
+      $(id).dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
   showResolutionSizes();
   $('detail').dispatchEvent(new Event('change'));
+}
+$('detail-preset').onchange = () => {
+  const preset = RESOLUTION_PRESETS.find((p) => p.id === $('detail-preset').value);
+  // (Custom stays chosen, with the width and height fields, until a standard size is picked)
+  if (preset) delete $('detail-preset').dataset.custom;
+  else $('detail-preset').dataset.custom = '1';
+  if (!preset) return showResolutionSizes();
+  applySizePlan(presetPlan(state.info, preset, shownSize));
 };
+// Custom: the saved photo's width or height (the other side follows the picture's shape).
+for (const [id, side] of [['detail-w', 'width'], ['detail-h', 'height']]) {
+  $(id).onchange = () => {
+    const px = Math.round(+$(id).value);
+    $(id).blur();
+    applySizePlan(state.info && px > 0 ? sizePlan(state.info, side, px, shownSize) : null);
+  };
+}
 $('still-passes').onchange = () => {
   setFullRes(false);
   if (!state.fullRes) refresh();

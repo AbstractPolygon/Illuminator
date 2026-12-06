@@ -255,6 +255,10 @@ h2 { font-size: 13px; font-weight: 600; color: var(--heading); margin: 14px 0 8p
 .transport-buttons { display: flex; gap: 2px; }
 .transport-buttons .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; padding: 6px 0; }
 .pv-transport { margin: 6px 0; }
+/* Render Settings > Quality, Custom size: width and height side by side */
+.size-fields { display: flex; gap: 8px; }
+.size-fields label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.size-fields input { width: 100%; box-sizing: border-box; color: inherit; font: inherit; }
 #pv-scrub { width: 100%; }
 .transport-buttons .icon-btn.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .transport input[type=range] { flex: 1; min-width: 120px; }

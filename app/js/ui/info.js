@@ -1,5 +1,6 @@
 import { tr } from '../i18n.js';
-import { RESOLUTION_PRESETS, resolutionSize, presetResolution, presetAt } from '../core/resolution.js';
+import { RESOLUTION_PRESETS, resolutionSize, presetPlan, presetAt } from '../core/resolution.js';
+import { videoFrame } from '../core/video-format.js';
 // info: moved out of main.js. initInfo() runs where the section used to, with what it uses from the rest of the page.
 
 export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeText, renderGridInfo, shownSize = (w, h) => [w, h] }) {
@@ -39,28 +40,47 @@ export function initInfo({ $, state, scheduleSpeed, updateKeyButtons, gpuTimeTex
     showPhotoSizes();
   }
 
-  // The Standard size list: Custom, then the video and photo sizes (each with the size it gives here; one the photo cannot make is grayed out).
+  // The Standard size list: Custom, then the photo and video sizes, each with the size saved (a photo size enlarged by Photo > Size where the
+  // Resolution does not reach it; a video size is the frames' size); one the photo cannot make is grayed out.
+  // Custom, once chosen, stays chosen and shows the saved photo's width and height to type.
   function showPresets(info, k) {
     const sel = $('detail-preset');
     if (!sel.options.length) {
       sel.append(new Option(tr('custom_2'), ''));
-      for (const group of ['video', 'photo']) {
+      for (const group of ['photo', 'video']) {
         const g = document.createElement('optgroup');
         g.label = tr(group);
         for (const p of RESOLUTION_PRESETS.filter((x) => x.group === group)) g.append(new Option(p.key ? tr(p.key) : p.name(), p.id));
         sel.append(g);
       }
     }
+    const shownAt = (r) => {
+      const made = resolutionSize(info, r);
+      return made && shownSize(made[0], made[1]);
+    };
     for (const p of RESOLUTION_PRESETS) {
       const o = [...sel.options].find((x) => x.value === p.id);
-      const r = info ? presetResolution(info, p, shownSize) : null;
-      const made = r && resolutionSize(info, r);
-      const size = made && shownSize(made[0], made[1]);
-      o.textContent = `${p.key ? tr(p.key) : p.name()}${size ? tr('value_value2_px', { value: size[0], value2: size[1] }) : ''}`;
-      o.disabled = !!info && r === null;
+      const plan = info ? presetPlan(info, p, shownSize) : null;
+      const at = plan && shownAt(plan.k);
+      let saved = null;
+      if (at && plan.video) {
+        const f = videoFrame(plan.video, at[0], at[1]);
+        saved = [f.width, f.height];
+      } else if (at) saved = at.map((v) => Math.round(v * plan.up));
+      const more = plan && plan.up > 1 ? tr('enlarged_value', { value: plan.up }) : '';
+      o.textContent = `${p.key ? tr(p.key) : p.name()}${saved ? tr('value_value2_px', { value: saved[0], value2: saved[1] }) : ''}${more}`;
+      o.disabled = !!info && !plan;
     }
-    const at = info ? presetAt(info, k, shownSize, sel.value) : null;
+    const up = +$('photo-size').value || 1;
+    const at = !sel.dataset.custom && info ? presetAt(info, k, shownSize, { prefer: sel.value, up, video: $('video-size').value }) : null;
     sel.value = at ? at.id : '';
+    const size = info && shownAt(k);
+    $('detail-custom-row').hidden = sel.value !== '' || !size || sel.disabled;
+    if (size) {
+      for (const [id, v] of [['detail-w', size[0]], ['detail-h', size[1]]]) {
+        if (document.activeElement !== $(id)) $(id).value = Math.round(v * up);
+      }
+    }
   }
 
   // Photo > Size options show the saved photo's size: the picture as shown
