@@ -515,7 +515,7 @@
           <label data-t-title="how_far_the_viewpoint_can_move"><span data-t="reach"></span> <output data-for="view-reach" for="view-reach">100%</output>
             <input id="view-reach" type="range" min="100" max="300" step="10" value="100" data-default="100">
           </label>
-          <label class="check" id="view-fill-row" data-t-title="paints_what_no_view_saw_using"><input id="view-fill" type="checkbox" disabled> <span data-t="fill_with_model"></span></label>
+          <label class="check" id="view-fill-row" data-t-title="paints_what_no_view_saw_using"><input id="view-fill" type="checkbox" disabled> <span data-t="fill_with_ai"></span></label>
           <label class="check" data-t-title="the_depth_that_stays_still_when"><input id="pivot-on" type="checkbox"> <span data-t="custom_pivot"></span></label>
           <label data-t-title="the_depth_that_stays_still_when_2"><span data-t="pivot_depth"></span> <output data-for="pivot" for="pivot">0</output>
             <input id="pivot" type="range" min="-100" max="100" step="1" value="0" data-default="0" disabled>
@@ -1575,7 +1575,7 @@
         <summary><h3 data-t="fill_model"></h3></summary>
         <p class="hint" data-t="turns_on_camera_perspective_fill_with"></p>
         <div id="fill-model-list" class="models-list"></div>
-        <label class="row" id="fill-model-use-row" hidden><span data-t="use_label"></span><select id="fill-model-use" data-t-title="the_model_fill_with_model_uses"></select></label>
+        <label class="row" id="fill-model-use-row" hidden><span data-t="use_label"></span><select id="fill-model-use" data-t-title="the_model_fill_with_ai_uses"></select></label>
       </details>
       <details class="setting model-group" id="models-setting">
         <summary><h3 data-t="upscaling_models"></h3></summary>
@@ -1726,7 +1726,7 @@
   <dialog id="models-intro-dialog">
     <form method="dialog">
       <h2 data-t="optional_models"></h2>
-      <p class="hint" data-t="illuminator_pro_can_download_models"></p>
+      <p class="hint" data-t="illuminator_pro_can_download_ai_models"></p>
       <div id="models-intro-list" class="dialog-body"></div>
       <menu>
         <span id="models-intro-status" class="hint"></span>

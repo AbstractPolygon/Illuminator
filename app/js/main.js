@@ -1000,7 +1000,7 @@ async function runFill() {
   try {
     const msg = await engine.request('view', { ...cameraParams({ live: true }), final: true, holes: true, ...(levelWidths() ? { maxWidth: wantedWidth() } : {}) }, { onProgress: () => {} });
     if (!current() || !msg || !(msg.pixels || msg.bitmap) || !hasHoles(msg.holes)) return;
-    $('frame-label').textContent = tr('filling_with_model');
+    $('frame-label').textContent = tr('filling_with_ai');
     const img = toImageData(msg);
     const filled = await fillPicture(img, msg.holes);
     if (!(img instanceof ImageData) && img.close) img.close();
@@ -1010,7 +1010,7 @@ async function runFill() {
     // (the quick picture stays)
     console.warn('Fill with model failed', err);
   } finally {
-    if (token === viewFill.token && $('frame-label').textContent === tr('filling_with_model')) $('frame-label').textContent = '';
+    if (token === viewFill.token && $('frame-label').textContent === tr('filling_with_ai')) $('frame-label').textContent = '';
   }
 }
 
