@@ -3,9 +3,10 @@
 // its source), which can be dragged.
 import { parseSpots, defaultSpot, MAX_SPOTS } from '../core/retouch.js';
 import { bestSource } from '../core/autosource.js';
+import { findBlemishes, nearSource } from '../core/blemishes.js';
 import { tr } from '../i18n.js';
 
-export function initRetouch({ $, state, canvas, engine, applySettingsSoon, scheduleSave, viewPoint, sourceFraction, canRender, showError, applyMatrix, stillDepth, refocus }) {
+export function initRetouch({ $, state, canvas, engine, applySettingsSoon, scheduleSave, viewPoint, sourceFraction, canRender, showError, showNotice, applyMatrix, stillDepth, refocus }) {
   const getSpots = () => parseSpots($('retouch-spots').value);
 
   state.retouchSel = -1;
@@ -77,6 +78,8 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     out('rt-depth', (+$('rt-depth').value).toFixed(2));
     out('rt-sdepth', (+$('rt-sdepth').value).toFixed(2));
     out('rt-vis-gain', $('rt-vis-gain').value);
+    out('rt-bl-sens', $('rt-bl-sens').value);
+    out('rt-bl-size', `${(+$('rt-bl-size').value / 10).toFixed(1)}%`);
   }
 
   function select(i) {
@@ -361,6 +364,77 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     }
     return { sx: nx / canvas.width, sy: ny / canvas.height };
   }
+
+  // A point of the canvas (its pixels) as picture fractions.
+  function canvasToPicture(cx, cy) {
+    if (state.geom) {
+      const [x, y] = applyMatrix(state.geom.inverse, cx, cy);
+      return [x / state.geom.srcW, y / state.geom.srcH];
+    }
+    return [cx / canvas.width, cy / canvas.height];
+  }
+
+  // Blemish removal: finds the small dark or red spots on even surroundings in the picture as it is shown (core/blemishes.js) and adds a heal spot on each, its source close by.
+  async function removeBlemishes() {
+    if (!canRender() || !canvas.width || !canvas.height) return;
+    const spots = getSpots();
+    const room = MAX_SPOTS - spots.length;
+    if (room <= 0) {
+      showError(new Error(tr('a_photo_can_have_max_spots', { MAX_SPOTS })), tr('too_many_spots'));
+      return;
+    }
+    const scale = Math.min(1, 1600 / Math.max(canvas.width, canvas.height));
+    const t = document.createElement('canvas');
+    t.width = Math.max(1, Math.round(canvas.width * scale));
+    t.height = Math.max(1, Math.round(canvas.height * scale));
+    const g = t.getContext('2d', { willReadFrequently: true });
+    let img;
+    try {
+      g.drawImage(canvas, 0, 0, t.width, t.height);
+      img = g.getImageData(0, 0, t.width, t.height);
+    } catch {
+      return;
+    }
+    const big = Math.max(srcW(), srcH()) * canvasScale();
+    // (the spots already there are left alone, and what they cover is not found again)
+    const avoid = spots.flatMap((s) => (s.path && s.path.length > 1 ? s.path : [[s.x, s.y]]).map(([x, y]) => {
+      const [cx, cy] = toCanvas(x, y);
+      return { x: cx * scale, y: cy * scale, r: s.r * big * scale };
+    }));
+    const found = findBlemishes(img, { sensitivity: +$('rt-bl-sens').value / 100, maxRadius: (+$('rt-bl-size').value / 1000) * Math.max(t.width, t.height), limit: room + 1, avoid });
+    if (!found.length) {
+      showError(new Error(tr('try_a_higher_sensitivity_or_a')), tr('no_blemishes_found'));
+      return;
+    }
+    const kept = found.slice(0, room);
+    const u0 = state.camera.u || 0;
+    const v0 = state.camera.v || 0;
+    const focus0 = stillDepth();
+    const added = kept.map((b) => {
+      const r = Math.max(b.r / scale / big, 0.002);
+      const [x, y] = canvasToPicture(b.x / scale, b.y / scale);
+      const src = nearSource(img, b.x, b.y, b.r);
+      const [sx, sy] = src ? canvasToPicture(src.x / scale, src.y / scale) : [x + sourceGap(x, r), y];
+      return { ...defaultSpot(), mode: 'heal', x, y, r, sx, sy, feather: 0.6, u0, v0, focus0 };
+    });
+    const all = [...spots, ...added];
+    state.retouchSel = -1;
+    setSpots(all);
+    renderList();
+    if (found.length > room) showNotice(tr('a_photo_can_have_max_spots_the', { MAX_SPOTS, value: kept.length }));
+    else showNotice(tr('removed_value_blemishes', { value: added.length }), tr('each_is_a_spot_in_the_list'));
+    // The scene's depth at each, from the depth map: the spots follow the viewpoint by it.
+    const depths = await Promise.all(added.map((s) => Promise.all([depthAt(s.x, s.y), depthAt(s.sx, s.sy)])));
+    const now = getSpots();
+    added.forEach((s, n) => {
+      const mine = now.find((x) => x.id === s.id);
+      if (mine) [mine.depth, mine.sdepth] = depths[n];
+    });
+    setSpots(now);
+    renderList();
+  }
+  $('rt-blemish-btn').onclick = () => removeBlemishes();
+  for (const id of ['rt-bl-sens', 'rt-bl-size']) $(id).oninput = showOutputs;
 
   $('rt-autosource').onclick = async () => {
     const spots = getSpots();

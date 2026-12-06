@@ -1,6 +1,6 @@
 # Retouch
 
-The **Retouch** section (above Crop) removes blemishes and red-eye: dust on the sensor, a spot on a face, a scratch or a wire, red pupils. It has five tools, as icons: select and move, spot removal, the healing brush, content-aware fill and red-eye. It can also visualize spots (to find dust) and copy and paste spots between photos. The select tool picks a spot or stroke and drags it or its dashed source. The brush mask and the adjustment brushes (soften skin, whiten teeth and others) are in Local Adjustments: see [Local Adjustments](Local-Adjustments).
+The **Retouch** section (above Crop) removes blemishes and red-eye: dust on the sensor, a spot on a face, a scratch or a wire, red pupils. It has five tools, as icons, and a **Blemish removal** button that heals every small spot at once: select and move, spot removal, the healing brush, content-aware fill and red-eye. It can also visualize spots (to find dust) and copy and paste spots between photos. The select tool picks a spot or stroke and drags it or its dashed source. The brush mask and the adjustment brushes (soften skin, whiten teeth and others) are in Local Adjustments: see [Local Adjustments](Local-Adjustments).
 
 ## Spot removal
 
@@ -9,6 +9,15 @@ The **Retouch** section (above Crop) removes blemishes and red-eye: dust on the 
 3. Drag the dashed circle to a clean area that looks like what should be under the blemish. Drag the solid circle to move the blemish (its source moves with it).
 
 Press **Escape** or the icon again to leave the tool. *Show spots* hides the circles; the spots keep working.
+
+## Blemish removal
+
+**Blemish removal** (under Retouch) finds the small spots on a face or any even surface at once: pimples, moles, freckles you want gone, dust. Press **Remove blemishes** and each spot that is darker or redder than the skin around it gets a heal spot, its source taken from clean skin close by. Edges, hair, eyes, lips and other detail are left alone, and so are bright spots such as the catchlights in eyes.
+
+- **Sensitivity:** how faint a spot can be and still be removed. Raise it to find more, lower it if things you want to keep are removed.
+- **Largest blemish:** the largest spot counted as a blemish, as a share of the picture. Raise it for a close-up face, lower it for a picture with small faces.
+
+Each blemish it finds is an ordinary spot in the list: select one to move it or its source, or delete it (×) to keep that blemish. Press the button again after changing the sliders to find more; the spots already there are kept and not found twice. It looks at the part of the picture that is shown, so zoom out to clean the whole picture. A photo can have up to 32 spots in all, so when there are more blemishes the clearest are removed first.
 
 ## Healing brush
 

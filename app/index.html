@@ -355,6 +355,16 @@
           <button id="rt-autosource" type="button" class="wide" data-t-title="looks_for_the_part_of_the" data-t="find_best_source"></button>
           <button id="rt-delete" type="button" class="wide" data-t-title="removes_the_selected_spot" data-t="delete_spot"></button>
         </div>
+        <details class="subpanel" id="rt-blemish-panel">
+          <summary><h3 data-t="blemish_removal"></h3></summary>
+          <label data-t-title="how_faint_a_spot_can_be_and"><span data-t="sensitivity"></span> <output for="rt-bl-sens">50</output>
+            <input id="rt-bl-sens" type="range" min="0" max="100" step="1" value="50" data-default="50">
+          </label>
+          <label data-t-title="the_largest_spot_counted_as_a"><span data-t="largest_blemish"></span> <output for="rt-bl-size">1.0%</output>
+            <input id="rt-bl-size" type="range" min="2" max="30" step="1" value="10" data-default="10">
+          </label>
+          <button id="rt-blemish-btn" type="button" class="wide" data-t-title="finds_small_dark_or_red_spots" data-t="remove_blemishes"></button>
+        </details>
         <input id="retouch-spots" type="hidden" value="[]" data-text>
       </details>
 
