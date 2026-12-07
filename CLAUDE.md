@@ -21,7 +21,7 @@
   the tests (tests.yml, public-check.yml, real-photos.yml, which no build runs either), the library build check and the model update check run by hand only, never
   started on your own. Run the related tests locally instead. A push to `site/` still publishes the website (the owner's edits go live at once).
 - **Desktop builds without Actions minutes:** `node scripts/build-local.cjs --win --linux` makes the Windows installers and the Linux AppImage in a Linux session
-  (no Wine needed); the macOS disk image needs a Mac. Nothing is published.
+  (no Wine needed; `--x64` or `--arm64` builds only that processor's); the macOS disk image needs a Mac. Nothing is published.
 - **Do not revert or change a default the owner asked for without their permission** (the default depth style is Lytro Desktop's style,
   "Classic Desktop"; the owner changed it from the blend on 2026-11-08).
 - **Comparison images** (website gallery, comparison page) are rendered with the app's defaults, so multi-view noise
