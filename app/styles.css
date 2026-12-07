@@ -561,6 +561,7 @@ button.wide { display: block; width: 100%; }
 :is(#about-dialog .credit-group, #settings-dialog .model-group) > :not(summary) { margin-left: 6px; }
 /* Same as the top bar: the logo left of the app name. */
 #about-dialog h2 { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: bold; letter-spacing: 0.02em; color: var(--text); }
+#settings-dialog > form > h2 { font-size: 20px; font-weight: 600; color: var(--text); }
 #about-dialog h2 .logo { width: 22px; height: 22px; flex: none; }
 a.button {
   display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 6px;
