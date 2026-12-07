@@ -30,4 +30,4 @@ Settings → Import existing library adds every photo in a Lytro Desktop library
 
 ## License
 
-[PolyForm Shield 1.0.0](LICENSE.md): free to use for any purpose, including commercial work, but not to sell the software or build a competing product from it.
+[PolyForm Shield 1.0.0](https://github.com/AbstractPolygon/Illuminator/blob/main/LICENSE.md): free to use for any purpose, including commercial work, but not to sell the software or build a competing product from it.

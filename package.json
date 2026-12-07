@@ -32,6 +32,9 @@
       "electron/**/*",
       "package.json"
     ],
+    "extraResources": [
+      "LICENSE.md"
+    ],
     "fileAssociations": [
       {
         "ext": "lfr",
