@@ -355,18 +355,6 @@
           <button id="rt-autosource" type="button" class="wide" data-t-title="looks_for_the_part_of_the" data-t="find_best_source"></button>
           <button id="rt-delete" type="button" class="wide" data-t-title="removes_the_selected_spot" data-t="delete_spot"></button>
         </div>
-        <details class="subpanel" id="rt-blemish-panel">
-          <summary><h3 data-t="blemish_removal"></h3></summary>
-          <label data-t-title="how_faint_a_spot_can_be_and"><span data-t="sensitivity"></span> <output for="rt-bl-sens">50</output>
-            <input id="rt-bl-sens" type="range" min="0" max="100" step="1" value="50" data-default="50">
-          </label>
-          <label data-t-title="the_largest_spot_counted_as_a"><span data-t="largest_blemish"></span> <output for="rt-bl-size">1.0%</output>
-            <input id="rt-bl-size" type="range" min="2" max="30" step="1" value="10" data-default="10">
-          </label>
-          <label class="check" data-t-title="finds_faces_searches_only_their_skin"><input id="rt-bl-faces" type="checkbox" checked> <span data-t="use_face_model"></span></label>
-          <label class="check" data-t-title="also_searches_the_neck_and_shoulders"><input id="rt-bl-body" type="checkbox"> <span data-t="neck_and_shoulders"></span></label>
-          <button id="rt-blemish-btn" type="button" class="wide" data-t-title="finds_small_dark_or_red_spots" data-t="remove_blemishes"></button>
-        </details>
         <input id="retouch-spots" type="hidden" value="[]" data-text>
       </details>
 
@@ -1915,13 +1903,6 @@
               <li><a href="https://github.com/ChaoningZhang/MobileSAM" target="_blank" rel="noopener" data-t="mobilesam"></a></li>
             </ul>
             <p class="hint about-copyright" data-t-html="by_chaoning_zhang_et_al_licensed"></p>
-            </details>
-            <details class="credit-group">
-              <summary><h3 class="credit-extra" data-t="face_models"></h3></summary>
-            <ul class="links">
-              <li><a href="https://github.com/google-ai-edge/mediapipe" target="_blank" rel="noopener" data-t="mediapipe_face_detection_and_face_mesh"></a></li>
-            </ul>
-            <p class="hint about-copyright" data-t-html="by_google_licensed_under_the_apache"></p>
             </details>
             <details class="credit-group">
               <summary><h3 class="credit-extra" data-t="model_runtime"></h3></summary>

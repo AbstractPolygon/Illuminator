@@ -3895,7 +3895,7 @@ const { sendLut } = initLut({ $, engine, showProgress: (...a) => showProgress(..
 
 // what app/js/extra.js adds to the page
 if (EXTRA && EXTRA.initUi) {
-  EXTRA.initUi({ $, state, showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), renderLibrary: (...a) => renderLibrary(...a) }).catch((err) => console.error(err));
+  EXTRA.initUi({ $, state, canvas, canRender: (...a) => canRender(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), renderLibrary: (...a) => renderLibrary(...a) }).catch((err) => console.error(err));
 }
 
 // updates: ui/updates.js

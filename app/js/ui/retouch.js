@@ -3,8 +3,6 @@
 // its source), which can be dragged.
 import { parseSpots, defaultSpot, MAX_SPOTS } from '../core/retouch.js';
 import { bestSource } from '../core/autosource.js';
-import { findBlemishes, nearSource } from '../core/blemishes.js';
-import { findFaces, faceRegions } from '../core/facemesh.js';
 import { tr } from '../i18n.js';
 
 export function initRetouch({ $, state, canvas, engine, applySettingsSoon, scheduleSave, viewPoint, sourceFraction, canRender, showError, showNotice, applyMatrix, stillDepth, refocus }) {
@@ -79,8 +77,6 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     out('rt-depth', (+$('rt-depth').value).toFixed(2));
     out('rt-sdepth', (+$('rt-sdepth').value).toFixed(2));
     out('rt-vis-gain', $('rt-vis-gain').value);
-    out('rt-bl-sens', $('rt-bl-sens').value);
-    out('rt-bl-size', `${(+$('rt-bl-size').value / 10).toFixed(1)}%`);
   }
 
   function select(i) {
@@ -179,40 +175,16 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     g.drawImage(t, 0, 0);
   }
 
-  // The faces the face model found: each face's outline and the features left alone (solid), and with Neck and shoulders the area searched below it (dashed).
-  function drawFaces(g, line) {
-    const path = (poly) => {
-      g.beginPath();
-      poly.forEach(([fx, fy], n) => {
-        const [x, y] = toCanvas(fx, fy);
-        if (n) g.lineTo(x, y);
-        else g.moveTo(x, y);
-      });
-      g.closePath();
-      g.stroke();
-    };
-    g.save();
-    g.strokeStyle = 'rgba(80, 220, 255, 0.8)';
-    g.lineWidth = line;
-    for (const f of faceView.faces) {
-      path(f.oval);
-      for (const p of f.parts) path(p);
-      if ($('rt-bl-body').checked) {
-        g.setLineDash([line * 5, line * 4]);
-        path(f.body);
-        g.setLineDash([]);
-      }
-    }
-    g.restore();
-  }
+  // What another part of the app draws over the picture too (setOverlay): { wanted() -> whether there is something to show, draw(g, line) in the canvas's pixels }.
+  let extraOverlay = null;
 
   function drawOverlay() {
     const o = $('retouch-overlay');
     const spots = getSpots();
     const visualize = $('rt-visualize').checked;
     $('rt-vis-row').hidden = !visualize;
-    const faces = showFaces();
-    const show = (visualize || faces || ($('rt-show').checked && (state.retouchTool || spots.length > 0))) && state.info && state.mode === 'camera' && !state.fullRes;
+    const extra = !!(extraOverlay && extraOverlay.wanted());
+    const show = (visualize || extra || ($('rt-show').checked && (state.retouchTool || spots.length > 0))) && state.info && state.mode === 'camera' && !state.fullRes;
     o.hidden = !show;
     if (!show) return;
     if (o.width !== canvas.width) o.width = canvas.width;
@@ -221,10 +193,7 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     const g = o.getContext('2d');
     g.clearRect(0, 0, o.width, o.height);
     if (visualize) showDetail(o, g);
-    if (faces) {
-      if (faceView && faceView.info === photoKey()) drawFaces(g, Math.max(1, o.width / 1400));
-      else refreshFaceView();
-    }
+    if (extra) extraOverlay.draw(g, Math.max(1, o.width / 1400));
     if (!$('rt-show').checked) return;
     const big = Math.max(srcW(), srcH()) * canvasScale();
     const line = Math.max(1, o.width / 1400);
@@ -407,117 +376,6 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     return [cx / canvas.width, cy / canvas.height];
   }
 
-  // The picture as it is shown, at most 1600 pixels across, as ImageData ({ img, scale }), or null when it cannot be read.
-  function shownPicture() {
-    const scale = Math.min(1, 1600 / Math.max(canvas.width, canvas.height));
-    const t = document.createElement('canvas');
-    t.width = Math.max(1, Math.round(canvas.width * scale));
-    t.height = Math.max(1, Math.round(canvas.height * scale));
-    const g = t.getContext('2d', { willReadFrequently: true });
-    try {
-      g.drawImage(canvas, 0, 0, t.width, t.height);
-      return { img: g.getImageData(0, 0, t.width, t.height), scale };
-    } catch {
-      return null;
-    }
-  }
-
-  // The faces the face model found in the photo, kept in picture fractions so they stay in place when the view is zoomed or moved: { info (which photo), faces:
-  // [{ oval, parts: [[x, y], ...][], body }] }. Shown as outlines while Blemish removal is open.
-  let faceView = null;
-  let faceBusy = false;
-  const photoKey = () => state.info && (state.info.photoId || state.info.name || state.info);
-  const useFaces = () => $('rt-bl-faces').checked;
-  // The faces in `img` (the shown picture at `scale`), as core/facemesh.js faceRegions in its pixels; [] when the model cannot run. Kept for the outlines too.
-  async function detectFaces(img, scale) {
-    let faces = [];
-    try {
-      faces = (await findFaces(img)).map((f) => faceRegions(f.points));
-    } catch (e) {
-      console.warn('face landmarks', e);
-    }
-    const pic = (poly) => poly.map(([x, y]) => canvasToPicture(x / scale, y / scale));
-    faceView = { info: photoKey(), faces: faces.map((f) => ({ oval: pic(f.oval), parts: f.parts.map((p) => pic(p.poly)), body: pic(f.body) })) };
-    return faces;
-  }
-  // Finds the faces for the outlines when Blemish removal is opened on a photo whose faces are not known yet.
-  async function refreshFaceView() {
-    if (faceBusy || !canRender() || !canvas.width || !canvas.height) return;
-    faceBusy = true;
-    try {
-      const shown = shownPicture();
-      if (shown) await detectFaces(shown.img, shown.scale);
-    } finally {
-      faceBusy = false;
-    }
-    drawOverlay();
-  }
-  const showFaces = () => $('rt-blemish-panel').open && useFaces() && !!state.info && state.mode === 'camera' && !state.fullRes;
-
-  // Blemish removal: finds the small dark or red spots on even surroundings in the picture as it is shown (core/blemishes.js) and adds a heal spot on each, its source close by.
-  async function removeBlemishes() {
-    if (!canRender() || !canvas.width || !canvas.height) return;
-    const spots = getSpots();
-    const room = MAX_SPOTS - spots.length;
-    if (room <= 0) {
-      showError(new Error(tr('a_photo_can_have_max_spots', { MAX_SPOTS })), tr('too_many_spots'));
-      return;
-    }
-    const shown = shownPicture();
-    if (!shown) return;
-    const { img, scale } = shown;
-    const big = Math.max(srcW(), srcH()) * canvasScale();
-    // (the spots already there are left alone, and what they cover is not found again)
-    const avoid = spots.flatMap((s) => (s.path && s.path.length > 1 ? s.path : [[s.x, s.y]]).map(([x, y]) => {
-      const [cx, cy] = toCanvas(x, y);
-      return { x: cx * scale, y: cy * scale, r: s.r * big * scale };
-    }));
-    // with the face model: only the faces' skin (and with Neck and shoulders, the skin below them), their eyes, brows, lips and nostrils left alone; without it, or
-    // where it finds no face, the colors and shapes alone decide
-    const faces = useFaces() ? await detectFaces(img, scale) : [];
-    drawOverlay();
-    const facesLine = useFaces() ? (faces.length ? tr('faces_found_value', { value: faces.length }) : tr('no_face_found_the_whole_picture')) : '';
-    const found = findBlemishes(img, { sensitivity: +$('rt-bl-sens').value / 100, maxRadius: (+$('rt-bl-size').value / 1000) * Math.max(img.width, img.height), limit: room + 1, avoid, faces, body: $('rt-bl-body').checked });
-    if (!found.length) {
-      showError(new Error([tr('try_a_higher_sensitivity_or_a'), facesLine].filter(Boolean).join(' ')), tr('no_blemishes_found'));
-      return;
-    }
-    const kept = found.slice(0, room);
-    const u0 = state.camera.u || 0;
-    const v0 = state.camera.v || 0;
-    const focus0 = stillDepth();
-    const added = kept.map((b) => {
-      const r = Math.max(b.r / scale / big, 0.002);
-      const [x, y] = canvasToPicture(b.x / scale, b.y / scale);
-      const src = nearSource(img, b.x, b.y, b.r, faces);
-      const [sx, sy] = src ? canvasToPicture(src.x / scale, src.y / scale) : [x + sourceGap(x, r), y];
-      return { ...defaultSpot(), mode: 'heal', x, y, r, sx, sy, feather: 0.6, u0, v0, focus0 };
-    });
-    const all = [...spots, ...added];
-    state.retouchSel = -1;
-    setSpots(all);
-    renderList();
-    if (found.length > room) showNotice(tr('a_photo_can_have_max_spots_the', { MAX_SPOTS, value: kept.length }));
-    else showNotice(tr('removed_value_blemishes', { value: added.length }), [facesLine, tr('each_is_a_spot_in_the_list')].filter(Boolean).join(' '));
-    // The scene's depth at each, from the depth map: the spots follow the viewpoint by it.
-    const depths = await Promise.all(added.map((s) => Promise.all([depthAt(s.x, s.y), depthAt(s.sx, s.sy)])));
-    const now = getSpots();
-    added.forEach((s, n) => {
-      const mine = now.find((x) => x.id === s.id);
-      if (mine) [mine.depth, mine.sdepth] = depths[n];
-    });
-    setSpots(now);
-    renderList();
-  }
-  $('rt-blemish-btn').onclick = () => removeBlemishes();
-  const faceOptions = () => {
-    $('rt-bl-body').disabled = !useFaces();
-    drawOverlay();
-  };
-  $('rt-bl-faces').onchange = faceOptions;
-  $('rt-bl-body').onchange = drawOverlay;
-  $('rt-blemish-panel').addEventListener('toggle', drawOverlay);
-  for (const id of ['rt-bl-sens', 'rt-bl-size']) $(id).oninput = showOutputs;
 
   $('rt-autosource').onclick = async () => {
     const spots = getSpots();
@@ -701,5 +559,12 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
   });
 
   renderList();
-  return { getSpots, setSpots, renderList, drawOverlay, setTool, localSpots: () => $('retouch-spots').value };
+  // For tools that add spots of their own (they work on the picture as it is shown): where a point of the canvas is in the picture, and back, how large the
+  // picture is on the canvas, the depth at a point, and where a spot's source goes by default.
+  const setOverlay = (o) => {
+    extraOverlay = o;
+    drawOverlay();
+  };
+  const tools = { canvasToPicture, toCanvas, pictureSize: () => Math.max(srcW(), srcH()) * canvasScale(), depthAt, sourceGap, stillDepth };
+  return { getSpots, setSpots, renderList, drawOverlay, setTool, setOverlay, tools, localSpots: () => $('retouch-spots').value };
 }

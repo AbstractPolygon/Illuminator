@@ -1,6 +1,6 @@
 # Retouch
 
-The **Retouch** section (above Crop) removes blemishes and red-eye: dust on the sensor, a spot on a face, a scratch or a wire, red pupils. It has five tools, as icons, and a **Blemish removal** button that heals every small spot at once: select and move, spot removal, the healing brush, content-aware fill and red-eye. It can also visualize spots (to find dust) and copy and paste spots between photos. The select tool picks a spot or stroke and drags it or its dashed source. The brush mask and the adjustment brushes (soften skin, whiten teeth and others) are in Local Adjustments: see [Local Adjustments](Local-Adjustments).
+The **Retouch** section (above Crop) removes blemishes and red-eye: dust on the sensor, a spot on a face, a scratch or a wire, red pupils. It has five tools, as icons: select and move, spot removal, the healing brush, content-aware fill and red-eye. It can also visualize spots (to find dust) and copy and paste spots between photos. The select tool picks a spot or stroke and drags it or its dashed source. The brush mask and the adjustment brushes (soften skin, whiten teeth and others) are in Local Adjustments: see [Local Adjustments](Local-Adjustments).
 
 ## Spot removal
 
@@ -9,31 +9,6 @@ The **Retouch** section (above Crop) removes blemishes and red-eye: dust on the 
 3. Drag the dashed circle to a clean area that looks like what should be under the blemish. Drag the solid circle to move the blemish (its source moves with it).
 
 Press **Escape** or the icon again to leave the tool. *Show spots* hides the circles; the spots keep working.
-
-## Blemish removal
-
-**Blemish removal** (under Retouch) finds the small spots on skin at once: pimples, whiteheads, moles you want gone, red marks, dust. Press **Remove blemishes** and each small spot that is darker, redder or lighter than the skin around it gets a heal spot, its source taken from clean skin close by.
-
-It looks only at skin, and only at spots on even skin. With **Use face model** ticked (the default), a face model (MediaPipe Face Mesh, which comes with the app) finds each face and its features, and then:
-- only the faces' skin is searched: hair, clothes, hands and the background around a portrait are left out. A close-up with no whole face in it (a cheek, a forehead, a back) is searched everywhere;
-- with **Neck and shoulders** ticked, the skin of the neck and shoulders below each face is searched too. A hand held up to the face or neck counts as skin there, so check the spots on it;
-- the eyes, eyebrows, lips and nostrils, and the skin right next to them, are left alone;
-- what counts as skin is learned from the face, so skin under colored light (a face lit blue or purple) is searched too.
-
-While Blemish removal is open, the faces it found are outlined on the picture: each face, its eyes, brows, lips and nostrils, and (with Neck and shoulders) the area searched below it, dashed. After **Remove blemishes**, the message says how many faces were found, or that none was and the whole picture was searched. Untick Use face model to search the whole picture of a portrait too.
-
-Faces smaller than about a tenth of the picture are not found by the face model; for those, and in pictures without a face, colors and shapes alone decide. Either way it leaves alone:
-- eyes, lips, eyebrows, hair, stubble and beards, clothes and the background;
-- the corners of the eyes and mouth, creases and wrinkles, single hairs on the skin;
-- shine on oily skin, highlights (the tip of the nose, a cheekbone) and the catchlights in eyes;
-- the two nostrils, when it sees both side by side.
-
-A spot right next to an eye, the lips or a hairline is also left alone, since the skin around it is not even. Remove it with the Spot removal tool.
-
-- **Sensitivity:** how faint a spot can be and still be removed. Raise it to find more, lower it if things you want to keep are removed. Above the middle it finds fainter spots only gradually, so the eyes and mouth stay out.
-- **Largest blemish:** the largest spot counted as a blemish, as a share of the picture. Raise it for a close-up face, lower it for a picture with small faces.
-
-Each blemish it finds is an ordinary spot in the list: select one to move it or its source, or delete it (×) to keep that blemish. Press the button again after changing the sliders to find more; the spots already there are kept and not found twice. It looks at the part of the picture that is shown, so zoom out to clean the whole picture. A photo can have up to 32 spots in all, so when there are more blemishes the clearest are removed first. On a picture of a few million pixels it takes about a second (the first time a little longer, while the face model loads).
 
 ## Healing brush
 
