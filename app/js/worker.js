@@ -965,7 +965,7 @@ function summary() {
     return {
       ...base,
       cam,
-      processed: { kind: pp.kind, source: pp.source, count: pp.images.length, hasDepth: pp.hasDepth, canDrag: pp.canDrag, ...(pp.source === 'l16' ? { hires: true, native: [pp.width * 2, pp.height * 2] } : {}), ...(pp.levels ? { levelWidths: pp.levels.map((l) => l.width) } : {}) },
+      processed: { kind: pp.kind, source: pp.source, count: pp.images.length, hasDepth: pp.hasDepth, canDrag: pp.canDrag, ...(pp.depth ? { lambdaRange: [...pp.lambdaRange], pxPerLambda: pp.pxPerLambda } : {}), ...(pp.source === 'l16' ? { hires: true, native: [pp.width * 2, pp.height * 2] } : {}), ...(pp.levels ? { levelWidths: pp.levels.map((l) => l.width) } : {}) },
       width: pp.width,
       height: pp.height,
       // (the Resolutions below 1 reduce the picture; above, it is shown at its size)
@@ -4167,7 +4167,20 @@ function depthHistogram({ bins = 96 }) {
 // is shifted back by the parallax of the current viewpoint, since the views
 // are centered.
 async function focusAt({ id, x, y, u = 0, v = 0, depth = false }) {
-  if (state.pp) return { alpha: state.pp.focusAt(x, y), confidence: 1 };
+  if (state.pp) {
+    // A moved viewpoint shows the point at depth lambda that is at (x, y) in its picture from (x, y) + lambda * (u, v) * pxPerLambda (processed.js warp): its depth is looked up there.
+    const pp = state.pp;
+    const clampX = (q) => Math.max(0, Math.min(pp.width - 1, q));
+    const clampY = (q) => Math.max(0, Math.min(pp.height - 1, q));
+    let alpha = pp.focusAt(x, y);
+    if (pp.depth && (u || v)) {
+      for (let k = 0; k < 2; k++) {
+        const l = pp.toLambda(alpha);
+        alpha = pp.focusAt(clampX(x + l * u * pp.pxPerLambda), clampY(y + l * v * pp.pxPerLambda));
+      }
+    }
+    return { alpha, confidence: 1 };
+  }
   requireRaw();
   // The click is a place on the finished picture, which has the lens correction applied; the depth map and the views are in the uncorrected frame, so the click is where the lens correction
   // took that place from (about 10 px off at the edges of a 625 px wide view, none at the center).

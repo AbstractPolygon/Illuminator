@@ -1606,7 +1606,7 @@ $('mask-pick-depth').onclick = () => setDepthPick(!state.depthPick);
 // The depth is measured from the views around the click, as the picture moves when the viewpoint does: the depth map at one pixel can be a mix of a thin
 // thing and what is behind it (a fence before a hedge), which kept neither still.
 function setPivotPick(on) {
-  state.pivotPick = on && !!(state.info && state.info.hasRaw);
+  state.pivotPick = on && pivotAvailable();
   $('pivot-pick').setAttribute('aria-pressed', String(state.pivotPick));
   canvas.style.cursor = state.pivotPick ? 'crosshair' : '';
 }
@@ -1624,9 +1624,8 @@ function pivotPoint() {
 // How far a spot at depth `alpha` is moved in the picture (picture fractions) from where the center view has it, at the viewpoint now.
 function parallaxOf(alpha) {
   const p = cameraParams({ live: true });
-  const still = p.aperture > 0 ? p.alpha : 0;
-  const k = +$('detail').value;
-  return [((alpha - still) * k * p.u) / state.info.width, ((alpha - still) * k * p.v) / state.info.height];
+  const s = parallaxPx(alpha, p.alpha, p.aperture);
+  return [(s * p.u) / state.info.width, (s * p.v) / state.info.height];
 }
 async function pickPivotFromClick(event) {
   const [x, y] = viewPoint(event);
@@ -2194,13 +2193,27 @@ function setCropValues(c) {
 // slider's. Either is used only with Custom pivot on.
 function pivotFor(u, v, alpha, aperture, depth = null) {
   const keyed = Number.isFinite(depth);
-  if (!$('pivot-on').checked || !state.info || !state.info.hasRaw || state.depthShown) return null;
+  if (!$('pivot-on').checked || !pivotAvailable() || state.depthShown) return null;
   const pivot = 1.6 * (keyed ? depth : +$('pivot').value) / 100;
-  const still = aperture > 0 ? alpha : 0;
-  const k = +$('detail').value;
   const { width: W, height: H } = state.info;
-  const s = (still - pivot) * k;
+  const s = -parallaxPx(pivot, alpha, aperture);
   return { shift: [(s * u) / W, (s * v) / H], reach: Math.abs(s) * (state.info.radius || 0) };
+}
+
+// Whether the photo's viewpoint moves by its depth, so a pivot can be kept still: a Lytro raw photo, or a picture with a depth map whose view can be turned (a Light L16
+// photo, a processed photo with depth, a photo with a depth model).
+function pivotAvailable() {
+  const info = state.info;
+  return !!info && (!!info.hasRaw || !!(info.processed && info.processed.canDrag && info.processed.lambdaRange));
+}
+
+// Pixels a spot at depth `depth` (focus units) moves per unit of viewpoint: a raw photo keeps the focus still when rendered with an aperture, its camera focus otherwise
+// (`detail` pixels per unit); a processed picture keeps depth (lambda) 0 still and moves a point at lambda l by -l * pxPerLambda (core/processed.js warp).
+function parallaxPx(depth, alpha, aperture) {
+  const info = state.info;
+  if (info.hasRaw) return (depth - (aperture > 0 ? alpha : 0)) * +$('detail').value;
+  const { lambdaRange: [lo, hi], pxPerLambda } = info.processed;
+  return -((lo + hi) / 2 + (depth / 1.6) * ((hi - lo) / 2)) * pxPerLambda;
 }
 
 // Zoom that hides the edges for every shift in `pivots`.
@@ -2553,7 +2566,7 @@ const { getMasks, setMasks, maskLabel, TRASH_ICON, renderMasks, localSettings, s
 state.retouchUi = initRetouch({ $, state, canvas, engine, applySettingsSoon: (...a) => applySettingsSoon(...a), scheduleSave: (...a) => scheduleSave(...a), viewPoint: (...a) => viewPoint(...a), sourceFraction: (...a) => sourceFraction(...a), canRender: (...a) => canRender(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), applyMatrix, stillDepth: () => (!state.retouchTool && apertureFor(fNumber()).aperture > 0 ? +$('focus').value || 0 : 0), refocus: () => { if (state.fullRes) setFullRes(false, { restore: false }); if (!state.depthShown && canRender()) renderCamera(); } });
 // Show pivot point: a mark on the picked spot, where it is from the viewpoint now (it stays put while Pivot depth is the depth picked there).
 state.retouchUi.setOverlay({
-  wanted: () => $('pivot-show').checked && !!state.info && state.info.hasRaw && state.mode === 'camera' && !state.depthShown && !state.fullRes
+  wanted: () => $('pivot-show').checked && pivotAvailable() && state.mode === 'camera' && !state.depthShown && !state.fullRes
     && (!!state.pivotPending || ($('pivot-on').checked && !!pivotPoint() && pivotSlider(pivotPoint().alpha) === +$('pivot').value)),
   draw(g, line) {
     const { toCanvas } = state.retouchUi.tools;
