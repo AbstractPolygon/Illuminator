@@ -1635,6 +1635,15 @@
       <section class="setting" id="updates-setting" hidden>
         <label class="check"><input type="checkbox" id="check-updates" checked> <span data-t="check_for_updates_on_startup"></span></label>
       </section>
+      <details class="setting model-group" id="memory-setting" hidden>
+        <summary><h3 data-t="memory"></h3></summary>
+        <label class="mem-row" id="mem-ram-row"><span data-t="max_ram"></span> <output id="mem-ram-out"></output>
+          <input id="mem-ram" type="range" min="1" max="8" step="0.5" value="8">
+        </label>
+        <label class="mem-row" id="mem-vram-row"><span data-t="max_video_memory_vram"></span> <output id="mem-vram-out"></output>
+          <input id="mem-vram" type="range" min="1" max="8" step="0.5" value="8">
+        </label>
+      </details>
       <details class="setting model-group" id="library-setting">
         <summary><h3 data-t="library_location"></h3></summary>
         <p id="library-path" class="path"></p>
@@ -1693,15 +1702,6 @@
           <button type="button" id="cal-folder" data-t="add_from_a_folder"></button>
         </div>
         <p id="cal-note" class="hint" aria-live="polite"></p>
-      </details>
-      <details class="setting model-group" id="memory-setting" hidden>
-        <summary><h3 data-t="memory"></h3></summary>
-        <label class="mem-row" id="mem-ram-row"><span data-t="max_ram"></span> <output id="mem-ram-out"></output>
-          <input id="mem-ram" type="range" min="1" max="8" step="0.5" value="8">
-        </label>
-        <label class="mem-row" id="mem-vram-row"><span data-t="max_video_memory_vram"></span> <output id="mem-vram-out"></output>
-          <input id="mem-vram" type="range" min="1" max="8" step="0.5" value="8">
-        </label>
       </details>
       </div>
       <menu>

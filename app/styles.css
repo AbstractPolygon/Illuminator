@@ -548,7 +548,7 @@ button.wide { display: block; width: 100%; }
 :is(#about-dialog .credit-group, #settings-dialog .model-group) { padding: 8px 0; border-top: 1px solid var(--line); }
 #about-dialog .credit-group:first-of-type { margin-top: 12px; }
 /* (the settings' groups sit together: no gap between them, and a line under the last) */
-#settings-dialog .model-group + .model-group { margin-top: -10px; }
+#settings-dialog .model-group:not([hidden]) + .model-group { margin-top: -10px; }
 #settings-dialog .model-group:not(:has(+ .model-group:not([hidden]))) { border-bottom: 1px solid var(--line); }
 :is(#about-dialog .credit-group, #settings-dialog .model-group) > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; border-radius: 4px; }
 :is(#about-dialog .credit-group, #settings-dialog .model-group) > summary::-webkit-details-marker { display: none; }

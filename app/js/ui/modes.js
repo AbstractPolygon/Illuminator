@@ -11,6 +11,10 @@ export function initModes({ state, $, updateRenderButton, updateSpreadOverlay, h
 
   function setMode(mode) {
     showSidebarEnabled();
+    // The Lenslets view (the microlens grid) is only for Lytro photos with their sensor data: its button is hidden for the others, and they show the Camera view.
+    const lytro = !!(state.info && state.info.hasRaw);
+    if (mode === 'lenslets' && !lytro) mode = 'camera';
+    for (const b of document.querySelectorAll('#modes button[data-mode="lenslets"]')) b.hidden = !lytro;
     // The Lenslets view compares the sensor with the picture shown before.
     if (mode === 'lenslets' && state.mode === 'camera' && state.lastImage && !state.lastImage.pair) state.lensPicture = state.lastImage;
     state.mode = mode;
