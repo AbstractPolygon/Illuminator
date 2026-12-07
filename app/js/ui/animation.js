@@ -146,6 +146,15 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     return { req, pivots, target, key: JSON.stringify([req.type, req.args, div]) };
   }
 
+  // The frames' pivots worked out again (main.js loadViewEdges: where the lens edge is arrived after they were made), the frames' pictures kept.
+  function refreshFramePivots() {
+    if (!state.animKey || !state.framePivots) return;
+    const pivots = framePivotsOf(animationRequest());
+    if (pivots.length !== state.framePivots.length) return;
+    state.framePivots = pivots;
+    state.frameScale = Math.min(3, Math.max(1, ...pivots.map((p) => (p && p.zoom) || 1)));
+  }
+
   // Renders the animation's frames unless they match the current settings. `full`: at the frames' full size whatever the preview's Resolution (Export video).
   function ensureAnimation({ full = false } = {}) {
     const div = full ? 1 : previewDivisor();
@@ -502,5 +511,5 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     state.showingFrames = false;
     updateFrameLabel();
   }
-  return { showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera };
+  return { refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera };
 }

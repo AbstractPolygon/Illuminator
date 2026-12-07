@@ -42,6 +42,7 @@ import { hook, setHook } from './core/debugflags.js';
 import { preColorKey } from './core/precolorkey.js';
 import { colorSettings as buildColorSettings, renderSettings as buildRenderSettings, FRINGES } from './settingsmap.js';
 import { initStereo } from './ui/stereo.js';
+import { reachToward } from './core/viewextend.js';
 import { initLenticular } from './ui/lenticular.js';
 import { initFrameRate } from './ui/framerate.js';
 import { initUpdates } from './ui/updates.js';
@@ -1080,7 +1081,7 @@ function refresh() {
 }
 
 // animation: ui/animation.js
-const { showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a) });
+const { refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a) });
 
 // ---------------------------------------------------------------- full resolution, depth
 
@@ -1621,11 +1622,55 @@ function pivotPoint() {
     return null;
   }
 }
-// How far a spot at depth `alpha` is moved in the picture (picture fractions) from where the center view has it, at the viewpoint now.
-function parallaxOf(alpha) {
+// How far a spot is moved in the picture (picture fractions) from where the center view has it, at the viewpoint now. `alpha`: its depth; `beyond`: its depth in the
+// depth map, which moves it past the lens edge (spotMove).
+function parallaxOf(alpha, beyond = alpha) {
   const p = cameraParams({ live: true });
-  const s = parallaxPx(alpha, p.alpha, p.aperture);
-  return [(s * p.u) / state.info.width, (s * p.v) / state.info.height];
+  const [dx, dy] = spotMove(alpha, beyond, p.u, p.v, p.alpha, p.aperture);
+  return [dx / state.info.width, dy / state.info.height];
+}
+// Pixels a spot moves from the center view at viewpoint (u, v): at its depth `alpha` out to the lens edge, where the views give out, and past it at `beyond`, its depth in
+// the depth map, which moves the picture on from the edge (worker.js splitView, core/viewextend.js withExtension). The two differ on thin things measured from the views
+// (a fence before a hedge), and a picked spot kept still with one rate drifted in a circle when the animation went past the edge (Rotation above 100%).
+function spotMove(alpha, beyond, u, v, focus, aperture) {
+  const inside = parallaxPx(alpha, focus, aperture);
+  let dx = inside * u;
+  let dy = inside * v;
+  if (state.info.hasRaw && beyond !== alpha) {
+    const len = Math.hypot(u, v);
+    const edge = viewEdgeToward(u, v, aperture);
+    if (len > edge) {
+      const k = ((parallaxPx(beyond, focus, aperture) - inside) * (len - edge)) / len;
+      dx += k * u;
+      dy += k * v;
+    }
+  }
+  return [dx, dy];
+}
+// Where the views give out toward (u, v) (worker.js viewEdges: a refocused picture's edge, or a single view's in that direction); Infinity until the worker has said.
+function viewEdgeToward(u, v, aperture) {
+  const e = state.viewEdges;
+  if (!e || !state.info || e.photoId !== state.info.photoId) {
+    loadViewEdges();
+    return Infinity;
+  }
+  return aperture > 0 ? e.aperture : reachToward({ dirs: e.single.length, radius: e.single }, u, v) * e.limit;
+}
+let viewEdgesFor = null;
+function loadViewEdges() {
+  const info = state.info;
+  if (!info || !info.hasRaw || viewEdgesFor === info.photoId) return state.viewEdgesLoad || Promise.resolve();
+  viewEdgesFor = info.photoId;
+  state.viewEdgesLoad = engine.request('viewEdges').then((e) => {
+    if (!e || !state.info || state.info.photoId !== e.photoId) return;
+    state.viewEdges = e;
+    // (the frames already made keep their pictures; only where the pivot holds them changes)
+    refreshFramePivots();
+    if (canRender() && !state.depthShown) renderCamera();
+  }).catch(() => {
+    viewEdgesFor = null;
+  });
+  return state.viewEdgesLoad;
 }
 async function pickPivotFromClick(event) {
   const [x, y] = viewPoint(event);
@@ -1638,10 +1683,18 @@ async function pickPivotFromClick(event) {
   try {
     const res = await engine.request('focusAt', { x, y, u: state.camera.u, v: state.camera.v, depth: false }, { onProgress: progressFor(gen) });
     if (openSeq.superseded(gen)) return;
+    // (a raw photo: the spot's depth in the depth map too, which moves it past the lens edge, and where that edge is)
+    let beyond = null;
+    if (res && typeof res.alpha === 'number' && state.info.hasRaw) {
+      const map = await engine.request('focusAt', { x, y, u: state.camera.u, v: state.camera.v, depth: true }, { onProgress: progressFor(gen) }).catch(() => null);
+      if (map && Number.isFinite(map.alpha)) beyond = map.alpha;
+      await loadViewEdges();
+      if (openSeq.superseded(gen)) return;
+    }
     hideProgress();
     if (res && typeof res.alpha === 'number') {
-      const [dx, dy] = parallaxOf(res.alpha);
-      $('pivot-point').value = JSON.stringify({ x: +(fx - dx).toFixed(5), y: +(fy - dy).toFixed(5), alpha: +res.alpha.toFixed(4) });
+      const [dx, dy] = parallaxOf(res.alpha, beyond ?? res.alpha);
+      $('pivot-point').value = JSON.stringify({ x: +(fx - dx).toFixed(5), y: +(fy - dy).toFixed(5), alpha: +res.alpha.toFixed(4), ...(beyond !== null ? { beyond: +beyond.toFixed(4) } : {}) });
       $('pivot').value = pivotSlider(res.alpha);
       showSliderValue($('pivot'));
       if (!$('pivot-on').checked) {
@@ -2194,10 +2247,17 @@ function setCropValues(c) {
 function pivotFor(u, v, alpha, aperture, depth = null) {
   const keyed = Number.isFinite(depth);
   if (!$('pivot-on').checked || !pivotAvailable() || state.depthShown) return null;
-  const pivot = 1.6 * (keyed ? depth : +$('pivot').value) / 100;
+  const slider = keyed ? depth : +$('pivot').value;
+  const pivot = (1.6 * slider) / 100;
+  // (a spot picked on the picture, while Pivot depth is still its depth: kept still past the lens edge too, where it moves at its depth in the depth map)
+  const picked = pivotPoint();
+  const beyond = picked && Number.isFinite(picked.beyond) && pivotSlider(picked.alpha) === Math.round(slider) ? picked.beyond : pivot;
   const { width: W, height: H } = state.info;
-  const s = -parallaxPx(pivot, alpha, aperture);
-  return { shift: [(s * u) / W, (s * v) / H], reach: Math.abs(s) * (state.info.radius || 0) };
+  const [dx, dy] = spotMove(pivot, beyond, u, v, alpha, aperture);
+  // The zoom hides the edges for any viewpoint the animation or a drag can reach (out to Rotation's share of the lens radius), so it does not change with the viewpoint.
+  const far = (state.info.radius || 0) * viewReach();
+  const reach = Math.max(Math.abs(parallaxPx(pivot, alpha, aperture)), Math.abs(parallaxPx(beyond, alpha, aperture))) * far;
+  return { shift: [-dx / W, -dy / H], reach };
 }
 
 // Whether the photo's viewpoint moves by its depth, so a pivot can be kept still: a Lytro raw photo, or a picture with a depth map whose view can be turned (a Light L16
@@ -2575,7 +2635,7 @@ state.retouchUi.setOverlay({
     let at;
     if (pending) at = pending;
     else {
-      const [dx, dy] = parallaxOf(p.alpha);
+      const [dx, dy] = parallaxOf(p.alpha, Number.isFinite(p.beyond) ? p.beyond : p.alpha);
       at = [p.x + dx, p.y + dy];
     }
     const [cx, cy] = toCanvas(at[0], at[1]);

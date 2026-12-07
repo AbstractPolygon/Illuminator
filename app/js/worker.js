@@ -193,6 +193,14 @@ function singleViewEdge(u, v) {
   }
   return reachToward(state.reachProfile.profile, u, v) * (debugFlags().reachLimit || 1);
 }
+// Where the views give out, for the page's Custom pivot (main.js pivotFor): past these the picture is moved on by the depth map, so a picked spot moves at its depth there.
+// `aperture`: the edge of a refocused picture; `single`: a single view's edge in each of `single.length` directions (core/viewextend.js reachToward reads it). Null
+// without a raw photo.
+function viewEdges() {
+  if (!state.lf || !state.lf.raw) return null;
+  singleViewEdge(1, 0);
+  return { aperture: viewEdge(), single: Array.from(state.reachProfile.profile.radius), limit: debugFlags().reachLimit || 1, photoId: state.lf.photoId };
+}
 function splitView(u = 0, v = 0, single = false) {
   const len = Math.hypot(u, v);
   if (!(len > 0)) return null;
@@ -4758,7 +4766,7 @@ async function loseGpu() {
   return { lost: !!ext };
 }
 
-const handlers = { l16Holes, l16Detail, release, releaseDepthModel: async ({ model }) => { await releaseDepthSession(model); return {}; }, measurePhotoDepth, loseGpu, stillStore, stillData, memoryLimits: (limits) => { setMemoryLimits(limits); return {}; }, setLut, setCalibrations, measureWhite: measureWhiteImage, open, frames, refocusFrames, superRes, lytroEdof, superResPreview, view, focusAt, depthMap, spreadMask, depthHistogram, speedFacts, whiteBalanceAt, prepare, settings, setGrid, rawCrop, outputToSensor, readSection,
+const handlers = { l16Holes, l16Detail, release, releaseDepthModel: async ({ model }) => { await releaseDepthSession(model); return {}; }, measurePhotoDepth, viewEdges, loseGpu, stillStore, stillData, memoryLimits: (limits) => { setMemoryLimits(limits); return {}; }, setLut, setCalibrations, measureWhite: measureWhiteImage, open, frames, refocusFrames, superRes, lytroEdof, superResPreview, view, focusAt, depthMap, spreadMask, depthHistogram, speedFacts, whiteBalanceAt, prepare, settings, setGrid, rawCrop, outputToSensor, readSection,
   cancel: async ({ kind }) => { state.jobs[kind] = null; return {}; } };
 
 self.onmessage = async (event) => {
