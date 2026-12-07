@@ -31,6 +31,8 @@ export function initModes({ state, $, updateRenderButton, updateSpreadOverlay, h
     $('fullres-on').disabled = !raw || !camera;
     // The Full sensor choice is only for raw photos (it means nothing for the others); a Light L16 photo always renders in full.
     $('fullres-on').closest('label').hidden = !raw;
+    // Lens centers and the lattice filter work on a Lytro photo's microlens grid: they show only for Lytro photos.
+    for (const id of ['lens-centres', 'lattice-on', 'lattice-detect', 'lattice-strength']) $(id).closest('label').hidden = !raw;
     // Detail recovery only adds to what a Lytro photo's sensor gives (the full sensor render): a Light L16 photo's render and pictures do not use it.
     $('still-passes-row').hidden = !raw;
     // The Color Matrix works on a Lytro photo's sensor colors: Light L16 photos, pictures and pictures Lytro Desktop finished have no use for it.
