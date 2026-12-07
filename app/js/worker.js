@@ -2853,6 +2853,24 @@ async function ensureProcessedModel(id) {
   post({ type: 'depthReady', reapply: true, openSeq: state.openSeq });
 }
 
+// A photo app/js/extra.js opened without depth (no depth model was downloaded, or none could run), measured now that a model has been downloaded, so it refocuses and its view
+// turns without opening it again. Its summary, or null when it has its depth or is not such a photo.
+async function measurePhotoDepth({ id }) {
+  const lf = state.lf;
+  if (!state.pp || !lf || !lf.photo || lf.photo.depth || !EXTRA) return null;
+  lf.photo.depth = undefined;
+  const built = await buildProcessed(lf, (stage, p) => post({ id, type: 'progress', stage, progress: p }));
+  if (state.lf !== lf || !built.depth) return null;
+  state.pp = built;
+  ppSmoothing(state.settings.depthSmoothing ?? 0.3);
+  state.ppDepthOnGpu = null;
+  state.ppMaskDepth = null;
+  await ensureProcessedModel(id);
+  updateColor();
+  post({ type: 'depthReady', reapply: true, openSeq: state.openSeq });
+  return summary();
+}
+
 // Optics > Lens Correction's checkbox (`lens.auto`): Lytro's distortion correction, and the lens profile of a photo app/js/extra.js opens. On unless turned off.
 const lensAutoOn = (s) => !(s && s.lens && s.lens.auto === false);
 
@@ -4740,7 +4758,7 @@ async function loseGpu() {
   return { lost: !!ext };
 }
 
-const handlers = { l16Holes, l16Detail, release, releaseDepthModel: async ({ model }) => { await releaseDepthSession(model); return {}; }, loseGpu, stillStore, stillData, memoryLimits: (limits) => { setMemoryLimits(limits); return {}; }, setLut, setCalibrations, measureWhite: measureWhiteImage, open, frames, refocusFrames, superRes, lytroEdof, superResPreview, view, focusAt, depthMap, spreadMask, depthHistogram, speedFacts, whiteBalanceAt, prepare, settings, setGrid, rawCrop, outputToSensor, readSection,
+const handlers = { l16Holes, l16Detail, release, releaseDepthModel: async ({ model }) => { await releaseDepthSession(model); return {}; }, measurePhotoDepth, loseGpu, stillStore, stillData, memoryLimits: (limits) => { setMemoryLimits(limits); return {}; }, setLut, setCalibrations, measureWhite: measureWhiteImage, open, frames, refocusFrames, superRes, lytroEdof, superResPreview, view, focusAt, depthMap, spreadMask, depthHistogram, speedFacts, whiteBalanceAt, prepare, settings, setGrid, rawCrop, outputToSensor, readSection,
   cancel: async ({ kind }) => { state.jobs[kind] = null; return {}; } };
 
 self.onmessage = async (event) => {

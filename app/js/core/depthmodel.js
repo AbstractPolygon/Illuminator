@@ -9,27 +9,41 @@ import { tr } from '../i18n.js';
 
 const sessions = new Map();
 
-async function session(model, readModel) {
-  if (!sessions.has(model.id)) {
-    sessions.set(model.id, (async () => {
-      const ort = await loadOrt();
-      const bytes = await readModel(model);
-      let s = null;
-      if (await aiUpscaleAvailable()) {
-        try {
-          s = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'] });
-        } catch {
-          s = null;
-        }
+// `cpu`: on the processor even where there is a graphics card. `gpu` in the result says where it runs.
+function makeSession(model, readModel, cpu = false) {
+  const made = (async () => {
+    const ort = await loadOrt();
+    const bytes = await readModel(model);
+    if (!cpu && (await aiUpscaleAvailable())) {
+      try {
+        return { ort, session: await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'] }), gpu: true };
+      } catch {
+        // (on the processor below)
       }
-      s ??= await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
-      return { ort, session: s };
-    })().catch((e) => {
-      sessions.delete(model.id);
-      throw e;
-    }));
+    }
+    return { ort, session: await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] }), gpu: false };
+  })().catch((e) => {
+    if (sessions.get(model.id) === made) sessions.delete(model.id);
+    throw e;
+  });
+  sessions.set(model.id, made);
+  return made;
+}
+
+async function session(model, readModel) {
+  return sessions.get(model.id) || makeSession(model, readModel);
+}
+
+// Whether a model's result is a depth: numbers that are not all the same.
+function usableMap(data) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of data) {
+    if (!Number.isFinite(v)) return false;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
   }
-  return sessions.get(model.id);
+  return hi > lo;
 }
 
 // Frees a model's session (weights or GPU buffers) and forgets it, so the next use creates it again. Errors are ignored: the session may still be loading or already gone.
@@ -95,11 +109,22 @@ export function resampleMap(map, S, w, h) {
 // The model's relative depth for the picture (linear RGB, w x h), at w x h. Larger is nearer.
 export async function runDepthModel(model, readModel, rgb, w, h, onProgress = () => {}) {
   onProgress(tr('loading_the_depth_model'), 0.1);
-  const { ort, session: s } = await session(model, readModel);
+  let entry = await session(model, readModel);
   onProgress(tr('running_the_depth_model'), 0.4);
   const S = model.input;
-  const out = await s.run({ [model.inputName]: new ort.Tensor('float32', modelInput(model, rgb, w, h), [1, 3, S, S]) });
-  const data = out[s.outputNames[0]].data;
+  const input = modelInput(model, rgb, w, h);
+  const run = async ({ ort, session: s }) => (await s.run({ [model.inputName]: new ort.Tensor('float32', input, [1, 3, S, S]) }))[s.outputNames[0]].data;
+  let data = await run(entry);
+  // A graphics card can give no depth (not numbers, or the same value everywhere: some cards' half precision). Without depth a picture cannot refocus or turn, so the
+  // model runs again on the processor, and stays there for this model.
+  if (entry.gpu && !usableMap(data)) {
+    console.warn(`${model.name} gave no depth on the graphics card; running it on the processor`);
+    const old = entry.session;
+    entry = await makeSession(model, readModel, true);
+    Promise.resolve().then(() => old.release && old.release()).catch(() => {});
+    data = await run(entry);
+  }
+  if (!usableMap(data)) throw new Error(tr('the_depth_model_gave_no_depth'));
   onProgress(tr('running_the_depth_model'), 0.9);
   return resampleMap(data, S, w, h);
 }

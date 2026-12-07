@@ -10,9 +10,9 @@
 import { Engine } from '../engine.js';
 
 // The requests that change what a worker holds.
-const MIRRORED = new Set(['open', 'prepare', 'setCalibrations', 'memoryLimits', 'setGrid', 'settings', 'setLut']);
+const MIRRORED = new Set(['open', 'prepare', 'setCalibrations', 'memoryLimits', 'setGrid', 'settings', 'setLut', 'measurePhotoDepth']);
 // What keeps the main engine busy for a long time (a quick request is marked `quick` and does not count).
-const HEAVY = new Set(['superRes', 'superResPreview', 'lytroEdof', 'refocusFrames', 'frames', 'open', 'prepare', 'depthMap', 'depthHistogram']);
+const HEAVY = new Set(['superRes', 'superResPreview', 'lytroEdof', 'refocusFrames', 'frames', 'open', 'prepare', 'depthMap', 'depthHistogram', 'measurePhotoDepth']);
 
 export class PreviewMirror {
   constructor(primary, { onLog = () => {} } = {}) {

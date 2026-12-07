@@ -2162,7 +2162,7 @@ $('tilt-preset').onchange = () => {
 };
 
 // settings: ui/settings.js
-const { importFolder, sendCalibrations } = initSettings({ state, $: (...a) => $(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), startNoticeTimer: (...a) => startNoticeTimer(...a), importPhotos: (...a) => importPhotos(...a), showGrid: (...a) => showGrid(...a), engine, showDepthBlend: (...a) => showDepthBlend(...a), showDepthMethods: (...a) => showDepthMethods(...a), showUpscaleControls: (...a) => showUpscaleControls(...a), scheduleSave: (...a) => scheduleSave(...a), useLibrary: (...a) => useLibrary(...a) });
+const { importFolder, sendCalibrations } = initSettings({ state, $: (...a) => $(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), startNoticeTimer: (...a) => startNoticeTimer(...a), importPhotos: (...a) => importPhotos(...a), showGrid: (...a) => showGrid(...a), engine, showDepthBlend: (...a) => showDepthBlend(...a), showDepthMethods: (...a) => showDepthMethods(...a), showUpscaleControls: (...a) => showUpscaleControls(...a), scheduleSave: (...a) => scheduleSave(...a), useLibrary: (...a) => useLibrary(...a), depthModelAdded: () => depthModelAdded() });
 
 // ---------------------------------------------------------------- crop, straighten, orientation
 
@@ -3117,6 +3117,28 @@ $('grid-auto').onclick = () => updateGrid({ mode: 'auto' });
 $('grid-meta').onclick = () => updateGrid({ mode: 'metadata' });
 $('lens-circles').onchange = () => renderLenslets();
 $('still-scale').addEventListener('change', () => renderLenslets());
+
+// A depth model was downloaded (Settings > Depth models): a picture that opened without depth gets it now, so its view turns and it refocuses without opening it again.
+async function depthModelAdded() {
+  const info = state.info;
+  if (!info || info.hasRaw || !info.processed || info.processed.hasDepth) return;
+  const gen = openSeq.current();
+  try {
+    const res = await engine.request('measurePhotoDepth', {}, { onProgress: progressFor(gen) });
+    if (openSeq.superseded(gen)) return;
+    hideProgress();
+    if (!res) return;
+    state.info = { ...state.info, ...res };
+    if (state.fullRes) setFullRes(false, { restore: false });
+    state.still = null;
+    invalidateAnimation();
+    renderInfo();
+    setMode(state.mode);
+    if (!state.depthShown && canRender()) renderCamera();
+  } catch (err) {
+    if (!openSeq.superseded(gen)) showError(err);
+  }
+}
 
 async function updateGrid(args) {
   const info = await engine.request('setGrid', args, { onProgress: showProgress });

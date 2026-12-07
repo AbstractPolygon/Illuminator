@@ -118,7 +118,7 @@ export async function readDepthModel(model) {
   if (hit && hit.headers.get('x-sha256') === model.sha256) return new Uint8Array(await hit.arrayBuffer());
   // (not downloaded: the copy kept beside the app, where there is one, kept in the cache for next time)
   const kept = await keptCopy(model);
-  if (!kept) throw new Error(tr('name_is_not_downloaded_settings_depth', { name: model.name }));
+  if (!kept) throw Object.assign(new Error(tr('name_is_not_downloaded_settings_depth', { name: model.name })), { code: 'not-downloaded' });
   if (cache) await cache.put(model.url, new Response(kept, { headers: { 'content-type': 'application/octet-stream', 'x-sha256': model.sha256 } })).catch(() => {});
   return kept;
 }

@@ -1612,6 +1612,7 @@
  "the_depth_cost_volume": "The depth cost volume",
  "the_depth_method": "the depth method",
  "the_depth_model_could_not_run_2": "The depth model could not run: {value}",
+ "the_depth_model_gave_no_depth": "The depth model gave no depth for this picture.",
  "the_depth_solver": "The depth solver",
  "the_depth_that_stays_still_when": "The depth that stays still when the viewpoint moves; otherwise the focus plane",
  "the_depth_that_stays_still_when_2": "The depth that stays still when the viewpoint moves",

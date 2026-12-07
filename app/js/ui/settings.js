@@ -12,7 +12,7 @@ import { VERSION } from '../version.js';
 import { tr } from '../i18n.js';
 import { EXTRA } from '../extra.js';
 
-export function initSettings({ state, $, showError, showNotice, startNoticeTimer, importPhotos, showGrid, engine, showDepthBlend, showDepthMethods, showUpscaleControls, scheduleSave, useLibrary }) {
+export function initSettings({ state, $, showError, showNotice, startNoticeTimer, importPhotos, showGrid, engine, showDepthBlend, showDepthMethods, showUpscaleControls, scheduleSave, useLibrary, depthModelAdded = () => {} }) {
 
   // Settings window (gear at the right of the top bar).
   async function showLibraryLocation() {
@@ -205,6 +205,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
           }
           depthModelBusy = false;
           await refreshDepthModels();
+          if (box.checked) depthModelAdded();
         };
       }
     }
