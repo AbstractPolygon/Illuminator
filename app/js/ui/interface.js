@@ -184,18 +184,17 @@ export async function initInterface({ $ }) {
   function render() {
     const custom = !!choice.custom;
     purposeSel.replaceChildren(
-      new Option(tr('interface_not_chosen'), ''),
+      new Option(tr('interface_custom'), ''),
       ...purposes.map((p) => new Option(tr(`interface_purpose_${p.id}`), p.id)),
-      ...(custom ? [new Option(tr('interface_custom'), 'custom')] : []),
     );
-    purposeSel.value = custom ? 'custom' : choice.purpose || '';
+    purposeSel.value = custom ? '' : choice.purpose || '';
     purposeSel.title = choice.purpose && !custom ? tr(`interface_purpose_${choice.purpose}_desc`) : tr('interface_purpose_title');
     levelSel.replaceChildren(
       ...Array.from({ length: data.levels }, (_, i) => new Option(tr(`interface_level_${i}`), String(i))),
       ...(custom ? [new Option(tr('interface_custom'), 'custom')] : []),
     );
     levelSel.value = custom ? 'custom' : String(choice.level);
-    levelSel.disabled = !choice.purpose && !custom;
+    levelSel.disabled = !choice.purpose;
     const on = custom ? new Set(choice.custom) : choice.purpose ? presetSections() : null;
     const row = (id, name, depth, parent = null) => {
       const label = Object.assign(document.createElement('label'), { className: `check interface-section${depth ? ' sub' : ''}` });
@@ -228,8 +227,9 @@ export async function initInterface({ $ }) {
     apply();
   }
   purposeSel.onchange = () => {
-    if (purposeSel.value === 'custom') return;
-    choice = { ...choice, purpose: purposeSel.value || null, custom: null };
+    // (Custom from an answer keeps what shows, for the Sections boxes to change)
+    if (!purposeSel.value) choice = { ...choice, custom: choice.custom || (choice.purpose ? [...presetSections()] : null) };
+    else choice = { ...choice, purpose: purposeSel.value, custom: null };
     changed();
   };
   levelSel.onchange = () => {
