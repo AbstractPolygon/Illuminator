@@ -78,6 +78,7 @@ Read with `debugFlags().name`. In the worker, a harness usually prepends a line 
 | `noGuide` | turns a stage off | app/js/core/depth.js |  |
 | `noLutBlack` | turns a stage off | app/js/core/raw.js |  |
 | `noModulation` | turns a stage off | app/js/worker.js |  |
+| `noNearSide` | turns a stage off | app/js/worker.js | the fill model sees the near object, as before depth-aware filling |
 | `noNotch` | turns a stage off | app/js/worker.js |  |
 | `noProcessedGpu` | turns a stage off | app/js/worker.js |  |
 | `noRegions` | turns a stage off | app/js/core/depth.js |  |

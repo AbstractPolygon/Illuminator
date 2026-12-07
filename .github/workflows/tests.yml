@@ -7,8 +7,6 @@ on:
   push:
     # (not the branch that only carries test photos to test-photos-release.yml)
     branches-ignore: [test-photos-upload]
-    # (nor a commit that changes only the sync's bookkeeping file: the commit before it was already checked)
-    paths-ignore: ['public-*/last-sync']
   pull_request:
   workflow_dispatch:
 

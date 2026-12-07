@@ -2,7 +2,7 @@
 // opening and moved on to the edge is about twice as close to the real edge view as the half view itself). Here, on a synthetic scene of known depth.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withExtension, reachProfile, reachToward, uncoveredMask, depthRange } from '../app/js/core/viewextend.js';
+import { withExtension, reachProfile, reachToward, uncoveredMask, markNearSide, depthRange } from '../app/js/core/viewextend.js';
 
 // A scene: a background with a gradient at depth 0 and a square nearer, at depth -1 (near is the smaller depth), seen from viewpoint u (k = 1 pixel per unit of depth per unit of u).
 function scene(w, h, u, k = 1) {
@@ -100,4 +100,24 @@ test('the uncovered mask: background no view saw beside a near object, and the s
   const moved = uncoveredMask(w, h, edge.depth, w, h, [3, 0], [8, 0], -1, 1, depthRange(edge.depth));
   assert.equal(moved[5 * w + 0], 1, 'left border brought in');
   assert.equal(moved[5 * w + 25], 0);
+});
+
+test('depth-aware filling: the near object beside an uncovered area is marked 2, the background beside it is not', () => {
+  const w = 50;
+  const h = 50;
+  const edge = scene(w, h, 3);
+  const args = [edge.depth, w, h, [3, 0], [8, 0], 0, 1, depthRange(edge.depth)];
+  const mask = uncoveredMask(w, h, ...args);
+  const marked = markNearSide(mask, w, h, ...args, 6);
+  const row = (y) => Array.from({ length: w }, (_, x) => marked[y * w + x]);
+  const r = row(25);
+  // The square is at 12..22 in this view and the area beside it from 22: its last 6 pixels (the radius) are marked, the background past the area is not.
+  for (let x = 16; x < 22; x++) assert.equal(r[x], 2, `near side at ${x}`);
+  for (const x of [5, 14, 31, 35, 45]) assert.equal(r[x], 0, `context at ${x}`);
+  for (let x = 0; x < w * h; x++) if (mask[x]) assert.equal(marked[x], 1, 'the area itself stays 1');
+  assert.equal(row(5).reduce((a, b) => a + b, 0), 0);
+  // An area brought in at the border has no near side: nothing is marked.
+  const moved = [edge.depth, w, h, [3, 0], [8, 0], -1, 1, depthRange(edge.depth)];
+  const border = uncoveredMask(w, h, ...moved);
+  assert.ok(!markNearSide(border, w, h, ...moved, 6).slice(0, 5 * w).some((v) => v === 2));
 });

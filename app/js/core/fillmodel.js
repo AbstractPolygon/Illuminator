@@ -342,14 +342,54 @@ export function lamaOutput(out, result, mask, w, crop, k) {
   }
 }
 
-// LaMa over each crop in turn (a later crop sees the earlier ones filled). `run(image, mask)`: the model, resolving its planar RGB output.
-export async function fillWithLama(rgba, mask, w, h, run) {
+// LaMa over each crop in turn (a later crop sees the earlier ones filled). `run(image, mask)`: the model, resolving its planar RGB output. `write`: the pixels whose
+// painted color is kept (default: the whole mask; with hidden pixels, hideNearSide, only the area to fill).
+export async function fillWithLama(rgba, mask, w, h, run, write = mask) {
   const out = new Uint8ClampedArray(rgba);
   for (const crop of lamaCrops(mask, w, h)) {
     const { image, mask: m, k } = lamaInputs(out, mask, w, crop);
-    lamaOutput(out, await run(image, m), mask, w, crop, k);
+    lamaOutput(out, await run(image, m), write, w, crop, k);
   }
   return out;
+}
+
+// Depth-aware filling: the pixels a mask marks 2 (a near object beside an area it uncovered: core/viewextend.js markNearSide) are hidden from the model, so it paints the
+// area from the background around it. `fill`: the area to paint (1); the hidden pixels take the color of the nearest area pixel (the quick fill's background there), so
+// what the model blends in at the mask's edges is background too. Returns { rgba, mask (1 = fill or hidden) }, or null when nothing is hidden.
+export function hideNearSide(rgba, fill, holes, w, h) {
+  const n = w * h;
+  const mask = new Uint8Array(n);
+  const from = new Int32Array(n).fill(-1);
+  let ring = [];
+  let hidden = 0;
+  for (let i = 0; i < n; i++) {
+    if (fill[i]) {
+      mask[i] = 1;
+      from[i] = i;
+      ring.push(i);
+    } else if (holes[i] === 2) {
+      mask[i] = 1;
+      hidden++;
+    }
+  }
+  if (!hidden) return null;
+  const out = new Uint8ClampedArray(rgba);
+  // (outward from the area through the hidden pixels, each taking the color of the area pixel that reached it first)
+  while (ring.length) {
+    const next = [];
+    for (const i of ring) {
+      const x = i % w;
+      const y = (i - x) / w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (j < 0 || from[j] >= 0 || !mask[j]) continue;
+        from[j] = from[i];
+        for (let c = 0; c < 3; c++) out[4 * j + c] = rgba[4 * from[i] + c];
+        next.push(j);
+      }
+    }
+    ring = next;
+  }
+  return { rgba: out, mask };
 }
 
 // Fills the masked area of a picture (ImageData, or anything drawable with width and height, such as an ImageBitmap) with the model. Returns ImageData of the same size.
@@ -365,7 +405,14 @@ export async function fillPicture(img, holes, { grow = 2, model = null } = {}) {
     data = g.getImageData(0, 0, w, h);
   }
   if (!hasHoles(holes) || holes.length !== w * h) return data;
-  const mask = growMask(holes, w, h, grow);
+  // (1: the area to paint; 2: a near object beside it, hidden from the model and kept as it is: hideNearSide)
+  const near = holes.some((v) => v === 2);
+  const mask = growMask(near ? holes.map((v) => (v === 1 ? 1 : 0)) : holes, w, h, grow);
+  // (the grown border stops at the near object: its edge stays its own)
+  if (near) for (let i = 0; i < w * h; i++) if (holes[i] === 2) mask[i] = 0;
+  const hide = hideNearSide(data.data, mask, holes, w, h);
+  const source = hide ? hide.rgba : data.data;
+  const modelMask = hide ? hide.mask : mask;
   const use = model || (await activeFillModel()) || FILL_MODEL;
   if (use.kind === 'lama') {
     const { ort, session: s } = await session(use);
@@ -374,10 +421,13 @@ export async function fillPicture(img, holes, { grow = 2, model = null } = {}) {
       const r = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', image, [1, 3, S, S]), [s.inputNames[1]]: new ort.Tensor('float32', m, [1, 1, S, S]) });
       return r[s.outputNames[0]].data;
     };
-    return new ImageData(await fillWithLama(data.data, mask, w, h, run), w, h);
+    const out = await fillWithLama(source, modelMask, w, h, run, mask);
+    // (the hidden pixels back as they were)
+    if (hide) for (let i = 0; i < w * h; i++) if (!mask[i]) for (let c = 0; c < 4; c++) out[4 * i + c] = data.data[4 * i + c];
+    return new ImageData(out, w, h);
   }
   const { ort, session: s } = await session(use);
-  const { image, mask: m } = fillInputs(data.data, mask, w, h);
+  const { image, mask: m } = fillInputs(source, modelMask, w, h);
   const r = await s.run({ image: new ort.Tensor('uint8', image, [1, 3, h, w]), mask: new ort.Tensor('uint8', m, [1, 1, h, w]) });
   const result = r[s.outputNames[0]];
   if (!result || result.dims[2] !== h || result.dims[3] !== w) throw new Error(tr('the_fill_model_returned_a_picture'));

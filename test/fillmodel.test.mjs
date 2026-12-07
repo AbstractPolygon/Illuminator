@@ -3,7 +3,7 @@
 // comes back the same size with the area painted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL, FILL_MODELS, LAMA_MODEL, lamaCrops, lamaInputs, fillWithLama } from '../app/js/core/fillmodel.js';
+import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL, FILL_MODELS, LAMA_MODEL, lamaCrops, lamaInputs, fillWithLama, hideNearSide } from '../app/js/core/fillmodel.js';
 
 test('the fill model is pinned to one revision, with its size and hash', () => {
   assert.match(FILL_MODEL.url, /^https:\/\/huggingface\.co\/andraniksargsyan\/migan\/resolve\/[0-9a-f]{40}\/migan_pipeline_v2\.onnx$/);
@@ -110,4 +110,23 @@ test('LaMa inputs and output: the crop scaled to 512, the area black and marked 
   });
   assert.deepEqual([...out.slice(4 * (60 * w + 120), 4 * (60 * w + 120) + 4)], [7, 8, 9, 255]);
   assert.deepEqual([...out.slice(4 * (10 * w + 10), 4 * (10 * w + 10) + 4)], [10, 100, 200, 255]);
+});
+
+test('depth-aware filling: the near object beside an area is hidden from the model, colored as the area next to it, and kept as it is', async () => {
+  // One row: background (10) | near object (200, marked 2) | area to fill (50, the quick fill's background)
+  const w = 9;
+  const h = 1;
+  const holes = Uint8Array.from([0, 0, 0, 2, 2, 2, 1, 1, 1]);
+  const fill = Uint8Array.from(holes, (v) => (v === 1 ? 1 : 0));
+  const rgba = new Uint8ClampedArray(4 * w);
+  for (let x = 0; x < w; x++) rgba.set([x < 3 ? 10 : x < 6 ? 200 : 50, 0, 0, 255], 4 * x);
+  const hide = hideNearSide(rgba, fill, holes, w, h);
+  assert.deepEqual(Array.from(hide.mask), [0, 0, 0, 1, 1, 1, 1, 1, 1]);
+  assert.deepEqual([3, 4, 5].map((x) => hide.rgba[4 * x]), [50, 50, 50], 'the object takes the area\'s color, so none of it reaches the model');
+  assert.equal(hide.rgba[0], 10);
+  // Without anything marked 2 there is nothing to hide.
+  assert.equal(hideNearSide(rgba, fill, fill, w, h), null);
+  // LaMa writes back only the area: the hidden object is not painted over.
+  const out = await fillWithLama(hide.rgba, hide.mask, w, h, async () => new Float32Array(3 * 512 * 512).fill(99), fill);
+  assert.deepEqual(Array.from({ length: w }, (_, x) => out[4 * x]), [10, 10, 10, 50, 50, 50, 99, 99, 99]);
 });

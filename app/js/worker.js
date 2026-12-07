@@ -92,7 +92,7 @@ import { relativePose as l16RelativePose, setL16SgmGpu, setL16ReduceGpu, setL16D
 import { l16WinnerGpu } from './gpu/l16winner.js';
 import { lytroSplatGpu } from './gpu/lytroengine.js';
 import { debugFlags, hook, setHook } from './core/debugflags.js';
-import { withExtension, depthRange, searchSteps, reachProfile, reachToward, uncoveredMask, setUncoveredGpu } from './core/viewextend.js';
+import { withExtension, depthRange, searchSteps, reachProfile, reachToward, uncoveredMask, markNearSide, setUncoveredGpu } from './core/viewextend.js';
 import { uncoveredGpu } from './gpu/uncovered.js';
 import { preColorKey, baseKept } from './core/precolorkey.js';
 import { helperCount, renderViews } from './viewpool.js';
@@ -218,11 +218,15 @@ async function extendCpu(id, rgb, w, h, split, ref) {
 }
 
 // The pixels of a picture moved on past the lens edge that no view saw (core/viewextend.js uncoveredMask), for Fill with model, which paints them in the page: sent with the
-// picture when the request asks for `holes`. Null when nothing was moved on.
+// picture when the request asks for `holes`, with the near object beside each area marked 2 (markNearSide). Null when nothing was moved on.
 async function holesFor(id, split, ref) {
   if (!split || !(await ensureViewDepth(id))) return null;
   const { outW, outH } = state.sampler;
-  return uncoveredMask(outW, outH, state.depth.alpha, outW, outH, [split.u, split.v], split.total, ref, state.settings.detail, viewDepthRange());
+  const args = [state.depth.alpha, outW, outH, [split.u, split.v], split.total, ref, state.settings.detail, viewDepthRange()];
+  const mask = uncoveredMask(outW, outH, ...args);
+  // (depth-aware filling: the near object beside each area marked, for the fill model to leave out)
+  if (debugFlags().noNearSide) return mask; // the fill model sees the near object, as before depth-aware filling
+  return markNearSide(mask, outW, outH, ...args);
 }
 
 // Highlight views: eight on the darker outer ring of each lens image

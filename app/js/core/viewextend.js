@@ -217,3 +217,82 @@ export function uncoveredMask(w, h, depth, dw, dh, edge, total, ref, detail, ran
   }
   return out;
 }
+
+// Depth-aware filling: next to each area a near object uncovered (uncoveredMask's jumps), the pixels that belong to the near object, marked 2 in a copy of the mask, so
+// the fill model paints the area from the background beside it instead of from the object's edge, which otherwise bleeds into the gap (core/fillmodel.js fillPicture
+// hides them from the model and keeps them as they are). The same search as uncoveredMask: each area pixel's background is the depth just before the jump, and a pixel
+// within `radius` of an area is the near object's when its depth differs from that background by more than a jump. Areas at the picture's edge have no near side.
+// Returns the mask unchanged when nothing is marked.
+export function markNearSide(mask, w, h, depth, dw, dh, edge, total, ref, detail, range = depthRange(depth), radius = Math.max(6, Math.round(0.03 * Math.max(w, h)))) {
+  const sx = dw / w;
+  const sy = dh / h;
+  const tx = detail * total[0] * (w / dw);
+  const ty = detail * total[1] * (h / dh);
+  const depthAt = (x, y) => {
+    const dx = Math.min(dw - 1, Math.max(0, Math.floor((x + 0.5) * sx)));
+    const dy = Math.min(dh - 1, Math.max(0, Math.floor((y + 0.5) * sy)));
+    return depth[dy * dw + dx] - ref;
+  };
+  const t0 = range[0] - ref;
+  const t1 = range[1] - ref;
+  const n = searchSteps(range, ref, total, detail);
+  const step = (t1 - t0) / n;
+  const jumpSize = 1.5 * Math.abs(step);
+  // (the surface the search finds at a pixel: its depth, and at a jump the background's)
+  const surface = (x, y) => {
+    let tPrev = t0;
+    let gPrev = depthAt(x - t0 * tx, y - t0 * ty) - t0;
+    if (gPrev <= 0) return { d: depthAt(x - t0 * tx, y - t0 * ty), bg: NaN };
+    for (let i = 1; i <= n; i++) {
+      const ti = t0 + step * i;
+      const gi = depthAt(x - ti * tx, y - ti * ty) - ti;
+      if (gi <= 0) {
+        const t = tPrev + (gPrev / (gPrev - gi)) * (ti - tPrev);
+        const d = depthAt(x - t * tx, y - t * ty);
+        return { d, bg: Math.abs(d - t) > jumpSize ? gPrev + tPrev : NaN };
+      }
+      tPrev = ti;
+      gPrev = gi;
+    }
+    return { d: depthAt(x - t1 * tx, y - t1 * ty), bg: NaN };
+  };
+  // (outward from the areas, one ring at a time, each pixel taking the background of the area pixel that reached it first)
+  const N = w * h;
+  const bg = new Float32Array(N).fill(NaN);
+  const dist = new Uint16Array(N).fill(65535);
+  let ring = [];
+  for (let i = 0; i < N; i++) {
+    if (!mask[i]) continue;
+    dist[i] = 0;
+    const x = i % w;
+    const y = (i - x) / w;
+    // (only area pixels at the area's border start the walk)
+    if (!((x > 0 && !mask[i - 1]) || (x < w - 1 && !mask[i + 1]) || (y > 0 && !mask[i - w]) || (y < h - 1 && !mask[i + w]))) continue;
+    bg[i] = surface(x, y).bg;
+    if (bg[i] === bg[i]) ring.push(i);
+  }
+  const out = new Uint8Array(mask);
+  let marked = 0;
+  for (let r = 1; r <= radius && ring.length; r++) {
+    const next = [];
+    for (const i of ring) {
+      const x = i % w;
+      const y = (i - x) / w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (j < 0 || dist[j] <= r) continue;
+        dist[j] = r;
+        bg[j] = bg[i];
+        const jx = j % w;
+        const s = surface(jx, (j - jx) / w);
+        if (Math.abs(s.d - bg[j]) > jumpSize) {
+          out[j] = 2;
+          marked++;
+          // (the walk goes on through the near object only: past it, the background is context again)
+          next.push(j);
+        }
+      }
+    }
+    ring = next;
+  }
+  return marked ? out : mask;
+}
