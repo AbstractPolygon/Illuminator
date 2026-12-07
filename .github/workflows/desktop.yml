@@ -49,10 +49,13 @@ jobs:
       - name: Install
         run: npm ci --no-audit --no-fund
 
+      # Lint and the tests run once, on Windows: tests.yml already runs them on Linux for every push, and a macOS minute is billed as ten on a private repository.
       - name: Lint
+        if: matrix.name == 'windows'
         run: npm run lint
 
       - name: Test
+        if: matrix.name == 'windows'
         run: npm test
         env:
           # The browser (GPU) tests run once, in tests.yml's browser-tests job on Ubuntu. Here they are switched off on purpose (test/helpers/playwright.mjs):
@@ -146,6 +149,8 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: Illuminator-${{ steps.version.outputs.version }}-${{ matrix.name }}
+          # (kept a week, long enough to re-run the release job; the release keeps the files after that, and storage counts toward Actions billing)
+          retention-days: 7
           path: |
             dist/*.exe
             dist/*.msi
@@ -176,6 +181,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: Illuminator-${{ steps.version.outputs.version }}-web
+          retention-days: 7
           path: dist/*.zip
           if-no-files-found: error
 
