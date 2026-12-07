@@ -160,11 +160,16 @@ jobs:
           ## Downloads
 
           - **Windows:** \`Illuminator-${version}-win-x64.exe\` (Intel and AMD) or \`Illuminator-${version}-win-arm64.exe\` (ARM, such as Snapdragon)
-          - **macOS:** \`Illuminator-${version}-mac-universal.dmg\` (Apple Silicon and Intel)
+          - **macOS:** \`Illuminator-${version}-mac-universal.dmg\` (Apple Silicon and Intel; the \`-mac-arm64.dmg\` and \`-mac-x64.dmg\` files are the same app, for the update check of version 0.7.71 and earlier)
           - **Linux:** \`Illuminator-${version}-linux-x86_64.AppImage\`
 
           The installers are not code signed. On Windows, choose *More info → Run anyway* if SmartScreen warns. On macOS, open the app once; if macOS says it cannot check it, open System Settings → Privacy & Security and choose *Open Anyway*. On Linux, make the AppImage executable (\`chmod +x\`) before running it.
           NOTES
+          # Versions 0.7.71 and earlier look for a Mac download named -mac-arm64.dmg or -mac-x64.dmg (by the Mac's chip): the universal disk image goes up under
+          # those names too, so their update check still finds it.
+          for dmg in dist/*-mac-universal.dmg; do
+            for cpu in arm64 x64; do cp "$dmg" "${dmg%-universal.dmg}-$cpu.dmg"; done
+          done
           files=(dist/*.exe dist/*.dmg dist/*.AppImage)
           # Run again for a version already released: replace its files and notes.
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
