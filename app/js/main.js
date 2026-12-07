@@ -1625,11 +1625,11 @@ async function pickDepthFromClick(event) {
 }
 $('mask-pick-depth').onclick = () => setDepthPick(!state.depthPick);
 
-// Perspective > Pick on picture: the next click on the picture sets Pivot depth to the depth there (turning Custom pivot on), so what was clicked stays still.
+// Perspective > Pick on picture: the next click on the picture sets Pivot depth to the depth there, so what was clicked stays still.
 // The depth is measured from the views around the click, as the picture moves when the viewpoint does: the depth map at one pixel can be a mix of a thin
 // thing and what is behind it (a fence before a hedge), which kept neither still.
 function setPivotPick(on) {
-  state.pivotPick = on && pivotAvailable();
+  state.pivotPick = on && pivotAvailable() && $('pivot-on').checked;
   $('pivot-pick').setAttribute('aria-pressed', String(state.pivotPick));
   canvas.style.cursor = state.pivotPick ? 'crosshair' : '';
 }
@@ -1722,10 +1722,6 @@ async function pickPivotFromClick(event) {
       $('pivot-point').value = JSON.stringify({ x: +(fx - dx).toFixed(5), y: +(fy - dy).toFixed(5), alpha: +alpha.toFixed(4), ...(beyond !== null ? { beyond: +beyond.toFixed(4) } : {}) });
       $('pivot').value = pivotSlider(res.alpha);
       showSliderValue($('pivot'));
-      if (!$('pivot-on').checked) {
-        $('pivot-on').checked = true;
-        $('pivot-on').onchange();
-      }
       $('pivot').onchange();
     }
   } catch (err) {
@@ -2017,8 +2013,14 @@ $('depth-objects-soft').oninput = () => {
 showObjectSoft();
 $('lytro-depth').onchange = () => applySettingsSoon();
 
+// Pivot depth, Pick on picture and Show pivot point work only with Custom pivot on.
+function showPivotControls() {
+  const on = $('pivot-on').checked;
+  for (const id of ['pivot', 'pivot-pick', 'pivot-show']) $(id).disabled = !on;
+  if (!on && state.pivotPick) setPivotPick(false);
+}
 $('pivot-on').onchange = () => {
-  $('pivot').disabled = !$('pivot-on').checked;
+  showPivotControls();
   // Its keyframes show only while it is on.
   clearSelection();
   renderTimeline();
@@ -3492,7 +3494,7 @@ async function applyEdits(info, saved) {
     if (cam && cam.bokeh === 'hexagon') $('bokeh').value = 'blades';
     showBokehShape();
     for (const id of ['tilt', 'tilt-rotation', 'tilt-show']) $(id).disabled = !$('tilt-on').checked || $('tilt-on').disabled;
-    $('pivot').disabled = !$('pivot-on').checked;
+    showPivotControls();
     curve.draw();
     colorGrading.redraw();
     showColorMatrix();
