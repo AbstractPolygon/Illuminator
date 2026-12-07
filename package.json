@@ -63,12 +63,6 @@
             "x64",
             "arm64"
           ]
-        },
-        {
-          "target": "msi",
-          "arch": [
-            "x64"
-          ]
         }
       ]
     },
@@ -119,16 +113,7 @@
       "menuCategory": false
     },
     "artifactName": "Illuminator-${version}-${os}-${arch}.${ext}",
-    "npmRebuild": false,
-    "msi": {
-      "oneClick": false,
-      "perMachine": true,
-      "createDesktopShortcut": false,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Illuminator"
-    },
-    "msiProjectCreated": "./build/msi-hook.cjs",
-    "afterAllArtifactBuild": "./build/msi-finish.cjs"
+    "npmRebuild": false
   },
   "devDependencies": {
     "electron": "45.5.0",

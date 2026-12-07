@@ -8,7 +8,7 @@ and secrets that only the project owner can create, so it is not set up. This is
    or Azure Trusted Signing is accepted by SmartScreen at once. Export a standard certificate as a `.pfx`.
 2. In the repository's secrets: `WIN_CSC_LINK` (the `.pfx` encoded with base64) and `WIN_CSC_KEY_PASSWORD`.
 3. In `.github/workflows/desktop.yml`, the Build step: remove `CSC_IDENTITY_AUTO_DISCOVERY: 'false'` and add `CSC_LINK: ${{ secrets.WIN_CSC_LINK }}` and
-   `CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}` for the Windows job. electron-builder then signs the .exe, and the .msi if it is given the same certificate.
+   `CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}` for the Windows job. electron-builder then signs the .exe.
 
 ## macOS
 1. An Apple Developer Program membership and a "Developer ID Application" certificate (exported as `.p12`).

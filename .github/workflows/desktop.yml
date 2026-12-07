@@ -100,48 +100,6 @@ jobs:
             ELECTRON_RUN_AS_NODE=1 "$bin" scripts/mac-app-check.cjs "$app/Contents/Resources/app.asar"
           done
 
-      - name: Check the MSI installer's desktop option
-        if: matrix.name == 'windows'
-        shell: pwsh
-        run: |
-          $msi = (Get-ChildItem dist -Filter *.msi | Select-Object -First 1).FullName
-          Write-Host "MSI: $msi"
-
-          # The checkbox is on the Finish page ("Completing the setup wizard"), and the Finish button makes the shortcut.
-          $wi = New-Object -ComObject WindowsInstaller.Installer
-          $db = $wi.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $wi, @($msi, 0))
-          function Query($sql) {
-            $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($sql))
-            $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null) | Out-Null
-            $rows = @()
-            while ($rec = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)) {
-              $rows += $rec.GetType().InvokeMember('StringData', 'GetProperty', $null, $rec, @(1))
-            }
-            $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null) | Out-Null
-            return $rows
-          }
-          if ((Query "SELECT Control FROM Control WHERE Dialog_='ExitDialog' AND Control='DesktopCheck' AND Property='ADDTODESKTOP'").Count -ne 1) { throw 'The Add to desktop checkbox is missing from the Finish page' }
-          if ((Query "SELECT Value FROM CheckBox WHERE Property='ADDTODESKTOP'").Count -ne 1) { throw 'The checkbox has no value' }
-          if ((Query "SELECT Dialog_ FROM ControlEvent WHERE Dialog_='ExitDialog' AND Control_='Finish' AND Argument='CreateDesktopShortcut'").Count -lt 1) { throw 'The Finish button does not make the shortcut' }
-          if ((Query "SELECT Action FROM CustomAction WHERE Action='CreateDesktopShortcut'").Count -ne 1) { throw 'The shortcut action is missing' }
-          Write-Host 'Finish page checkbox present'
-
-          # Silent installs: ticked by default, off with ADDTODESKTOP=0.
-          $links = @("$env:PUBLIC\Desktop\Illuminator.lnk", "$env:USERPROFILE\Desktop\Illuminator.lnk")
-          function Has-Link { return @($links | Where-Object { Test-Path $_ }).Count -gt 0 }
-          function Msi($argList) {
-            $p = Start-Process msiexec.exe -ArgumentList $argList -Wait -PassThru
-            if ($p.ExitCode -ne 0) { throw "msiexec $argList exited with $($p.ExitCode)" }
-          }
-          Msi "/i `"$msi`" /qn /norestart /l*v $env:RUNNER_TEMP\msi-default.log"
-          if (-not (Has-Link)) { throw 'Default install: no desktop shortcut' }
-          Msi "/x `"$msi`" /qn /norestart"
-          if (Has-Link) { throw 'Uninstall left the desktop shortcut behind' }
-          Msi "/i `"$msi`" ADDTODESKTOP=0 /qn /norestart /l*v $env:RUNNER_TEMP\msi-nodesktop.log"
-          if (Has-Link) { throw 'ADDTODESKTOP=0 still created a desktop shortcut' }
-          Msi "/x `"$msi`" /qn /norestart"
-          Write-Host 'MSI desktop option works'
-
       - name: Version
         id: version
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
@@ -153,7 +111,6 @@ jobs:
           retention-days: 7
           path: |
             dist/*.exe
-            dist/*.msi
             dist/*.dmg
             dist/*.AppImage
             dist/*.deb
@@ -227,14 +184,14 @@ jobs:
 
           ## Downloads
 
-          - **Windows:** \`Illuminator-${version}-win-x64.exe\` (Intel and AMD) or \`Illuminator-${version}-win-arm64.exe\` (ARM, such as Snapdragon), or \`Illuminator-${version}-win-x64.msi\` (Windows Installer package, for managed installs)
+          - **Windows:** \`Illuminator-${version}-win-x64.exe\` (Intel and AMD) or \`Illuminator-${version}-win-arm64.exe\` (ARM, such as Snapdragon)
           - **macOS:** \`Illuminator-${version}-mac-arm64.dmg\` (Apple Silicon) or \`Illuminator-${version}-mac-x64.dmg\` (Intel)
           - **Linux:** \`Illuminator-${version}-linux-amd64.deb\` (Debian, Ubuntu) or \`Illuminator-${version}-linux-x86_64.AppImage\` (other distributions)
           - **Web:** \`Illuminator-${version}-web.zip\`, to unzip onto any static web server
 
           The installers are not code signed. On Windows, choose *More info → Run anyway* if SmartScreen warns. On macOS, open the app once; if macOS says it cannot check it, open System Settings → Privacy & Security and choose *Open Anyway*. On Linux, make the AppImage executable (\`chmod +x\`) before running it.
           NOTES
-          files=(dist/*.exe dist/*.msi dist/*.dmg dist/*.AppImage dist/*.deb dist/*.zip)
+          files=(dist/*.exe dist/*.dmg dist/*.AppImage dist/*.deb dist/*.zip)
           # Run again for a version already released: replace its files and notes.
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber

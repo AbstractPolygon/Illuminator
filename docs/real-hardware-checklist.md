@@ -24,7 +24,7 @@ Use the same photo each time: a raw ILLUM photo with a sharp thin object in fron
 
 ## Desktop app only
 - [ ] Help > Check for Updates says what it finds; with an older version the update window lists "What's new" and the download for this computer.
-- [ ] The Windows installers: the .exe's last page and the .msi's last page both have "Add Illuminator to the desktop" beside "Run Illuminator"; unticked leaves the desktop clean.
+- [ ] The Windows installer: the .exe's last page has "Add Illuminator to the desktop" beside "Run Illuminator"; unticked leaves the desktop clean.
 - [ ] Camera > Depth: the depth ruler shows the photo's depth spread, and clicking or dragging it moves the focus; Focus peaking marks sharp edges in green.
 - [ ] Info > Speed lists the stages with their times, and says a graphics card is in use (and nothing is holding it back); Copy speed report puts text on the clipboard.
 - [ ] Info > Speed > Run benchmark on a raw ILLUM photo and on an L16 photo: both runs finish; copy the speed report (it has the card and processor times of each step) and send it.
