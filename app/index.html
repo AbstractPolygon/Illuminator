@@ -517,10 +517,16 @@
           </label>
           <label class="check" id="view-fill-row" data-t-title="paints_what_no_view_saw_using"><input id="view-fill" type="checkbox" disabled> <span data-t="fill_with_ai"></span></label>
           <label class="check" data-t-title="the_depth_that_stays_still_when"><input id="pivot-on" type="checkbox"> <span data-t="custom_pivot"></span></label>
+          <div class="row mask-add pivot-tools">
+            <button id="pivot-pick" type="button" class="icon-only mask-icon" aria-pressed="false" data-t-title="pick_on_picture_click_a_spot_to" data-t-aria-label="pick_on_picture">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>
+            </button>
+            <label class="check" data-t-title="marks_the_spot_you_picked_on"><input id="pivot-show" type="checkbox" checked> <span data-t="show_pivot_point"></span></label>
+            <input id="pivot-point" type="hidden" value="" data-text>
+          </div>
           <label data-t-title="the_depth_that_stays_still_when_2"><span data-t="pivot_depth"></span> <output data-for="pivot" for="pivot">0</output>
             <input id="pivot" type="range" min="-100" max="100" step="1" value="0" data-default="0" disabled>
           </label>
-          <button id="pivot-pick" type="button" class="small" data-t="pick_on_picture" data-t-title="then_click_the_picture_what_you_click"></button>
         </details>
       </details>
       <details class="panel" data-panel="camera">

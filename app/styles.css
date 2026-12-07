@@ -1063,3 +1063,4 @@ label.lut-amount { margin-top: 14px; }
   font: 600 12px/1.4 system-ui, sans-serif;
   white-space: nowrap;
 }
+.pivot-tools { align-items: center; gap: 8px; margin-top: -4px; }

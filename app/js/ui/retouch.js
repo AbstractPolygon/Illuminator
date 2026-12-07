@@ -175,15 +175,16 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     g.drawImage(t, 0, 0);
   }
 
-  // What another part of the app draws over the picture too (setOverlay): { wanted() -> whether there is something to show, draw(g, line) in the canvas's pixels }.
-  let extraOverlay = null;
+  // What other parts of the app draw over the picture too (setOverlay, by name): { wanted() -> whether there is something to show, draw(g, line) in the canvas's pixels }.
+  const extraOverlays = new Map();
 
   function drawOverlay() {
     const o = $('retouch-overlay');
     const spots = getSpots();
     const visualize = $('rt-visualize').checked;
     $('rt-vis-row').hidden = !visualize;
-    const extra = !!(extraOverlay && extraOverlay.wanted());
+    const extras = [...extraOverlays.values()].filter((x) => x.wanted());
+    const extra = extras.length > 0;
     const show = (visualize || extra || ($('rt-show').checked && (state.retouchTool || spots.length > 0))) && state.info && state.mode === 'camera' && !state.fullRes;
     o.hidden = !show;
     if (!show) return;
@@ -193,7 +194,7 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     const g = o.getContext('2d');
     g.clearRect(0, 0, o.width, o.height);
     if (visualize) showDetail(o, g);
-    if (extra) extraOverlay.draw(g, Math.max(1, o.width / 1400));
+    for (const x of extras) x.draw(g, Math.max(1, o.width / 1400));
     if (!$('rt-show').checked) return;
     const big = Math.max(srcW(), srcH()) * canvasScale();
     const line = Math.max(1, o.width / 1400);
@@ -561,8 +562,8 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
   renderList();
   // For tools that add spots of their own (they work on the picture as it is shown): where a point of the canvas is in the picture, and back, how large the
   // picture is on the canvas, the depth at a point, and where a spot's source goes by default.
-  const setOverlay = (o) => {
-    extraOverlay = o;
+  const setOverlay = (o, name = 'extra') => {
+    extraOverlays.set(name, o);
     drawOverlay();
   };
   const tools = { canvasToPicture, toCanvas, pictureSize: () => Math.max(srcW(), srcH()) * canvasScale(), depthAt, sourceGap, stillDepth };

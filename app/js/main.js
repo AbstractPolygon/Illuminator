@@ -1603,21 +1603,47 @@ async function pickDepthFromClick(event) {
 $('mask-pick-depth').onclick = () => setDepthPick(!state.depthPick);
 
 // Perspective > Pick on picture: the next click on the picture sets Pivot depth to the depth there (turning Custom pivot on), so what was clicked stays still.
+// The depth is measured from the views around the click, as the picture moves when the viewpoint does: the depth map at one pixel can be a mix of a thin
+// thing and what is behind it (a fence before a hedge), which kept neither still.
 function setPivotPick(on) {
   state.pivotPick = on && !!(state.info && state.info.hasRaw);
-  $('pivot-pick').classList.toggle('active', state.pivotPick);
+  $('pivot-pick').setAttribute('aria-pressed', String(state.pivotPick));
   canvas.style.cursor = state.pivotPick ? 'crosshair' : '';
+}
+// (Pivot depth -100..100 is the depth -1.6..1.6, the focus's scale)
+const pivotSlider = (alpha) => Math.round(Math.max(-100, Math.min(100, (alpha / 1.6) * 100)));
+// The picked spot (saved with the photo): where it is in the center view (picture fractions) and its depth.
+function pivotPoint() {
+  try {
+    const p = JSON.parse($('pivot-point').value || 'null');
+    return p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.alpha) ? p : null;
+  } catch {
+    return null;
+  }
+}
+// How far a spot at depth `alpha` is moved in the picture (picture fractions) from where the center view has it, at the viewpoint now.
+function parallaxOf(alpha) {
+  const p = cameraParams({ live: true });
+  const still = p.aperture > 0 ? p.alpha : 0;
+  const k = +$('detail').value;
+  return [((alpha - still) * k * p.u) / state.info.width, ((alpha - still) * k * p.v) / state.info.height];
 }
 async function pickPivotFromClick(event) {
   const [x, y] = viewPoint(event);
+  const [fx, fy] = sourceFraction(event);
   const gen = openSeq.current();
+  setPivotPick(false);
+  // (marked at once, while the depth there is measured)
+  state.pivotPending = [fx, fy];
+  if (state.retouchUi) state.retouchUi.drawOverlay();
   try {
-    const res = await engine.request('focusAt', { x, y, u: state.camera.u, v: state.camera.v, depth: true }, { onProgress: progressFor(gen) });
+    const res = await engine.request('focusAt', { x, y, u: state.camera.u, v: state.camera.v, depth: false }, { onProgress: progressFor(gen) });
     if (openSeq.superseded(gen)) return;
     hideProgress();
     if (res && typeof res.alpha === 'number') {
-      // (Pivot depth -100..100 is the depth -1.6..1.6, the focus's scale)
-      $('pivot').value = Math.round(Math.max(-100, Math.min(100, (res.alpha / 1.6) * 100)));
+      const [dx, dy] = parallaxOf(res.alpha);
+      $('pivot-point').value = JSON.stringify({ x: +(fx - dx).toFixed(5), y: +(fy - dy).toFixed(5), alpha: +res.alpha.toFixed(4) });
+      $('pivot').value = pivotSlider(res.alpha);
       showSliderValue($('pivot'));
       if (!$('pivot-on').checked) {
         $('pivot-on').checked = true;
@@ -1627,10 +1653,13 @@ async function pickPivotFromClick(event) {
     }
   } catch (err) {
     if (!openSeq.superseded(gen)) showError(err, tr('could_not_pick_the_pivot'));
+  } finally {
+    state.pivotPending = null;
+    if (state.retouchUi) state.retouchUi.drawOverlay();
   }
-  setPivotPick(false);
 }
 $('pivot-pick').onclick = () => setPivotPick(!state.pivotPick);
+$('pivot-show').onchange = () => state.retouchUi && state.retouchUi.drawOverlay();
 $('mask-depth-focus').onclick = () => {
   if (!hasDepth()) return;
   const f = +$('focus').value;
@@ -2522,6 +2551,39 @@ const { showColorMatrix } = initColorMatrix({ $, state, applySettings: (...a) =>
 const { getMasks, setMasks, maskLabel, TRASH_ICON, renderMasks, localSettings, setDepthRange, pickDepthRange, selectedDepthMask } = initLocalAdjustments({ $, applySettingsSoon: (...a) => applySettingsSoon(...a), scheduleSave: (...a) => scheduleSave(...a), state, clearSelection: (...a) => clearSelection(...a), saveAnimation: (...a) => saveAnimation(...a), renderTimeline: (...a) => renderTimeline(...a), showMenu: (...a) => showMenu(...a), confirmInMenu: (...a) => confirmInMenu(...a), editName: (...a) => editName(...a), canRender: (...a) => canRender(...a), showSliderValue: (...a) => showSliderValue(...a), updateKeyButtons: (...a) => updateKeyButtons(...a), autoKey: (...a) => autoKey(...a), canvas, engine, sourceFraction: (...a) => sourceFraction(...a), stillDepth: () => (apertureFor(fNumber()).aperture > 0 ? +$('focus').value || 0 : 0), showError: (...a) => showError(...a), retouchTool: (t) => state.retouchUi && state.retouchUi.setTool(t) });
 // Retouch (spot removal): the spots over the picture, and the tool that places them.
 state.retouchUi = initRetouch({ $, state, canvas, engine, applySettingsSoon: (...a) => applySettingsSoon(...a), scheduleSave: (...a) => scheduleSave(...a), viewPoint: (...a) => viewPoint(...a), sourceFraction: (...a) => sourceFraction(...a), canRender: (...a) => canRender(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), applyMatrix, stillDepth: () => (!state.retouchTool && apertureFor(fNumber()).aperture > 0 ? +$('focus').value || 0 : 0), refocus: () => { if (state.fullRes) setFullRes(false, { restore: false }); if (!state.depthShown && canRender()) renderCamera(); } });
+// Show pivot point: a mark on the picked spot, where it is from the viewpoint now (it stays put while Pivot depth is the depth picked there).
+state.retouchUi.setOverlay({
+  wanted: () => $('pivot-show').checked && !!state.info && state.info.hasRaw && state.mode === 'camera' && !state.depthShown && !state.fullRes
+    && (!!state.pivotPending || ($('pivot-on').checked && !!pivotPoint() && pivotSlider(pivotPoint().alpha) === +$('pivot').value)),
+  draw(g, line) {
+    const { toCanvas } = state.retouchUi.tools;
+    const p = pivotPoint();
+    const pending = state.pivotPending;
+    let at;
+    if (pending) at = pending;
+    else {
+      const [dx, dy] = parallaxOf(p.alpha);
+      at = [p.x + dx, p.y + dy];
+    }
+    const [cx, cy] = toCanvas(at[0], at[1]);
+    const r = 9 * line;
+    const mark = (color, width) => {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.setLineDash(pending ? [3 * line, 3 * line] : []);
+      g.beginPath();
+      g.arc(cx, cy, r, 0, 2 * Math.PI);
+      for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        g.moveTo(cx + ax * (r - 4 * line), cy + ay * (r - 4 * line));
+        g.lineTo(cx + ax * (r + 5 * line), cy + ay * (r + 5 * line));
+      }
+      g.stroke();
+    };
+    mark('rgba(0,0,0,0.6)', 3.5 * line);
+    mark('#ffd54a', 1.6 * line);
+    g.setLineDash([]);
+  },
+}, 'pivot');
 const colorGrading = initColorGrading({ $, applySettingsSoon: (...a) => applySettingsSoon(...a), showSliderValue: (...a) => showSliderValue(...a) });
 // Dragging in the histogram moves Blacks, Shadows, Exposure, Highlights or Whites (ui/histedit.js).
 initHistogramEditing({ $, showSliderValue: (...a) => showSliderValue(...a), canEdit: () => !!state.info && state.mode === 'camera' });
