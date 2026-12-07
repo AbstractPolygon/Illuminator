@@ -1633,7 +1633,10 @@
       <h2 data-t="settings"></h2>
       <div class="dialog-body">
       <section class="setting" id="updates-setting" hidden>
-        <label class="check"><input type="checkbox" id="check-updates" checked> <span data-t="check_for_updates_on_startup"></span></label>
+        <div class="row updates-row">
+          <label class="check"><input type="checkbox" id="check-updates" checked> <span data-t="check_for_updates_on_startup"></span></label>
+          <button type="button" id="check-updates-now" data-t="check_for_updates_now"></button>
+        </div>
       </section>
       <details class="setting model-group" id="memory-setting" hidden>
         <summary><h3 data-t="memory"></h3></summary>

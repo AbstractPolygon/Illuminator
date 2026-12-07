@@ -279,6 +279,7 @@
  "center_y": "Center Y",
  "check_for_updates": "Check for Updates…",
  "check_for_updates_on_startup": "Check for updates on startup",
+ "check_for_updates_now": "Check for updates now",
  "choose": "Choose…",
  "choose_a_folder": "Choose a folder",
  "choose_a_larger_photo_size_render": "Choose a larger Photo size (Render Settings > Upscaling) to enlarge the picture, or a Sharpening model to sharpen it.",

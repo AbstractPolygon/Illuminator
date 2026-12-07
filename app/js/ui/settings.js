@@ -569,6 +569,11 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       // Not remembered.
     }
   };
+  // Check for updates now: the same check as Help > Check for Updates; Settings closes so its answer (a notice) can be seen.
+  $('check-updates-now').onclick = () => {
+    $('settings-dialog').close();
+    state.checkForUpdateNow();
+  };
 
   // Settings > Saving, and the same setting in Render Settings > Save to: ask each time, a chosen folder (kept), or (a browser) its downloads folder.
   async function showOutput() {
