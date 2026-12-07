@@ -2,7 +2,7 @@
 //
 //   node scripts/pages/sync-test-page.mjs MIRROR_DIR
 //
-// Copies app/js/**, app/luts/**, app/vendor/**, app/models/**, app/lenses/** (where it exists) and app/styles.css into MIRROR_DIR when they differ (a file over PART_BYTES, which an Artifact page cannot
+// Copies app/js/**, app/luts/**, app/vendor/**, app/models/**, app/lenses/** (where it exists), app/styles.css and app/interface.json into MIRROR_DIR when they differ (a file over PART_BYTES, which an Artifact page cannot
 // keep whole, as parts: name.part0.wasm, name.part1.wasm, ... and name.parts.json, which the app puts back together, core/bigfile.js), rebuilds MIRROR_DIR/page.html from app/index.html (the page body, the style sheet link and
 // js/share.js, the Artifact page's own script), and prints the changed paths as JSON: pass them as `files` (with `root` = MIRROR_DIR and the same list as `overwrite_unread`)
 // when publishing page.html. Files that exist only in MIRROR_DIR (js/share.js) are left alone. With --all it prints every file of the mirror instead.
@@ -48,7 +48,7 @@ function copyTree(rel) {
   for (let i = 0; i < count; i++) write(`${rel}.part${i}.wasm`, data.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
   write(`${rel}.parts.json`, Buffer.from(JSON.stringify({ count, size: data.length })));
 }
-for (const rel of ['js', 'lang', 'luts', 'vendor', 'models', 'lenses', 'styles.css']) copyTree(rel);
+for (const rel of ['js', 'lang', 'luts', 'vendor', 'models', 'lenses', 'styles.css', 'interface.json']) copyTree(rel);
 // (depth models from outside the repository: --model ID=FILE)
 function writeParts(rel, data) {
   fs.rmSync(path.join(mirror, rel), { force: true });

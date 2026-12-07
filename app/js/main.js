@@ -74,6 +74,7 @@ import { initLenslets } from './ui/lenslets.js';
 import { initInfo } from './ui/info.js';
 import { initSpeedReport } from './ui/speedreport.js';
 import { initSettings } from './ui/settings.js';
+import { initInterface } from './ui/interface.js';
 import { tr } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -4126,6 +4127,8 @@ if (new URLSearchParams(location.search).has('sample')) $('sample-btn').click();
 const { sendLut } = initLut({ $, engine, showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), canRender: (...a) => canRender(...a), showNotice: (...a) => showNotice(...a), startNoticeTimer: (...a) => startNoticeTimer(...a), showError: (...a) => showError(...a), scheduleSave: (...a) => scheduleSave(...a), applySettingsSoon: (...a) => applySettingsSoon(...a), TRASH_ICON, showSliderValue: (...a) => showSliderValue(...a) });
 
 // what app/js/extra.js adds to the page
+// Settings > Interface: how much of the app shows (and the Settings dialog's tabs).
+initInterface({ $ }).catch((err) => console.error(err));
 if (EXTRA && EXTRA.initUi) {
   EXTRA.initUi({ $, state, canvas, canRender: (...a) => canRender(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), renderLibrary: (...a) => renderLibrary(...a), addPhotoFiles: (...a) => addPhotoFiles(...a), openItem: (...a) => openItem(...a) }).catch((err) => console.error(err));
 }

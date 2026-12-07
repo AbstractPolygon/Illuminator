@@ -1065,3 +1065,35 @@ label.lut-amount { margin-top: 14px; }
   white-space: nowrap;
 }
 .pivot-tools { align-items: center; gap: 8px; margin-top: -4px; }
+
+/* Settings: its tabs, and Interface (ui/interface.js): what the answer, the level and the sections hide */
+.iface-off { display: none !important; }
+.settings-tabs { display: flex; gap: 4px; border-bottom: 1px solid #2c3038; margin: 0 0 10px; }
+.settings-tabs [role=tab] { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 12px; color: var(--muted, #9aa0a6); }
+.settings-tabs [role=tab][aria-selected=true] { color: var(--text); border-bottom-color: var(--accent, #6aa9ff); }
+#settings-interface .interface-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; align-items: center; margin: 6px 0; }
+#settings-interface .interface-row select { width: 100%; min-width: 0; }
+#settings-interface h3 { margin: 14px 0 6px; }
+.interface-sections { display: flex; flex-direction: column; gap: 3px; max-height: 46vh; overflow-y: auto; padding-right: 4px; }
+.interface-section.sub { padding-left: 22px; }
+.interface-other { margin: 8px 0 2px; font-weight: 600; }
+/* The welcome popups (ui/interface.js) */
+.welcome-dialog { width: min(560px, calc(100vw - 32px)); }
+.welcome-dialog form { display: flex; flex-direction: column; gap: 12px; }
+.welcome-dialog h2 { font-size: 20px; margin: 0; text-wrap: balance; }
+.welcome-dialog section { display: flex; flex-direction: column; gap: 12px; }
+.welcome-dialog .hint { margin: -6px 0 0; }
+.welcome-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.welcome-kicker { color: var(--muted); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+.welcome-dots { display: flex; gap: 5px; }
+.welcome-dots i { width: 7px; height: 7px; border-radius: 50%; background: #3a3f48; }
+.welcome-dots i.on { background: var(--accent); }
+.welcome-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.welcome-cards.levels { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+.welcome-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 10px 12px; border: 1px solid #2c3038; border-radius: 12px; background: var(--bg, #15171b); text-align: center; color: var(--text); }
+.welcome-card:hover { border-color: #444a55; }
+.welcome-card[aria-pressed=true] { border-color: var(--accent); background: #23272e; }
+.welcome-card svg { color: var(--accent); }
+.welcome-label { font-weight: 600; }
+.welcome-desc { font-size: 12px; color: var(--muted); }
+#settings-interface .row:not(.interface-row) { display: flex; gap: 8px; flex-wrap: wrap; }

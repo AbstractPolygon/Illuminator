@@ -1632,6 +1632,12 @@
     <form method="dialog">
       <h2 data-t="settings"></h2>
       <div class="dialog-body">
+      <div class="settings-tabs" role="tablist">
+        <button type="button" role="tab" id="settings-tab-general" aria-controls="settings-general" aria-selected="true" data-t="settings_tab_general"></button>
+        <button type="button" role="tab" id="settings-tab-interface" aria-controls="settings-interface" aria-selected="false" data-t="settings_tab_interface"></button>
+        <button type="button" role="tab" id="settings-tab-models" aria-controls="settings-models" aria-selected="false" data-t="settings_tab_models"></button>
+      </div>
+      <div id="settings-general" role="tabpanel" aria-labelledby="settings-tab-general">
       <section class="setting" id="updates-setting" hidden>
         <div class="row updates-row">
           <label class="check"><input type="checkbox" id="check-updates" checked> <span data-t="check_for_updates_on_startup"></span></label>
@@ -1671,6 +1677,32 @@
         </div>
         <p class="hint" id="output-hint"></p>
       </details>
+      <details class="setting model-group" id="calibration-setting">
+        <summary><h3 data-t="camera_calibration"></h3></summary>
+        <ul id="cal-list" class="cal-list"></ul>
+        <label class="row" data-t-title="where_lens_centers_come_from_the"><span data-t="lens_centers"></span>
+          <select id="cal-lens-source">
+            <option value="calibration" data-t="camera_calibration_when_added"></option>
+            <option value="measured" data-t="measured_from_each_photo"></option>
+          </select>
+        </label>
+        <div class="row">
+          <button type="button" id="cal-add" data-t="add_calibration_backup"></button>
+          <button type="button" id="cal-folder" data-t="add_from_a_folder"></button>
+        </div>
+        <p id="cal-note" class="hint" aria-live="polite"></p>
+      </details>
+      </div>
+      <div id="settings-interface" role="tabpanel" aria-labelledby="settings-tab-interface" hidden>
+        <p class="hint" data-t="interface_hint"></p>
+        <label class="row interface-row"><span data-t="i_use_illuminator_for"></span><select id="interface-purpose" data-t-title="interface_purpose_title"></select></label>
+        <label class="row interface-row"><span data-t="interface_show"></span><select id="interface-level" data-t-title="interface_level_title"></select></label>
+        <h3 data-t="interface_sections"></h3>
+        <div class="row"><button type="button" id="interface-everything" data-t-title="interface_everything_title" data-t="interface_everything"></button></div>
+        <div id="interface-sections" class="interface-sections"></div>
+        <div class="row"><button type="button" id="interface-welcome" data-t-title="interface_welcome_title" data-t="show_welcome_screens_again"></button></div>
+      </div>
+      <div id="settings-models" role="tabpanel" aria-labelledby="settings-tab-models" hidden>
       <details class="setting model-group" id="depth-models-setting">
         <summary><h3 data-t="depth_models"></h3></summary>
         <p class="hint" data-t="downloaded_models_appear_under_camera_depth"></p>
@@ -1691,26 +1723,30 @@
         <p class="hint" data-t="downloaded_models_appear_under_render_settings"></p>
         <div id="sharpen-models-list" class="models-list"></div>
       </details>
-      <details class="setting model-group" id="calibration-setting">
-        <summary><h3 data-t="camera_calibration"></h3></summary>
-        <ul id="cal-list" class="cal-list"></ul>
-        <label class="row" data-t-title="where_lens_centers_come_from_the"><span data-t="lens_centers"></span>
-          <select id="cal-lens-source">
-            <option value="calibration" data-t="camera_calibration_when_added"></option>
-            <option value="measured" data-t="measured_from_each_photo"></option>
-          </select>
-        </label>
-        <div class="row">
-          <button type="button" id="cal-add" data-t="add_calibration_backup"></button>
-          <button type="button" id="cal-folder" data-t="add_from_a_folder"></button>
-        </div>
-        <p id="cal-note" class="hint" aria-live="polite"></p>
-      </details>
+      </div>
       </div>
       <menu>
         <span class="spacer"></span>
         <button value="close" class="primary" data-t="done"></button>
       </menu>
+    </form>
+  </dialog>
+
+  <dialog id="welcome-dialog" class="welcome-dialog" data-t-aria-label="welcome">
+    <form method="dialog">
+      <div class="welcome-head"><span class="welcome-kicker" data-t="welcome_to_illuminator"></span><span class="welcome-dots" aria-hidden="true"><i></i><i></i></span></div>
+      <section id="welcome-step-1">
+        <h2 data-t="what_will_you_use_illuminator_for"></h2>
+        <p class="hint" data-t="this_sets_which_tools_you_see"></p>
+        <div id="welcome-purposes" class="welcome-cards"></div>
+        <menu><button type="button" id="welcome-skip" class="link-button" data-t-title="welcome_skip_title" data-t="skip"></button><span class="spacer"></span><button type="button" id="welcome-next" class="primary" disabled data-t="next"></button></menu>
+      </section>
+      <section id="welcome-step-2" hidden>
+        <h2 data-t="how_many_tools_do_you_want"></h2>
+        <p class="hint" data-t="start_small_and_turn_on_more"></p>
+        <div id="welcome-levels" class="welcome-cards levels"></div>
+        <menu><button type="button" id="welcome-back" class="link-button" data-t="back"></button><span class="spacer"></span><button type="button" id="welcome-start" class="primary" disabled data-t="welcome_start"></button></menu>
+      </section>
     </form>
   </dialog>
 
