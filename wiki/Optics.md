@@ -2,7 +2,7 @@
 
 ## Bokeh
 
-The shape of out-of-focus highlights: *Natural*, *Optical (softer)*, *Circle*, *Blades*, *Star*, *Heart* or *Custom image*, and *Highlights* to make bright points glow into bokeh balls.
+The shape of out-of-focus highlights: *Natural*, *Optical (softer)*, *Circle*, *Blades*, *Star*, *Heart* or *Custom image*, and *Highlights* to make bright points glow into bokeh balls (0% by default: no glow).
 
 - *Natural*: the blur is drawn from the depth map as a soft glow (a Gaussian).
 - *Optical (softer)*: up to the camera's widest f-stop (f/2), and with *Depth* at 0 and no *Focus Spread* or *Tilt*, it refocuses by averaging the camera's real views, so the blur is the lens's own: softer, and what is in focus is a little softer too. Any blur past that (wider f-stops, *Depth*, *Focus Spread*, *Tilt*) is drawn as a disc with a soft edge, like a real lens's bokeh ball. The preview above *Shape* shows one out-of-focus point of light with the current settings (brighter with more *Highlights*). *Blades*, *Points*, *Inner radius*, *Outer radius*, *Width*, *Oval*, *Rotation*, *Onion*, *Irregularity*, *Ring blur*, *Spots*, every Bokeh character and Glow and flare setting and *Highlights* can be keyframed. On the processor (without a graphics card) the rings keep their spacing, blur and shape but not their wobble round the ball, and there are no spots.
