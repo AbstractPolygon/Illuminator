@@ -283,7 +283,8 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
       return;
     }
     if (!state.info || !canRender()) return;
-    const f = animationPlan().list[i];
+    const plan = animationPlan();
+    const f = plan.list[i];
     if (!f) return;
     singleBusy = true;
     const div = previewDivisor();
@@ -294,7 +295,8 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
       quick: true,
       onFrame: async (msg) => {
         if (state.frames[i] || state.fullRes || state.depthShown) return;
-        draw(await previewFrame(msg, target));
+        // (drawn with its frame's pivot, pan and zoom: the camera's viewpoint is not the frame's)
+        draw(await previewFrame(msg, target), undefined, { pivot: plan.pivots[i] || null });
       },
     });
     promise.catch(() => {}).finally(() => {

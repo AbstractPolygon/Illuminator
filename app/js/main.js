@@ -512,9 +512,11 @@ function cancelSaves(photo) {
 
 // ---------------------------------------------------------------- drawing
 
-// `gen`: the open generation the picture was asked for in; a picture of the photo before is dropped.
-function draw(img, gen = openSeq.current()) {
+// `gen`: the open generation the picture was asked for in; a picture of the photo before is dropped. `pivot`: the pivot, pan and zoom of an animation frame drawn
+// while it plays or is scrubbed unrendered (ui/animation.js renderSingleFrame), used for this picture instead of the camera's.
+function draw(img, gen = openSeq.current(), { pivot } = {}) {
   if (!img || openSeq.superseded(gen)) return;
+  state.drawnPivot = pivot !== undefined ? { pivot } : null;
   clearBusy();
   processingStep(gen, 'drawn');
   state.enlarged = false;
@@ -2287,6 +2289,7 @@ function currentPivot() {
   if (state.showingFrames && state.framePivots) return state.framePivots[state.drawFrame ?? state.index] || null;
   // A still rendered from an animation frame keeps that frame's framing.
   if (state.fullRes && state.stillFrame && state.framePivots) return state.framePivots[state.stillIndex] || null;
+  if (state.drawnPivot) return state.drawnPivot.pivot;
   const p = cameraParams({ live: true });
   const pivot = withPivotZoom([pivotFor(p.u, p.v, p.alpha, p.aperture)])[0];
   return keyframesOn() ? combineMotion(pivot, liveFraming()) : pivot;
