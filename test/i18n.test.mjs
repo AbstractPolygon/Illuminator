@@ -67,8 +67,11 @@ test("a readout's first value in the page is a number with its unit, never words
 test("every key the desktop app's code uses has words (electron/, Illuminator's photoformats.cjs in either file)", () => {
   const dir = new URL('../electron/', import.meta.url);
   const missing = [];
+  // (and the files only Illuminator has: the private paths of scripts/public-sync.mjs, which the public tree does not have)
+  const sync = new URL('../scripts/public-sync.mjs', import.meta.url);
+  const privatePaths = fs.existsSync(sync) ? fs.readFileSync(sync, 'utf8') : '';
   for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.cjs'))) {
-    const pro = name === 'photoformats.cjs';
+    const pro = name === 'photoformats.cjs' || privatePaths.includes(`'electron/${name}'`);
     for (const m of fs.readFileSync(new URL(name, dir), 'utf8').matchAll(/\btr\('([^']+)'/g)) {
       if (!(m[1] in en) && !(pro && extra && m[1] in extra)) missing.push(`${name}: ${m[1]}`);
     }

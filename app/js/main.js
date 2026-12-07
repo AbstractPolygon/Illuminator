@@ -185,7 +185,7 @@ const { showPhotoNav, renderFilmstrip } = initFilmstrip({ state, $: (...a) => $(
 const { showGrid, setThumbSize, renderGrid, showSelection, setSelectMode, deletionWhere, removePhotos, editName, newAlbum } = initGrid({ state, showPhotoNav, $: (...a) => $(...a), setPlaying: (...a) => setPlaying(...a), renderLibrary: (...a) => renderLibrary(...a), layoutCanvas: (...a) => layoutCanvas(...a), selection, thumbFor: (...a) => thumbFor(...a), photoSig: (...a) => photoSig(...a), startPhotoDrag, busyBadge: (...a) => busyBadge(...a), busy, virtualMasterName: (...a) => virtualMasterName(...a), photoMenu: (...a) => photoMenu(...a), openItem: (...a) => openItem(...a), EMPTY_LIBRARY, showMenu: (...a) => showMenu(...a), confirmInMenu: (...a) => confirmInMenu(...a), cancelSaves: (...a) => cancelSaves(...a), thumbs, closePhoto: (...a) => closePhoto(...a) });
 
 // menus: ui/menus.js
-const { closeMenu, showMenu, confirmInMenu, virtualMasterName, photoMenu, albumMenu, importPhotos } = initMenus({ state, showError: (...a) => showError(...a), flushSave: (...a) => flushSave(...a), currentEdits: (...a) => currentEdits(...a), defaultEdits: () => DEFAULT_EDITS, applyEdits: (...a) => applyEdits(...a), scheduleSave: (...a) => scheduleSave(...a), $: (...a) => $(...a), renderLibrary: (...a) => renderLibrary(...a), editName: (...a) => editName(...a), showNotice: (...a) => showNotice(...a), openItem: (...a) => openItem(...a), selection, resetPhotoSettings: (...a) => resetPhotoSettings(...a), newAlbum: (...a) => newAlbum(...a), removePhotos: (...a) => removePhotos(...a), deletionWhere: (...a) => deletionWhere(...a), exportAlbum: (...a) => exportAlbum(...a), showProgress: (...a) => showProgress(...a), thumbs, hideProgress: (...a) => hideProgress(...a) });
+const { closeMenu, showMenu, confirmInMenu, virtualMasterName, photoMenu, albumMenu, importPhotos, carrySettings } = initMenus({ state, showError: (...a) => showError(...a), flushSave: (...a) => flushSave(...a), currentEdits: (...a) => currentEdits(...a), defaultEdits: () => DEFAULT_EDITS, applyEdits: (...a) => applyEdits(...a), scheduleSave: (...a) => scheduleSave(...a), $: (...a) => $(...a), renderLibrary: (...a) => renderLibrary(...a), editName: (...a) => editName(...a), showNotice: (...a) => showNotice(...a), openItem: (...a) => openItem(...a), selection, resetPhotoSettings: (...a) => resetPhotoSettings(...a), newAlbum: (...a) => newAlbum(...a), removePhotos: (...a) => removePhotos(...a), deletionWhere: (...a) => deletionWhere(...a), exportAlbum: (...a) => exportAlbum(...a), showProgress: (...a) => showProgress(...a), thumbs, hideProgress: (...a) => hideProgress(...a) });
 
 // ---------------------------------------------------------------- opening
 
@@ -2817,6 +2817,15 @@ async function openPicked(files) {
   if (added.length) openItem(added[0]);
 }
 
+// Photo files the desktop app hands over ([{ path, name, size }]), added to the library; `settingsFrom`: a photo whose settings each new one takes. Returns the
+// photos added. (app/js/extra.js: a folder watched for new photos)
+async function addPhotoFiles(files, { settingsFrom = null } = {}) {
+  const entries = groupPhotos(files.filter((f) => isLightFieldName(f.name)).map((f) => ({ path: f.name, file: new NativeFile(f) })));
+  const added = await importPhotos(entries);
+  if (settingsFrom) for (const p of added) if (p.id !== settingsFrom.id) await carrySettings(settingsFrom, p).catch((err) => console.error(err));
+  return added;
+}
+
 // (the file picker takes what app/js/extra.js opens too, with the .xmp files beside them)
 if (EXTRA) $('file-input').accept = `${PHOTO_ACCEPT},.xmp,.XMP,.zip`;
 $('open-btn').onclick = async () => openPicked(await openFiles());
@@ -4118,7 +4127,7 @@ const { sendLut } = initLut({ $, engine, showProgress: (...a) => showProgress(..
 
 // what app/js/extra.js adds to the page
 if (EXTRA && EXTRA.initUi) {
-  EXTRA.initUi({ $, state, canvas, canRender: (...a) => canRender(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), renderLibrary: (...a) => renderLibrary(...a) }).catch((err) => console.error(err));
+  EXTRA.initUi({ $, state, canvas, canRender: (...a) => canRender(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), renderLibrary: (...a) => renderLibrary(...a), addPhotoFiles: (...a) => addPhotoFiles(...a), openItem: (...a) => openItem(...a) }).catch((err) => console.error(err));
 }
 
 // updates: ui/updates.js

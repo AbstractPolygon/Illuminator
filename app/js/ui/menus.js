@@ -142,6 +142,18 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
     }
   }
 
+  // Every setting of `from` given to `to`, as Copy settings then Paste settings would, without changing what was copied (a new photo taking the settings
+  // of the one before it).
+  async function carrySettings(from, to) {
+    const kept = copiedSettings;
+    try {
+      await copySettings(from);
+      await pasteSettings(to);
+    } finally {
+      copiedSettings = kept;
+    }
+  }
+
   // Rename (a photo's ••• menu): the name is typed in the photo's row or tile; Enter keeps it, Escape leaves the old one.
   function renamePhoto(photo) {
     const row = [...$('library-list').children].find((el) => el.dataset.photoId === photo.id)
@@ -347,5 +359,5 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
     }
     return added;
   }
-  return { closeMenu, showMenu, confirmInMenu, virtualMasterName, photoMenu, albumMenu, importPhotos };
+  return { closeMenu, showMenu, confirmInMenu, virtualMasterName, photoMenu, albumMenu, importPhotos, carrySettings };
 }
