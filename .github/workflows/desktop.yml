@@ -3,8 +3,8 @@
 # for Apple Silicon and Intel) and a Linux .AppImage (x64).
 # Run it from the Actions tab (Build desktop apps → Run workflow): the
 # installers are attached to the run, under Artifacts. With "Publish a
-# release" ticked (or when a version tag such as v0.5.2 is pushed) they are
-# also published as a GitHub Release, tagged with package.json's version.
+# release" ticked they are also published as a GitHub Release, tagged with
+# package.json's version. It runs only by hand (not on pushes or tags).
 # They are not code signed: Windows SmartScreen and macOS Gatekeeper warn on
 # first launch.
 name: Build desktop apps
@@ -16,8 +16,6 @@ on:
         description: Publish a release (tagged v<package.json version>)
         type: boolean
         default: false
-  push:
-    tags: ['v*']
 
 permissions:
   contents: read

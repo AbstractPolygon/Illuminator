@@ -102,6 +102,33 @@ test('the uncovered mask: background no view saw beside a near object, and the s
   assert.equal(moved[5 * w + 25], 0);
 });
 
+test('a soft edge in the depth (as real depth maps have) is found where the move stretches it, and its near side is marked', () => {
+  // The background (depth 0) to the left, a near wall (depth -1) to the right, the depth going from one to the other over 8 pixels (x 20..28): the edge view at -3, the
+  // view at -8 (the wall moves right, 3 pixels in the edge view, 8 here): the slope opens a gap of 5 pixels, spread over the soft edge (output x 20..36), with no jump
+  // the search can see.
+  const w = 50;
+  const h = 20;
+  const depth = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) depth[y * w + x] = -Math.min(1, Math.max(0, (x - 20) / 8));
+  const args = [depth, w, h, [-3, 0], [-8, 0], 0, 1, depthRange(depth)];
+  const mask = uncoveredMask(w, h, ...args);
+  const row = Array.from({ length: w }, (_, x) => mask[10 * w + x]);
+  const set = row.reduce((a, b) => a + b, 0);
+  assert.ok(set >= 3, `stretched pixels: ${row.join('')}`);
+  // (only on the slope: not on the flat parts, and nothing at the border, which brings in nothing here)
+  for (let x = 0; x < w; x++) if (row[x]) assert.ok(x >= 19 && x <= 37, `stretched at ${x}: ${row.join('')}`);
+  // The near wall beside it, to the right, is marked 2; the background to the left is not.
+  const marked = markNearSide(mask, w, h, ...args, 6);
+  const r = Array.from({ length: w }, (_, x) => marked[10 * w + x]);
+  const last = row.lastIndexOf(1);
+  const first = row.indexOf(1);
+  assert.equal(r[last + 1], 2, r.join(''));
+  assert.ok(r.slice(0, first).every((v) => v === 0), r.join(''));
+  // A gentle slope (the same depth change over 40 pixels) is the move's real geometry, not a gap: nothing is found.
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) depth[y * w + x] = -Math.min(1, Math.max(0, (x - 5) / 40));
+  assert.equal(uncoveredMask(w, h, ...args).reduce((a, b) => a + b, 0), 0);
+});
+
 test('depth-aware filling: the near object beside an uncovered area is marked 2, the background beside it is not', () => {
   const w = 50;
   const h = 50;

@@ -1,5 +1,5 @@
 // The map of places a moved viewpoint uncovers (core/viewextend.js uncoveredMask) on the graphics card (gpu/uncovered.js, through setUncoveredGpu) gives the processor's map:
-// a made-up depth with a near box, a slope and noise, the depth map the picture's size and half of it, moved along each axis, on a slant and past the picture's edge.
+// a made-up depth with a near box, a slope, a soft edge and noise, the depth map the picture's size and half of it, moved along each axis, on a slant and past the picture's edge.
 // Skipped where Playwright or its browser is not installed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,6 +24,8 @@ test('the uncovered places on the graphics card match the processor’s', async 
           if (x < dw * 0.25) v = 0.4 + (0.6 * x) / (dw * 0.25);
           if (x > dw * 0.45 && x < dw * 0.7 && y > dh * 0.3 && y < dh * 0.65) v = 0.1 + 0.01 * rnd();
           if (x > dw * 0.8 && x < dw * 0.85 && y > dh * 0.1) v = -0.2;
+          // (a near shelf at the bottom with a soft edge, as real depth maps have: the stretched slope test)
+          if (y > dh * 0.75 && x > dw * 0.28) v = Math.min(v, 0.2 + 0.8 * Math.min(1, Math.max(0, (x - dw * 0.3) / (dw * 0.08))));
           d[y * dw + x] = v;
         }
       }

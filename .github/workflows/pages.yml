@@ -1,15 +1,16 @@
 # Publishes the website (site/) at https://abstractpolygon.github.io/Illuminator/
 # and the browser version under /app/, the site's "Try online": after every
-# successful desktop build, and on demand (Actions → Run workflow). Pages must be set to deploy from GitHub Actions once:
+# successful desktop build, when the site's pages change (the owner's edits go live at once), and on demand (Actions → Run workflow);
+# changes to the app go live only with a build run by hand. Pages must be set to deploy from GitHub Actions once:
 # Settings → Pages → Source: GitHub Actions.
 name: Web app on GitHub Pages
 
 on:
   workflow_dispatch:
-  # Every change to the app or the site goes live at once.
+  # (a change to the site goes live at once; the app only when a build is run)
   push:
     branches: [main]
-    paths: ['app/**', 'site/**', 'scripts/build-web.mjs', 'package.json', '.github/workflows/pages.yml']
+    paths: ['site/**']
   workflow_run:
     workflows: ['Build desktop apps']
     types: [completed]

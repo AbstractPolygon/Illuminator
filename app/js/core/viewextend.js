@@ -148,26 +148,27 @@ export function reachToward(profile, u, v) {
 }
 
 // Which pixels of a picture moved on past the lens edge (withExtension, same arguments but the picture) show what no view saw: where the search meets a jump in depth
-// (background uncovered behind a near object), and where the point it lands on lies outside the picture (the scene's edge brought in). 1 = not seen. The quick fill
-// stretches these; Camera > Perspective > Fill with model paints them (core/fillmodel.js).
+// (background uncovered behind a near object), where it lands on a steep slope in depth that the move stretches (the same gap, where the depth map's edge is soft, as
+// real ones are: no jump there, the background is pulled out over it in streaks), and where the point it lands on lies outside the picture (the scene's edge brought
+// in). 1 = not seen. The quick fill stretches these; Camera > Perspective > Fill with model paints them (core/fillmodel.js).
 // The map on the graphics card (gpu/uncovered.js uncoveredGpu's function), or null for the processor's: set by the worker that has the card.
 let maskOnCard = null;
 export function setUncoveredGpu(fn) {
   maskOnCard = fn || null;
 }
 
-export function uncoveredMask(w, h, depth, dw, dh, edge, total, ref, detail, range = depthRange(depth)) {
-  if (maskOnCard) {
-    // (on the graphics card, gpu/uncovered.js: the same search; here if it fails)
-    try {
-      const t0 = range[0] - ref;
-      const t1 = range[1] - ref;
-      return maskOnCard({ w, h, depth, dw, dh, t: [detail * total[0] * (w / dw), detail * total[1] * (h / dh)], e: [detail * edge[0] * (w / dw), detail * edge[1] * (h / dh)], ref, t0, t1, n: searchSteps(range, ref, total, detail) });
-    } catch (e) {
-      console.warn('The uncovered places on the graphics card failed; finding them here', e);
-      maskOnCard = null;
-    }
-  }
+// A stretched slope: past the lens edge, the move from the edge picture spreads one of its pixels over more than STRETCH pixels (along the move), and the depth across
+// STRETCH_SPAN depth-map pixels each way opens a gap of at least STRETCH_GAP pixels (smaller ones, and the depth map's noise, are left to the quick fill). Only soft
+// slopes: where the depth changes across one pixel by more than STRETCH_SOFT of its change across the span, the edge is sharp and the jump test has it.
+export const STRETCH = 1.2;
+export const STRETCH_GAP = 2;
+export const STRETCH_SPAN = 4;
+export const STRETCH_SOFT = 0.75;
+
+// The search both maps share (uncoveredMask, markNearSide): `find(x, y)` walks the ray from output pixel (x, y) and returns the point it lands on in the center view
+// (cx, cy), its depth less ref (d), and at a jump the background's depth just before it (bg; else NaN); `stretched(cx, cy)` tells a stretched slope there and gives the
+// depth at its far end (else NaN).
+function search(w, h, depth, dw, dh, edge, total, ref, detail, range) {
   const sx = dw / w;
   const sy = dh / h;
   const tx = detail * total[0] * (w / dw);
@@ -183,78 +184,81 @@ export function uncoveredMask(w, h, depth, dw, dh, edge, total, ref, detail, ran
   const t1 = range[1] - ref;
   const n = searchSteps(range, ref, total, detail);
   const step = (t1 - t0) / n;
-  const out = new Uint8Array(w * h);
-  const outside = (x, y) => x < -0.5 || y < -0.5 || x > w - 0.5 || y > h - 0.5;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      let tPrev = t0;
-      let gPrev = depthAt(x - t0 * tx, y - t0 * ty) - t0;
-      let cx = x - t1 * tx;
-      let cy = y - t1 * ty;
-      let jump = false;
-      if (gPrev <= 0) {
-        cx = x - t0 * tx;
-        cy = y - t0 * ty;
-      } else {
-        for (let i = 1; i <= n; i++) {
-          const ti = t0 + step * i;
-          const gi = depthAt(x - ti * tx, y - ti * ty) - ti;
-          if (gi <= 0) {
-            const t = tPrev + (gPrev / (gPrev - gi)) * (ti - tPrev);
-            cx = x - t * tx;
-            cy = y - t * ty;
-            jump = Math.abs(depthAt(cx, cy) - t) > 1.5 * Math.abs(step);
-            break;
-          }
-          tPrev = ti;
-          gPrev = gi;
-        }
-      }
-      const d = depthAt(cx, cy);
-      // (the point in the center view, and where the edge picture has it: either outside the picture is a part of the scene no view held)
-      if (jump || outside(cx, cy) || outside(cx + d * ex, cy + d * ey)) out[y * w + x] = 1;
-    }
-  }
-  return out;
-}
-
-// Depth-aware filling: next to each area a near object uncovered (uncoveredMask's jumps), the pixels that belong to the near object, marked 2 in a copy of the mask, so
-// the fill model paints the area from the background beside it instead of from the object's edge, which otherwise bleeds into the gap (core/fillmodel.js fillPicture
-// hides them from the model and keeps them as they are). The same search as uncoveredMask: each area pixel's background is the depth just before the jump, and a pixel
-// within `radius` of an area is the near object's when its depth differs from that background by more than a jump. Areas at the picture's edge have no near side.
-// Returns the mask unchanged when nothing is marked.
-export function markNearSide(mask, w, h, depth, dw, dh, edge, total, ref, detail, range = depthRange(depth), radius = Math.max(6, Math.round(0.03 * Math.max(w, h)))) {
-  const sx = dw / w;
-  const sy = dh / h;
-  const tx = detail * total[0] * (w / dw);
-  const ty = detail * total[1] * (h / dh);
-  const depthAt = (x, y) => {
-    const dx = Math.min(dw - 1, Math.max(0, Math.floor((x + 0.5) * sx)));
-    const dy = Math.min(dh - 1, Math.max(0, Math.floor((y + 0.5) * sy)));
-    return depth[dy * dw + dx] - ref;
-  };
-  const t0 = range[0] - ref;
-  const t1 = range[1] - ref;
-  const n = searchSteps(range, ref, total, detail);
-  const step = (t1 - t0) / n;
   const jumpSize = 1.5 * Math.abs(step);
-  // (the surface the search finds at a pixel: its depth, and at a jump the background's)
-  const surface = (x, y) => {
+  const find = (x, y) => {
     let tPrev = t0;
     let gPrev = depthAt(x - t0 * tx, y - t0 * ty) - t0;
-    if (gPrev <= 0) return { d: depthAt(x - t0 * tx, y - t0 * ty), bg: NaN };
+    if (gPrev <= 0) return { cx: x - t0 * tx, cy: y - t0 * ty, d: gPrev + t0, bg: NaN };
     for (let i = 1; i <= n; i++) {
       const ti = t0 + step * i;
       const gi = depthAt(x - ti * tx, y - ti * ty) - ti;
       if (gi <= 0) {
         const t = tPrev + (gPrev / (gPrev - gi)) * (ti - tPrev);
-        const d = depthAt(x - t * tx, y - t * ty);
-        return { d, bg: Math.abs(d - t) > jumpSize ? gPrev + tPrev : NaN };
+        const cx = x - t * tx;
+        const cy = y - t * ty;
+        const d = depthAt(cx, cy);
+        return { cx, cy, d, bg: Math.abs(d - t) > jumpSize ? gPrev + tPrev : NaN };
       }
       tPrev = ti;
       gPrev = gi;
     }
-    return { d: depthAt(x - t1 * tx, y - t1 * ty), bg: NaN };
+    const cx = x - t1 * tx;
+    const cy = y - t1 * ty;
+    return { cx, cy, d: depthAt(cx, cy), bg: NaN };
+  };
+  // (the move from the edge picture: a point at depth d is at c + d E there and at c + d T here, so along the move a slope s spreads (1 + |T| s) / (1 + E·u s) to one;
+  // the steps across the slope one depth-map pixel apart, in picture pixels)
+  const tl = Math.hypot(tx, ty);
+  const ux = tl > 0 ? tx / tl : 0;
+  const uy = tl > 0 ? ty / tl : 0;
+  const el = ex * ux + ey * uy;
+  const px = Math.max(w / dw, h / dh);
+  const stretched = (cx, cy) => {
+    if (!(tl - el > 0)) return NaN;
+    const step = depthAt(cx + px * ux, cy + px * uy) - depthAt(cx - px * ux, cy - px * uy);
+    const s = step / (2 * px);
+    if (1 + tl * s <= STRETCH * Math.max(1e-3, 1 + el * s)) return NaN;
+    const far = depthAt(cx + STRETCH_SPAN * px * ux, cy + STRETCH_SPAN * px * uy);
+    const across = far - depthAt(cx - STRETCH_SPAN * px * ux, cy - STRETCH_SPAN * px * uy);
+    return across * (tl - el) >= STRETCH_GAP && step <= STRETCH_SOFT * across ? far : NaN;
+  };
+  return { find, stretched, ex, ey, jumpSize, job: { t: [tx, ty], e: [ex, ey], ref, t0, t1, n } };
+}
+
+export function uncoveredMask(w, h, depth, dw, dh, edge, total, ref, detail, range = depthRange(depth)) {
+  const { find, stretched, ex, ey, job } = search(w, h, depth, dw, dh, edge, total, ref, detail, range);
+  if (maskOnCard) {
+    // (on the graphics card, gpu/uncovered.js: the same search and tests; here if it fails)
+    try {
+      return maskOnCard({ w, h, depth, dw, dh, ...job });
+    } catch (e) {
+      console.warn('The uncovered places on the graphics card failed; finding them here', e);
+      maskOnCard = null;
+    }
+  }
+  const out = new Uint8Array(w * h);
+  const outside = (x, y) => x < -0.5 || y < -0.5 || x > w - 0.5 || y > h - 0.5;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const { cx, cy, d, bg } = find(x, y);
+      // (the point in the center view, and where the edge picture has it: either outside the picture is a part of the scene no view held)
+      if (bg === bg || outside(cx, cy) || outside(cx + d * ex, cy + d * ey) || !Number.isNaN(stretched(cx, cy))) out[y * w + x] = 1;
+    }
+  }
+  return out;
+}
+
+// Depth-aware filling: next to each area a near object uncovered (uncoveredMask's jumps and stretched slopes), the pixels that belong to the near object, marked 2 in a
+// copy of the mask, so the fill model paints the area from the background beside it instead of from the object's edge, which otherwise bleeds into the gap
+// (core/fillmodel.js fillPicture hides them from the model and keeps them as they are). Each area pixel's background is the depth just before the jump, or at the slope's
+// far end, and a pixel within `radius` of an area is the near object's when it is nearer than that background by more than a jump (a farther one is the
+// background's, as the slope's far side is). Areas at the picture's edge have
+// no near side. Returns the mask unchanged when nothing is marked.
+export function markNearSide(mask, w, h, depth, dw, dh, edge, total, ref, detail, range = depthRange(depth), radius = Math.max(6, Math.round(0.03 * Math.max(w, h)))) {
+  const { find, stretched, jumpSize } = search(w, h, depth, dw, dh, edge, total, ref, detail, range);
+  const background = (x, y) => {
+    const f = find(x, y);
+    return f.bg === f.bg ? f.bg : stretched(f.cx, f.cy);
   };
   // (outward from the areas, one ring at a time, each pixel taking the background of the area pixel that reached it first)
   const N = w * h;
@@ -268,7 +272,7 @@ export function markNearSide(mask, w, h, depth, dw, dh, edge, total, ref, detail
     const y = (i - x) / w;
     // (only area pixels at the area's border start the walk)
     if (!((x > 0 && !mask[i - 1]) || (x < w - 1 && !mask[i + 1]) || (y > 0 && !mask[i - w]) || (y < h - 1 && !mask[i + w]))) continue;
-    bg[i] = surface(x, y).bg;
+    bg[i] = background(x, y);
     if (bg[i] === bg[i]) ring.push(i);
   }
   const out = new Uint8Array(mask);
@@ -283,8 +287,7 @@ export function markNearSide(mask, w, h, depth, dw, dh, edge, total, ref, detail
         dist[j] = r;
         bg[j] = bg[i];
         const jx = j % w;
-        const s = surface(jx, (j - jx) / w);
-        if (Math.abs(s.d - bg[j]) > jumpSize) {
+        if (bg[j] - find(jx, (j - jx) / w).d > jumpSize) {
           out[j] = 2;
           marked++;
           // (the walk goes on through the near object only: past it, the background is context again)
