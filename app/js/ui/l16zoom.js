@@ -42,7 +42,7 @@ export function initL16Zoom({ $, state, showsCamera, canvas, engine, hideProgres
     }
     // The canvas shows the picture through its geometry (orientation, straighten, crop): G maps the picture's pixels (srcW x srcH) to the canvas's.
     const g = state.geom;
-    const G = g ? g.matrix : [1, 0, 0, 1, 0, 0];
+    const G = g ? g.canvasMatrix || g.matrix : [1, 0, 0, 1, 0, 0];
     const inv = g ? g.inverse : G;
     const srcW = g ? g.srcW : canvas.width;
     const srcH = g ? g.srcH : canvas.height;

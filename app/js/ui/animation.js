@@ -73,6 +73,21 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     $('scrub').value = 0;
   }
 
+  // Each frame's view for an animation request: its viewpoint, focus, aperture, Pivot depth and framing (main.js currentPivot and the pivot point's mark work from it).
+  function frameViewsOf(req) {
+    const a = req.args;
+    const slider = +$('pivot').value;
+    if (req.type !== 'frames') return a.alphas.map((alpha) => ({ u: a.u, v: a.v, alpha, aperture: a.aperture, pivot: slider, framing: null }));
+    return a.path.map((f, i) => ({ u: f.u, v: f.v, alpha: f.alpha ?? a.alpha, aperture: f.aperture ?? a.aperture, pivot: f.pivot ?? slider, framing: req.framing ? req.framing[i] : null }));
+  }
+
+  // The reach the animation's frames zoom to cover (main.js withPivotZoom): the live picture with the animation on zooms the same, so nothing jumps between the two.
+  function animationReach() {
+    if (!state.info) return 0;
+    const views = frameViewsOf(animationRequest());
+    return Math.max(0, ...views.map((f) => (pivotFor(f.u, f.v, f.alpha, f.aperture, f.pivot) || { reach: 0 }).reach));
+  }
+
   // Renders the animation frames unless they match the current settings.
   // Each frame's pivot, pan and zoom for an animation request (see ensureAnimation).
   function framePivotsOf(req) {
@@ -90,7 +105,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     const list = req.type === 'frames'
       ? a.path.map((f) => ({ u: f.u, v: f.v, alpha: f.alpha ?? a.alpha, aperture: f.aperture ?? a.aperture, dof: f.dof ?? a.dof, bokeh: f.bokeh ?? a.bokeh, masks: f.masks || null, color: f.color || null }))
       : a.alphas.map((alpha) => ({ u: a.u, v: a.v, alpha, aperture: a.aperture, dof: a.dof, bokeh: a.bokeh }));
-    return { list, pivots: framePivotsOf(req) };
+    return { list, pivots: framePivotsOf(req), views: frameViewsOf(req) };
   }
 
   // Animation > Preview > Resolution: the frames are made at a half, third or quarter of their size (a raw photo's by the preview worker set to that share of the
@@ -143,29 +158,43 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     // (a processed photo's frames made from the copy of its picture that the preview's size needs)
     const share = state.info && state.info.processed ? fit / div : fit;
     if (share < 1) req.args = { ...req.args, fit: share };
-    return { req, pivots, target, key: JSON.stringify([req.type, req.args, div]) };
+    return { req, pivots, views: frameViewsOf(req), target, key: JSON.stringify([req.type, req.args, div]) };
+  }
+
+  // What a frame is drawn with (main.js draw): its pivot, pan and zoom and its view, so it never takes the camera's or another frame's.
+  function frameDrawn(i) {
+    return state.framePivots ? { pivot: state.framePivots[i] || null, view: (state.frameViews && state.frameViews[i]) || null } : {};
   }
 
   // The frames' pivots worked out again (main.js loadViewEdges: where the lens edge is arrived after they were made), the frames' pictures kept.
   function refreshFramePivots() {
     if (!state.animKey || !state.framePivots) return;
-    const pivots = framePivotsOf(animationRequest());
+    const req = animationRequest();
+    const pivots = framePivotsOf(req);
     if (pivots.length !== state.framePivots.length) return;
     state.framePivots = pivots;
+    state.frameViews = frameViewsOf(req);
     state.frameScale = Math.min(3, Math.max(1, ...pivots.map((p) => (p && p.zoom) || 1)));
   }
 
   // Renders the animation's frames unless they match the current settings. `full`: at the frames' full size whatever the preview's Resolution (Export video).
   function ensureAnimation({ full = false } = {}) {
     const div = full ? 1 : previewDivisor();
-    const { req, pivots, target, key } = fittedRequest(div);
-    if (key === state.animKey) return state.animDone;
+    const { req, pivots, views, target, key } = fittedRequest(div);
+    // (the same frames: their pictures are kept, their pivots worked out again, as the pivot's settings are not part of the key; the depth map on show, say, had none)
+    if (key === state.animKey) {
+      state.framePivots = pivots;
+      state.frameViews = views;
+      state.frameScale = Math.min(3, Math.max(1, ...pivots.map((p) => (p && p.zoom) || 1)));
+      return state.animDone;
+    }
     // (a sharp picture or a fill for the live picture under way gives way to the frames)
     cancelSharp();
     cancelFrames(req.kind === 'frames' ? 'refocus' : 'frames');
     state.animKey = key;
     state.frames = new Array(req.type === 'frames' ? req.args.path.length : req.args.alphas.length);
     state.framePivots = pivots;
+    state.frameViews = views;
     // Zoomed frames are drawn into a canvas this much larger, so the zoom is
     // resampled once (straight to the screen) instead of blown up twice.
     state.frameScale = Math.min(3, Math.max(1, ...state.framePivots.map((p) => (p && p.zoom) || 1)));
@@ -194,7 +223,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
           showFrame(msg.index);
         } else if (state.showingFrames && !state.frames[state.index]) {
           // The frame at the playhead is still to come: show this one meanwhile, without moving the playhead to it.
-          if (!state.fullRes && !state.depthShown) draw(state.frames[msg.index]);
+          if (!state.fullRes && !state.depthShown) draw(state.frames[msg.index], undefined, frameDrawn(msg.index));
           updateFrameLabel();
         } else {
           updateFrameLabel();
@@ -225,7 +254,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     // (shown as it is: not enlarged to the video's size with the Upscaling method, which could be a model, for a picture that is gone a moment later)
     state.skipEnlarge = true;
     try {
-      draw(img);
+      draw(img, undefined, frameDrawn(i));
     } finally {
       state.skipEnlarge = false;
     }
@@ -296,7 +325,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
       onFrame: async (msg) => {
         if (state.frames[i] || state.fullRes || state.depthShown) return;
         // (drawn with its frame's pivot, pan and zoom: the camera's viewpoint is not the frame's)
-        draw(await previewFrame(msg, target), undefined, { pivot: plan.pivots[i] || null });
+        draw(await previewFrame(msg, target), undefined, { pivot: plan.pivots[i] || null, view: plan.views[i] });
       },
     });
     promise.catch(() => {}).finally(() => {
@@ -354,7 +383,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     state.drawFrame = i;
     // The time of the frame on show is the playhead's, so it stays there when the frames are dropped or the camera view comes back.
     state.keyTime = i / state.fps;
-    if (f && !state.fullRes && !state.depthShown) draw(f);
+    if (f && !state.fullRes && !state.depthShown) draw(f, undefined, frameDrawn(i));
     $('scrub').value = i;
     updateFrameLabel();
   }
@@ -397,7 +426,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
   // The preview's frames are all rendered for the animation as it is now (Render preview, or a play that rendered them).
   function previewRendered() {
     if (!state.animKey || !state.frames.length || !state.frames.every(Boolean)) return false;
-    return state.animKey === fittedRequest().key;
+    return state.animKey === fittedRequest(previewDivisor()).key;
   }
 
   // Play without a rendered preview: the playhead moves at the frame rate and each moment is shown the way the slider shows it (the live view for keyframes,
@@ -456,6 +485,8 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
 
   function showLiveFrame(i) {
     $('scrub').value = i;
+    // (a play moves the playhead as a drag does: the slow passes wait for it to stop)
+    state.lastSeek = performance.now();
     if (state.frames[i] && state.animKey) {
       state.showingFrames = true;
       state.index = i;
@@ -475,7 +506,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
 
   // Frames for the animation as it is now are still being rendered (Render preview, Export video): a play shows the ones made so far, and the render goes on.
   function previewRendering() {
-    return !!state.animKey && framesMissing() && state.frames.some(Boolean) && state.animKey === fittedRequest().key;
+    return !!state.animKey && framesMissing() && state.frames.some(Boolean) && state.animKey === fittedRequest(previewDivisor()).key;
   }
 
   function setPlaying(p) {
@@ -513,5 +544,5 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     state.showingFrames = false;
     updateFrameLabel();
   }
-  return { refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera };
+  return { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera };
 }

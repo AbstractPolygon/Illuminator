@@ -25,10 +25,14 @@ export function initStereo({ $, state, canDrag, engine, showProgress, backToCame
 
   // The live 3D picture in the chosen 3D type: an anaglyph, or both eyes
   // side by side (drawn by drawPair).
+  // Each eye is moved by its custom pivot's shift (as a saved 3D picture is, saveStereo), so the pivot's depth sits on the screen in both; the picture returned carries
+  // the zoom that hides the edges (`stereoPivot`, drawn with it: main.js renderCamera).
   async function stereoPreview(p) {
     const b = eyeOffset();
+    const eyes = [p.u - b, p.u + b];
+    const pivots = withPivotZoom(eyes.map((u) => pivotFor(u, p.v, p.alpha, eyeParams(p, u).aperture)));
     const imgs = [];
-    for (const u of [p.u - b, p.u + b]) {
+    for (const u of eyes) {
       const msg = await engine.request('view', eyeParams(p, u), { onProgress: showProgress });
       if (!msg || !(msg.pixels || msg.bitmap)) {
         for (const img of imgs) if (img.close) img.close();
@@ -40,20 +44,28 @@ export function initStereo({ $, state, canDrag, engine, showProgress, backToCame
     // since this runs on every baseline slider input.
     let L, R;
     try {
-      [L, R] = imgs.map((img) => {
-        if (img instanceof ImageData) return img;
+      [L, R] = imgs.map((img, i) => {
+        const shift = pivots[i] ? pivots[i].shift : [0, 0];
+        if (img instanceof ImageData && !shift[0] && !shift[1]) return img;
         const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
         const g = c.getContext('2d');
-        g.drawImage(img, 0, 0);
+        const [x, y] = [shift[0] * img.width, shift[1] * img.height];
+        if (img instanceof ImageData) {
+          const t = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+          t.getContext('2d').putImageData(img, 0, 0);
+          g.drawImage(t, x, y);
+        } else g.drawImage(img, x, y);
         return g.getImageData(0, 0, img.width, img.height);
       });
     } finally {
       for (const img of imgs) if (!(img instanceof ImageData) && img.close) img.close();
     }
     const mode = $('stereo-mode').value;
-    if (mode !== 'anaglyph') return { pair: [L, R], mode, width: L.width, height: L.height };
+    const stereoPivot = pivots[0] ? { shift: [0, 0], zoom: pivots[0].zoom } : null;
+    if (mode !== 'anaglyph') return { pair: [L, R], mode, width: L.width, height: L.height, stereoPivot };
     const out = new ImageData(new Uint8ClampedArray(R.data), R.width, R.height);
     for (let i = 0; i < out.data.length; i += 4) out.data[i] = 0.299 * L.data[i] + 0.587 * L.data[i + 1] + 0.114 * L.data[i + 2];
+    out.stereoPivot = stereoPivot;
     return out;
   }
 

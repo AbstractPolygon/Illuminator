@@ -512,11 +512,16 @@ function cancelSaves(photo) {
 
 // ---------------------------------------------------------------- drawing
 
-// `gen`: the open generation the picture was asked for in; a picture of the photo before is dropped. `pivot`: the pivot, pan and zoom of an animation frame drawn
-// while it plays or is scrubbed unrendered (ui/animation.js renderSingleFrame), used for this picture instead of the camera's.
-function draw(img, gen = openSeq.current(), { pivot } = {}) {
+// `gen`: the open generation the picture was asked for in; a picture of the photo before is dropped. What the picture was made at, kept with it (state.drawn), so its custom
+// pivot is worked out for it and not for the camera as it is by the time it arrives (a picture asked for while the playhead or the viewpoint kept moving):
+// `view` (liveView: a live or still picture's viewpoint, focus and aperture), or `pivot` (an animation frame's pivot, pan and zoom, with its `view`). A picture drawn
+// again (state.lastImage) keeps them, with the Pivot depth and the framing as they are now.
+function draw(img, gen = openSeq.current(), { pivot, view } = {}) {
   if (!img || openSeq.superseded(gen)) return;
-  state.drawnPivot = pivot !== undefined ? { pivot } : null;
+  if (pivot !== undefined) state.drawn = { pivot, view: view || null };
+  else if (view) state.drawn = { view };
+  else if (!(img === state.lastImage && state.drawn)) state.drawn = null;
+  else if (state.drawn.pivot === undefined) state.drawn = { view: { ...state.drawn.view, ...displayedPivot() } };
   clearBusy();
   processingStep(gen, 'drawn');
   state.enlarged = false;
@@ -537,7 +542,9 @@ function draw(img, gen = openSeq.current(), { pivot } = {}) {
     // (the Resolution sizes are through the crop too; they show the Photo Size ones)
     showResolutionSizes();
   }
-  state.geom = g ? { ...g, inverse: invert(k === 1 ? g.matrix : g.matrix.map((v) => v * k)), srcW: img.width, srcH: img.height } : null;
+  // (canvasMatrix: the picture to the canvas's pixels, drawn k times larger; the overlays and clicks go through it)
+  const canvasMatrix = k === 1 ? g && g.matrix : g && g.matrix.map((v) => v * k);
+  state.geom = g ? { ...g, canvasMatrix, inverse: invert(canvasMatrix), srcW: img.width, srcH: img.height } : null;
   if (g) drawGeometry(ctx, img, g, k);
   else if (img instanceof ImageData) ctx.putImageData(img, 0, 0);
   else ctx.drawImage(img, 0, 0);
@@ -850,12 +857,14 @@ let recoveryToken = 0;
 async function runRecovery(gen, token) {
   state.recoveryRunning = true;
   try {
-    const { promise } = engine.job('superRes', 'superres', { ...cameraParams({ live: true }), scale: +$('detail').value, passes: +$('still-passes').value, label: tr('processing') }, { onProgress: progressFor(gen) });
+    const params = cameraParams({ live: true });
+    const view = liveView(params, { still: true });
+    const { promise } = engine.job('superRes', 'superres', { ...params, scale: +$('detail').value, passes: +$('still-passes').value, label: tr('processing') }, { onProgress: progressFor(gen) });
     const msg = await promise;
     if (openSeq.superseded(gen) || token !== recoveryToken) return;
     hideProgress();
     if (msg && (msg.pixels || msg.bitmap) && showsCamera()) {
-      draw(toImageData(msg), gen);
+      draw(toImageData(msg), gen, { view });
       if (msg.gpuMs != null) showGpuTime(msg.gpuMs);
     }
   } catch (err) {
@@ -887,7 +896,8 @@ async function renderCamera({ final = false } = {}) {
       const img = await stereoPreview(cameraParams());
       if (openSeq.superseded(gen)) return;
       hideProgress();
-      if (img && showsCamera()) draw(img, gen);
+      // (each eye already moved by its pivot: drawn with the zoom only)
+      if (img && showsCamera()) draw(img, gen, { pivot: img.stereoPivot ?? null });
     } else {
       const draft = drag.on;
       // Detail recovery also rebuilds the picture itself (not just the full
@@ -898,6 +908,7 @@ async function renderCamera({ final = false } = {}) {
       const passes = +$('still-passes').value;
       const recovery = passes > 0 && !draft && state.info.hasRaw && +$('detail').value >= 1;
       let msg = null;
+      let view = null;
       if (recovery && final) {
         runRecovery(gen, recoveryToken);
         return;
@@ -905,18 +916,20 @@ async function renderCamera({ final = false } = {}) {
       if (!msg) {
         // While the slider or playhead is being moved and the main engine is busy, the second worker makes the quick view.
         const maker = seekSettled() ? engine : previewMirror.quick();
-        msg = await maker.request('view', { ...cameraParams({ live: true }), draft, deferNr: !draft && !final, final: final && !recovery, ...(levelWidths() ? { maxWidth: wantedWidth(draft) } : {}) }, {
+        const params = cameraParams({ live: true });
+        view = liveView(params);
+        msg = await maker.request('view', { ...params, draft, deferNr: !draft && !final, final: final && !recovery, ...(levelWidths() ? { maxWidth: wantedWidth(draft) } : {}) }, {
           quick: true,
           onProgress: progressFor(gen),
           // A picture before its noise reduction (a CPU step) is done: shown at once, replaced when the finished one arrives.
-          onFrame: (f) => { if (f.preview && f.bitmap && showsCamera()) draw(f.bitmap, gen); },
+          onFrame: (f) => { if (f.preview && f.bitmap && showsCamera()) draw(f.bitmap, gen, { view }); },
         });
       }
       // Another photo was opened while this rendered: its picture is not for the new one.
       if (openSeq.superseded(gen)) return;
       hideProgress();
       if (msg && (msg.pixels || msg.bitmap) && showsCamera()) {
-        draw(toImageData(msg), gen);
+        draw(toImageData(msg), gen, { view });
         if (draft) drag.drafted = true;
       }
       if (msg && msg.gpuMs != null) showGpuTime(msg.gpuMs);
@@ -1003,14 +1016,16 @@ async function runFill() {
   const gen = openSeq.current();
   const current = () => token === viewFill.token && !openSeq.superseded(gen) && fillWanted();
   try {
-    const msg = await engine.request('view', { ...cameraParams({ live: true }), final: true, holes: true, ...(levelWidths() ? { maxWidth: wantedWidth() } : {}) }, { onProgress: () => {} });
+    const params = cameraParams({ live: true });
+    const view = liveView(params);
+    const msg = await engine.request('view', { ...params, final: true, holes: true, ...(levelWidths() ? { maxWidth: wantedWidth() } : {}) }, { onProgress: () => {} });
     if (!current() || !msg || !(msg.pixels || msg.bitmap) || !hasHoles(msg.holes)) return;
     $('frame-label').textContent = tr('filling_with_ai');
     const img = toImageData(msg);
     const filled = await fillPicture(img, msg.holes);
     if (!(img instanceof ImageData) && img.close) img.close();
     if (!current()) return;
-    draw(filled, gen);
+    draw(filled, gen, { view });
   } catch (err) {
     // (the quick picture stays)
     console.warn('Fill with model failed', err);
@@ -1049,13 +1064,15 @@ async function runSharp() {
   const photo = state.current && state.current.photo;
   sharp.running = true;
   try {
-    const { promise } = engine.job('superRes', 'superres', { ...cameraParams({ live: true }), scale: SHARP_SCALE, passes: 0, label: tr('sharpening'), quiet: true }, { onProgress: (stage, p) => { if (sharp.token === token) $('frame-label').textContent = tr('sharpening_value', { value: Math.round((p ?? 0) * 100) }); } });
+    const params = cameraParams({ live: true });
+    const view = liveView(params, { still: true });
+    const { promise } = engine.job('superRes', 'superres', { ...params, scale: SHARP_SCALE, passes: 0, label: tr('sharpening'), quiet: true }, { onProgress: (stage, p) => { if (sharp.token === token) $('frame-label').textContent = tr('sharpening_value', { value: Math.round((p ?? 0) * 100) }); } });
     const msg = await promise;
     // A change since (or another photo) makes it stale.
     if (token === sharp.token && msg && (msg.pixels || msg.bitmap) && sharpWanted() && state.current && state.current.photo === photo) {
       const img = toImageData(msg);
       sharp.kept = sharpBaseKey();
-      draw(img);
+      draw(img, undefined, { view });
       $('frame-label').textContent = `${canvas.width}×${canvas.height}`;
     }
   } catch (err) {
@@ -1076,14 +1093,14 @@ function refresh() {
   else if (state.depthShown) {
     renderDepth();
     if (state.fullRes && !state.still) renderStill();
-  } else if (state.fullRes && state.still) draw(state.still);
+  } else if (state.fullRes && state.still) draw(state.still, undefined, { view: stillView() });
   else if (state.fullRes) renderStill();
   else if (state.showingFrames) showFrame(state.index);
   else renderCamera();
 }
 
 // animation: ui/animation.js
-const { refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a) });
+const { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a) });
 
 // ---------------------------------------------------------------- full resolution, depth
 
@@ -1150,7 +1167,7 @@ async function renderStill() {
         state.stillKept = false;
         state.lensStill = { img, scale };
         if (!state.depthShown) {
-          draw(img);
+          draw(img, undefined, { view: stillView() });
           showAtPhotoSize();
           $('frame-label').textContent = `${canvas.width}×${canvas.height}`;
         }
@@ -1163,7 +1180,7 @@ async function renderStill() {
     if (!state.still && !state.depthShown) {
       engine.job('superResPreview', 'preview', { ...(state.stillFrame || cameraParams()), scale, passes }).promise.then((pv) => {
         if (finished || openSeq.superseded(gen) || !pv || !(pv.pixels || pv.bitmap) || !state.fullRes || state.depthShown) return;
-        draw(toImageData(pv), gen);
+        draw(toImageData(pv), gen, { view: stillView() });
         showAtPhotoSize();
         $('frame-label').textContent = tr('width_height_preview', { width: canvas.width, height: canvas.height });
       }).catch(() => {});
@@ -1183,7 +1200,7 @@ async function renderStill() {
       setHook('stillRendered', { n: (hook('stillRendered')?.n || 0) + 1, kept: state.stillKept, keys: Object.keys(msg).join() }); // for tests: a full sensor picture arrived, and whether the worker kept it
       state.lensStill = { img: state.still, scale };
       if (!state.depthShown) {
-        draw(state.still);
+        draw(state.still, undefined, { view: stillView() });
         showAtPhotoSize();
         $('frame-label').textContent = `${canvas.width}×${canvas.height}`;
       }
@@ -1346,7 +1363,10 @@ async function renderAtPhotoSize() {
     canvas.height = big.height;
     ctx.putImageData(out, 0, 0);
     layoutCanvas();
-    if (state.geom) state.geom = { ...state.geom, inverse: invert(state.geom.matrix.map((v) => v * (big.width / w))) };
+    if (state.geom) {
+      const canvasMatrix = state.geom.canvasMatrix.map((v) => v * (big.width / w));
+      state.geom = { ...state.geom, canvasMatrix, inverse: invert(canvasMatrix) };
+    }
     state.enlarged = true;
     $('frame-label').textContent = `${canvas.width}×${canvas.height}`;
   } catch (err) {
@@ -1626,8 +1646,7 @@ function pivotPoint() {
 }
 // How far a spot is moved in the picture (picture fractions) from where the center view has it, at the viewpoint now. `alpha`: its depth; `beyond`: its depth in the
 // depth map, which moves it past the lens edge (spotMove).
-function parallaxOf(alpha, beyond = alpha) {
-  const p = cameraParams({ live: true });
+function parallaxOf(alpha, beyond = alpha, p = shownView()) {
   const [dx, dy] = spotMove(alpha, beyond, p.u, p.v, p.alpha, p.aperture);
   return [dx / state.info.width, dy / state.info.height];
 }
@@ -1682,21 +1701,25 @@ async function pickPivotFromClick(event) {
   // (marked at once, while the depth there is measured)
   state.pivotPending = [fx, fy];
   if (state.retouchUi) state.retouchUi.drawOverlay();
+  // (measured where the picture on show was made: an animation frame's viewpoint is not the camera's)
+  const shown = shownView();
   try {
-    const res = await engine.request('focusAt', { x, y, u: state.camera.u, v: state.camera.v, depth: false }, { onProgress: progressFor(gen) });
+    const res = await engine.request('focusAt', { x, y, u: shown.u, v: shown.v, depth: false }, { onProgress: progressFor(gen) });
     if (openSeq.superseded(gen)) return;
     // (a raw photo: the spot's depth in the depth map too, which moves it past the lens edge, and where that edge is)
     let beyond = null;
     if (res && typeof res.alpha === 'number' && state.info.hasRaw) {
-      const map = await engine.request('focusAt', { x, y, u: state.camera.u, v: state.camera.v, depth: true }, { onProgress: progressFor(gen) }).catch(() => null);
+      const map = await engine.request('focusAt', { x, y, u: shown.u, v: shown.v, depth: true }, { onProgress: progressFor(gen) }).catch(() => null);
       if (map && Number.isFinite(map.alpha)) beyond = map.alpha;
       await loadViewEdges();
       if (openSeq.superseded(gen)) return;
     }
     hideProgress();
     if (res && typeof res.alpha === 'number') {
-      const [dx, dy] = parallaxOf(res.alpha, beyond ?? res.alpha);
-      $('pivot-point').value = JSON.stringify({ x: +(fx - dx).toFixed(5), y: +(fy - dy).toFixed(5), alpha: +res.alpha.toFixed(4), ...(beyond !== null ? { beyond: +beyond.toFixed(4) } : {}) });
+      // (a processed picture's depth as measured, also past the focus range's ends)
+      const alpha = Number.isFinite(res.exact) ? res.exact : res.alpha;
+      const [dx, dy] = parallaxOf(alpha, beyond ?? alpha, shown);
+      $('pivot-point').value = JSON.stringify({ x: +(fx - dx).toFixed(5), y: +(fy - dy).toFixed(5), alpha: +alpha.toFixed(4), ...(beyond !== null ? { beyond: +beyond.toFixed(4) } : {}) });
       $('pivot').value = pivotSlider(res.alpha);
       showSliderValue($('pivot'));
       if (!$('pivot-on').checked) {
@@ -2248,12 +2271,14 @@ function setCropValues(c) {
 // slider's. Either is used only with Custom pivot on.
 function pivotFor(u, v, alpha, aperture, depth = null) {
   const keyed = Number.isFinite(depth);
-  if (!$('pivot-on').checked || !pivotAvailable() || state.depthShown) return null;
+  if (!$('pivot-on').checked || !pivotAvailable()) return null;
   const slider = keyed ? depth : +$('pivot').value;
-  const pivot = (1.6 * slider) / 100;
-  // (a spot picked on the picture, while Pivot depth is still its depth: kept still past the lens edge too, where it moves at its depth in the depth map)
+  // (a spot picked on the picture, while Pivot depth is still its depth: its depth as measured, not rounded to the slider's steps, and past the lens edge its depth in
+  // the depth map, where the picture moves by that)
   const picked = pivotPoint();
-  const beyond = picked && Number.isFinite(picked.beyond) && pivotSlider(picked.alpha) === Math.round(slider) ? picked.beyond : pivot;
+  const isPicked = !!picked && pivotSlider(picked.alpha) === Math.round(slider);
+  const pivot = isPicked ? picked.alpha : (1.6 * slider) / 100;
+  const beyond = isPicked && Number.isFinite(picked.beyond) ? picked.beyond : pivot;
   const { width: W, height: H } = state.info;
   const [dx, dy] = spotMove(pivot, beyond, u, v, alpha, aperture);
   // The zoom hides the edges for any viewpoint the animation or a drag can reach (out to Rotation's share of the lens radius), so it does not change with the viewpoint.
@@ -2278,21 +2303,57 @@ function parallaxPx(depth, alpha, aperture) {
   return -((lo + hi) / 2 + (depth / 1.6) * ((hi - lo) / 2)) * pxPerLambda;
 }
 
-// Zoom that hides the edges for every shift in `pivots`.
-function withPivotZoom(pivots) {
-  const reach = Math.max(0, ...pivots.map((p) => (p ? p.reach : 0)));
+// Zoom that hides the edges for every shift in `pivots` (and `least`, a reach to cover too: the animation's, ui/animation.js animationReach).
+function withPivotZoom(pivots, least = 0) {
+  const reach = Math.max(least, ...pivots.map((p) => (p ? p.reach : 0)));
   const zoom = state.info ? 1 + (2 * reach) / Math.min(state.info.width, state.info.height) : 1;
   return pivots.map((p) => (p ? { shift: p.shift, zoom } : null));
 }
 
+// The pivot, pan and zoom of the picture on show: an animation frame's own, or worked out for the view the picture was made at (draw's `view`), the camera's when the
+// picture says nothing. The depth map is drawn without a pivot (it is not seen from a viewpoint).
 function currentPivot() {
-  if (state.showingFrames && state.framePivots) return state.framePivots[state.drawFrame ?? state.index] || null;
-  // A still rendered from an animation frame keeps that frame's framing.
-  if (state.fullRes && state.stillFrame && state.framePivots) return state.framePivots[state.stillIndex] || null;
-  if (state.drawnPivot) return state.drawnPivot.pivot;
-  const p = cameraParams({ live: true });
-  const pivot = withPivotZoom([pivotFor(p.u, p.v, p.alpha, p.aperture)])[0];
-  return keyframesOn() ? combineMotion(pivot, liveFraming()) : pivot;
+  const d = state.drawn;
+  if (d && d.pivot !== undefined) return d.pivot;
+  if (!(d && d.view) && state.showingFrames && state.framePivots) return state.framePivots[state.drawFrame ?? state.index] || null;
+  const view = (d && d.view) || liveView();
+  const pivot = state.depthShown ? null : withPivotZoom([pivotFor(view.u, view.v, view.alpha, view.aperture, view.pivot)], view.reach)[0];
+  return view.framing ? combineMotion(pivot, view.framing) : pivot;
+}
+
+// What a picture is made at, for its pivot (currentPivot) and the pivot point's mark: the viewpoint, focus and aperture of `params` (cameraParams), with the Pivot depth and
+// the framing now (displayedPivot). `still`: a full sensor picture of a raw photo, which keeps to the views the sensor recorded (worker.js superRes takes a viewpoint past
+// the lens edge at the edge).
+function liveView(params = cameraParams({ live: true }), { still = false } = {}) {
+  let { u, v } = params;
+  if (still && state.info && state.info.hasRaw) [u, v] = withinEdge(u, v);
+  return { u, v, alpha: params.alpha, aperture: params.aperture, ...displayedPivot() };
+}
+// The Pivot depth and the framing as they are now, and the reach the zoom covers: with an animation on, all of its frames' (the live picture zooms as its frames do,
+// so the picture does not jump in size or slide between the two).
+function displayedPivot() {
+  return { pivot: +$('pivot').value, framing: keyframesOn() ? liveFraming() : null, reach: $('anim-on').checked ? animationReach() : 0 };
+}
+// A full sensor picture's view: the animation frame it was rendered from (Render > Full sensor on a frame), or the camera's; at the lens edge at most.
+function stillView() {
+  const frame = state.stillFrame && state.frameViews && state.frameViews[state.stillIndex];
+  if (!frame) return liveView(state.stillFrame || cameraParams(), { still: true });
+  const [u, v] = state.info && state.info.hasRaw ? withinEdge(frame.u, frame.v) : [frame.u, frame.v];
+  return { ...frame, u, v, reach: $('anim-on').checked ? animationReach() : 0 };
+}
+// (u, v) taken in to the lens edge, where a full sensor picture stops (worker.js splitView without `single`).
+function withinEdge(u, v) {
+  const e = state.viewEdges;
+  const len = Math.hypot(u, v);
+  if (!e || !state.info || e.photoId !== state.info.photoId || !(len > e.aperture)) return [u, v];
+  return [(u * e.aperture) / len, (v * e.aperture) / len];
+}
+// The view of the picture on show (for the pivot point's mark and Pick on picture).
+function shownView() {
+  const d = state.drawn;
+  if (d && d.view) return d.view;
+  if (state.showingFrames && state.frameViews) return state.frameViews[state.drawFrame ?? state.index] || liveView();
+  return liveView();
 }
 
 function geometrySettings() {
@@ -2630,7 +2691,7 @@ state.retouchUi = initRetouch({ $, state, canvas, engine, applySettingsSoon: (..
 // Show pivot point: a mark on the picked spot, where it is from the viewpoint now (it stays put while Pivot depth is the depth picked there).
 state.retouchUi.setOverlay({
   wanted: () => $('pivot-show').checked && pivotAvailable() && state.mode === 'camera' && !state.depthShown && !state.fullRes
-    && (!!state.pivotPending || ($('pivot-on').checked && !!pivotPoint() && pivotSlider(pivotPoint().alpha) === +$('pivot').value)),
+    && (!!state.pivotPending || ($('pivot-on').checked && !!pivotPoint() && pivotSlider(pivotPoint().alpha) === Math.round(shownView().pivot))),
   draw(g, line) {
     const { toCanvas } = state.retouchUi.tools;
     const p = pivotPoint();
@@ -2690,7 +2751,7 @@ initColorMixer({ $, applySettingsSoon: (...a) => applySettingsSoon(...a), schedu
 const { setPicking, pickWhiteBalance } = initWhiteBalancePicker({ state, canRender: (...a) => canRender(...a), $, canvas, viewPoint: (...a) => viewPoint(...a), engine, showSliderValue: (...a) => showSliderValue(...a), applySettings: (...a) => applySettings(...a), scheduleSave: (...a) => scheduleSave(...a), showError: (...a) => showError(...a) });
 
 // export: ui/export.js
-const { baseName, shownScale, showAtPhotoSize, savePhoto, showPhotoFormat, savePng, showVideoCodecs, readParams, showUpscaleControls, frameList, exportVideo } = initExport({ state, $, canvas, ctx, layoutCanvas: (...a) => layoutCanvas(...a), showsCamera: (...a) => showsCamera(...a), stereoShown, showNotice: (...a) => showNotice(...a), engine, cameraParams: (...a) => cameraParams(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), modelUpscaleParams: (...a) => modelUpscaleParams(...a), sharpenParams: (...a) => sharpenParams(...a), finishModelEnlargement: (...a) => finishModelEnlargement(...a), showError: (...a) => showError(...a), showSliderValue: (...a) => showSliderValue(...a), scheduleSave: (...a) => scheduleSave(...a), draw: (...a) => draw(...a), cropValues: (...a) => cropValues(...a), animationRequest: (...a) => animationRequest(...a), eyeOffset, eyeParams, ensureAnimation: (...a) => ensureAnimation(...a), showRenderedFrame: (...a) => showRenderedFrame(...a), endRenderedFrames: (...a) => endRenderedFrames(...a), drawGeometry: (...a) => drawGeometry(...a), stereoTag, ensureFullLevel: () => ensureFullLevel() });
+const { baseName, shownScale, showAtPhotoSize, savePhoto, showPhotoFormat, savePng, showVideoCodecs, readParams, showUpscaleControls, frameList, exportVideo } = initExport({ state, $, canvas, ctx, layoutCanvas: (...a) => layoutCanvas(...a), showsCamera: (...a) => showsCamera(...a), stereoShown, showNotice: (...a) => showNotice(...a), engine, cameraParams: (...a) => cameraParams(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), modelUpscaleParams: (...a) => modelUpscaleParams(...a), sharpenParams: (...a) => sharpenParams(...a), finishModelEnlargement: (...a) => finishModelEnlargement(...a), showError: (...a) => showError(...a), showSliderValue: (...a) => showSliderValue(...a), scheduleSave: (...a) => scheduleSave(...a), draw: (...a) => draw(...a), cropValues: (...a) => cropValues(...a), animationRequest: (...a) => animationRequest(...a), eyeOffset, eyeParams, ensureAnimation: (...a) => ensureAnimation(...a), showRenderedFrame: (...a) => showRenderedFrame(...a), endRenderedFrames: (...a) => endRenderedFrames(...a), drawGeometry: (...a) => drawGeometry(...a), stereoTag, ensureFullLevel: () => ensureFullLevel(), pivotFor: (...a) => pivotFor(...a) });
 const lenticular = initLenticular({ $, state, engine, cameraParams: (...a) => cameraParams(...a), eyeParams, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), cropValues: (...a) => cropValues(...a), drawGeometry: (...a) => drawGeometry(...a), animationPlan: (...a) => animationPlan(...a), invalidateAnimation: (...a) => invalidateAnimation(...a), showNotice: (...a) => showNotice(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), showError: (...a) => showError(...a), baseName, showSliderValue: (...a) => showSliderValue(...a) , scheduleSave: (...a) => scheduleSave(...a) });
 
 // camera import: ui/cameraimport.js

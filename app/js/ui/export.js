@@ -16,7 +16,7 @@ import { EXTRA } from '../extra.js';
 import { toImageData } from '../engine.js';
 import { tr } from '../i18n.js';
 
-export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame = () => {}, endRenderedFrames = () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag }) {
+export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame = () => {}, endRenderedFrames = () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag, pivotFor = () => null }) {
   function baseName() {
     return state.current ? state.current.name.replace(/\.[^.]+$/, '') : 'lytro';
   }
@@ -51,7 +51,10 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     canvas.height = big.height;
     ctx.drawImage(big, 0, 0);
     layoutCanvas();
-    if (state.geom) state.geom = { ...state.geom, inverse: invert(state.geom.matrix.map((v) => v * k)) };
+    if (state.geom) {
+      const canvasMatrix = (state.geom.canvasMatrix || state.geom.matrix).map((v) => v * k);
+      state.geom = { ...state.geom, canvasMatrix, inverse: invert(canvasMatrix) };
+    }
     state.enlarged = true;
   }
 
@@ -489,9 +492,11 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
 
   // The crop, rotation and this frame's pivot, pan and zoom, for frame i of
   // the animation (an image w x h), or null when there is nothing to apply.
-  function frameGeometry(i, w, h) {
+  // `eyeShift`: a 3D frame's eye, moved on from the frame's pivot shift by what its viewpoint needs to keep the pivot's depth still (stereoEyes).
+  function frameGeometry(i, w, h, eyeShift = null) {
+    const pivot = (state.framePivots && state.framePivots[i]) || null;
     const s = {
-      ...((state.framePivots && state.framePivots[i]) || null),
+      ...(pivot && eyeShift ? { ...pivot, shift: [pivot.shift[0] + eyeShift[0], pivot.shift[1] + eyeShift[1]] } : pivot),
       orientation: +$('orientation').value || 1,
       angle: +$('straighten').value,
       crop: cropValues(),
@@ -516,7 +521,16 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
   // [{ left, right }] of images (full sensor: JPEG blobs, as fullResFrames).
   async function stereoEyes(n, full) {
     const b = eyeOffset();
-    const list = frameList().slice(0, n).flatMap((f) => [eyeParams(f, f.u - b), eyeParams(f, f.u + b)]);
+    const frames = frameList().slice(0, n);
+    const list = frames.flatMap((f) => [eyeParams(f, f.u - b), eyeParams(f, f.u + b)]);
+    // (each eye's pivot shift less its frame's: the eye keeps the pivot's depth still, as a saved 3D picture does)
+    const views = state.frameViews || [];
+    const eyeShift = (f, i, e) => {
+      const view = views[i] || {};
+      const eye = pivotFor(e.u, e.v, e.alpha, e.aperture, view.pivot);
+      const center = pivotFor(f.u, f.v, f.alpha, f.aperture, view.pivot);
+      return eye && center ? [eye.shift[0] - center.shift[0], eye.shift[1] - center.shift[1]] : null;
+    };
     let shots;
     if (full) {
       shots = await fullResFrames(list.length, list);
@@ -532,7 +546,7 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
       await promise;
       if (shots.some((x) => !x)) throw new Error(tr('3d_rendering_was_stopped'));
     }
-    return Array.from({ length: list.length / 2 }, (_, i) => ({ left: shots[2 * i], right: shots[2 * i + 1] }));
+    return Array.from({ length: list.length / 2 }, (_, i) => ({ left: shots[2 * i], right: shots[2 * i + 1], shifts: [eyeShift(frames[i], i, list[2 * i]), eyeShift(frames[i], i, list[2 * i + 1])] }));
   }
 
   async function fullResFrames(n, list = frameList()) {
@@ -678,8 +692,8 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
           // (right eye first for cross-eyed) or as an anaglyph (red from the
           // left eye, green and blue from the right).
           const eyes = [await decode(stereo[i].left), await decode(stereo[i].right)];
-          const drawn = eyes.map((img) => {
-            const g = frameGeometry(i, img.width, img.height);
+          const drawn = eyes.map((img, e) => {
+            const g = frameGeometry(i, img.width, img.height, stereo[i].shifts[e]);
             eyeCtx.clearRect(0, 0, eye.width, eye.height);
             if (g) drawGeometry(eyeCtx, img, g, eye.width / g.width);
             else eyeCtx.drawImage(img, 0, 0, eye.width, eye.height);

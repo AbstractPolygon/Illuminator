@@ -1584,8 +1584,10 @@ function superResBaseKey(scale, passes, u, v, cs) {
 // that, and a moved viewpoint has no engine picture). Setting lytroEngine (on unless false) turns the engine picture off; engineBlur (on unless false) only its blur.
 function engineBase(aperture, dof, u, v) {
   if (aperture > 0 || state.settings.lytroEngine === false || !state.lf.rayWarpBytes || !state.lf.readModulation) return null;
+  // (the engine's picture is the center view: a moved viewpoint is made from the rays, so it moves as the live view does and a custom pivot holds)
+  if (u || v) return null;
   if (!(dof > 0)) return 'plain';
-  return state.gpu && !u && !v && state.settings.engineBlur !== false ? 'blur' : null;
+  return state.gpu && state.settings.engineBlur !== false ? 'blur' : null;
 }
 
 async function superResPreview({ id, job, alpha = 0, u = 0, v = 0, aperture = 0, dof = 0, bokeh, color = null, masks = null, scale, passes = 0 }) {
@@ -4198,14 +4200,17 @@ async function focusAt({ id, x, y, u = 0, v = 0, depth = false }) {
     const pp = state.pp;
     const clampX = (q) => Math.max(0, Math.min(pp.width - 1, q));
     const clampY = (q) => Math.max(0, Math.min(pp.height - 1, q));
-    let alpha = pp.focusAt(x, y);
+    // (`exact`: the depth not held to the focus range, which ends at the nearest and farthest 1% of the picture: Pick on picture keeps a spot there still too)
+    const [lo, hi] = pp.lambdaRange || [0, 0];
+    const exactAt = (px, py) => (pp.depth && hi > lo ? ((pp.lambdaAt(px, py) - (lo + hi) / 2) / ((hi - lo) / 2)) * 1.6 : pp.focusAt(px, py));
+    let exact = exactAt(x, y);
     if (pp.depth && (u || v)) {
       for (let k = 0; k < 2; k++) {
-        const l = pp.toLambda(alpha);
-        alpha = pp.focusAt(clampX(x + l * u * pp.pxPerLambda), clampY(y + l * v * pp.pxPerLambda));
+        const l = pp.toLambda(exact);
+        exact = exactAt(clampX(x + l * u * pp.pxPerLambda), clampY(y + l * v * pp.pxPerLambda));
       }
     }
-    return { alpha, confidence: 1 };
+    return { alpha: Math.max(-1.6, Math.min(1.6, exact)), exact, confidence: 1 };
   }
   requireRaw();
   // The click is a place on the finished picture, which has the lens correction applied; the depth map and the views are in the uncorrected frame, so the click is where the lens correction

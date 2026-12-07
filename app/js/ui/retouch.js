@@ -149,8 +149,14 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
   // ---------------------------------------------------------------- on the picture
   const srcW = () => (state.info && state.info.width) || canvas.width;
   const srcH = () => (state.info && state.info.height) || canvas.height;
-  const toCanvas = (fx, fy) => (state.geom ? applyMatrix(state.geom.matrix, fx * state.geom.srcW, fy * state.geom.srcH) : [fx * canvas.width, fy * canvas.height]);
-  const canvasScale = () => (state.geom ? Math.sqrt(Math.abs(state.geom.matrix[0] * state.geom.matrix[3] - state.geom.matrix[1] * state.geom.matrix[2])) || 1 : 1);
+  // (through the matrix to the canvas's pixels: the picture can be drawn larger than its geometry, an animation's zoomed frames, the Photo Size)
+  const canvasMatrix = () => state.geom.canvasMatrix || state.geom.matrix;
+  const toCanvas = (fx, fy) => (state.geom ? applyMatrix(canvasMatrix(), fx * state.geom.srcW, fy * state.geom.srcH) : [fx * canvas.width, fy * canvas.height]);
+  const canvasScale = () => {
+    if (!state.geom) return 1;
+    const m = canvasMatrix();
+    return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
+  };
 
   // The stroke being painted (picture fractions), shown until it is let go.
   let painting = null;
