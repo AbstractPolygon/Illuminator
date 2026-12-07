@@ -1,10 +1,8 @@
-# Keeps the optional upscaling models in models/ up to date with their source (see models/README.md): every week (and on demand) it checks the source
+# Keeps the optional upscaling models in models/ up to date with their source (see models/README.md): when run by hand, it checks the source
 # repository, and when a model changed it downloads and verifies it and opens a pull request, so new weights are looked at before they ship.
 name: Upscaling models
 
 on:
-  schedule:
-    - cron: '17 5 * * 1'
   workflow_dispatch:
 
 permissions:

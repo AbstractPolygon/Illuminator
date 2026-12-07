@@ -1,13 +1,10 @@
-# Runs the whole test suite, including the browser (GPU) tests, on every push and pull request. The installer workflow (desktop.yml) runs only on tags and by hand,
-# and skips the browser tests on purpose, so without this workflow nothing would run them on a normal commit.
+# Runs the whole test suite, including the browser (GPU) tests, only when started by hand (Actions → Run workflow), when the owner asks for it. Nothing else runs the
+# tests on GitHub: the desktop builds (desktop.yml) do not.
 # The browser tests render with Chromium's software WebGL (SwiftShader, flags set in test/helpers/playwright.mjs), so the runner needs no GPU.
 name: Tests
 
 on:
-  push:
-    # (not the branch that only carries test photos to test-photos-release.yml)
-    branches-ignore: [test-photos-upload]
-  pull_request:
+  # Only by hand (Actions → Run workflow): runs on every push used up the month's Actions minutes.
   workflow_dispatch:
 
 permissions:
