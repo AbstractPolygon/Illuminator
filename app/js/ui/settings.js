@@ -570,7 +570,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     }
   };
 
-  // Settings > Saving renders, and the same setting in Render Settings > Save to: ask each time, a chosen folder (kept), or (a browser) its downloads folder.
+  // Settings > Saving, and the same setting in Render Settings > Save to: ask each time, a chosen folder (kept), or (a browser) its downloads folder.
   async function showOutput() {
     await outputInit();
     {

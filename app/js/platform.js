@@ -280,7 +280,7 @@ export async function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-// ---- where renders are saved (Settings > Saving renders) ----------------------------------------------------------------------------------------------------------------
+// ---- where renders are saved (Settings > Saving) ----------------------------------------------------------------------------------------------------------------
 //
 // 'ask': where to save each picture or video is asked (the desktop app's save dialog; in a browser that can, its save picker); 'folder': every render goes to one
 // chosen folder, remembered (the desktop app keeps the folder in its settings, so the page can write only there; a browser keeps the folder's handle and asks for
@@ -392,7 +392,7 @@ async function writeToHandle(dir, blob, name) {
   return file.name;
 }
 
-// Saves a render (a picture, a video, a 3D image, a lenticular print) where Settings > Saving renders says. `batch` (the render queue): never asks; without a folder,
+// Saves a render (a picture, a video, a 3D image, a lenticular print) where Settings > Saving says. `batch` (the render queue): never asks; without a folder,
 // a browser uses its downloads folder and the desktop app wants a folder chosen. Returns where it went (a path or a name), or null when the person cancelled.
 export async function saveRender(blob, name, { batch = false } = {}) {
   if (downloadHook) return downloadHook(blob, name);

@@ -549,7 +549,7 @@ button.wide { display: block; width: 100%; }
 #about-dialog .credit-group:first-of-type { margin-top: 12px; }
 /* (the settings' groups sit together: no gap between them, and a line under the last) */
 #settings-dialog .model-group + .model-group { margin-top: -10px; }
-#settings-dialog .model-group:not(:has(+ .model-group)) { border-bottom: 1px solid var(--line); }
+#settings-dialog .model-group:not(:has(+ .model-group:not([hidden]))) { border-bottom: 1px solid var(--line); }
 :is(#about-dialog .credit-group, #settings-dialog .model-group) > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; border-radius: 4px; }
 :is(#about-dialog .credit-group, #settings-dialog .model-group) > summary::-webkit-details-marker { display: none; }
 :is(#about-dialog .credit-group, #settings-dialog .model-group) > summary::before { content: ''; flex: none; width: 6px; height: 6px; margin: 0 2px 0 1px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 0.12s; }

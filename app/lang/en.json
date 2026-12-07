@@ -1383,7 +1383,7 @@
  "saves_a_pitch_test_chart_to": "Saves a pitch test chart to print and view through the sheet; the band that flips evenly is the pitch",
  "saves_the_print_a_png_at": "Saves the print: a PNG at the printer's resolution, to print at 100% without scaling",
  "saves_to": "Saves to",
- "saving_renders": "Saving renders",
+ "saving": "Saving",
  "saving_the_picture": "Saving the picture",
  "saving_the_print": "Saving the print",
  "saving_value_value2_at_16_bits": "Saving {value}×{value2} at 16 bits",
