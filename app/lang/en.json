@@ -1244,7 +1244,6 @@
  "rating_flag_and_keywords_name": "Rating, flag and keywords: {name}",
  "rating_of_name": "Rating of {name}",
  "rating_star_value": "{rating} star{value}",
- "reach": "Reach",
  "reaching_it_through_its_disk_did": " Reaching it through its disk did not work: {reason}",
  "reading_calibration_data": "Reading calibration data…",
  "reading_file": "Reading file",
