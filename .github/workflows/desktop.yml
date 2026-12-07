@@ -1,7 +1,6 @@
 # Builds the desktop app installers on GitHub's machines: Windows
-# installers (.exe, x64 and ARM64), macOS disk images (.dmg, Apple Silicon and Intel) and
-# Linux packages (.AppImage and .deb, x64), plus the web version as a .zip
-# for any static web server.
+# installers (.exe, x64 and ARM64), one macOS disk image (.dmg, a universal app
+# for Apple Silicon and Intel) and a Linux .AppImage (x64).
 # Run it from the Actions tab (Build desktop apps → Run workflow): the
 # installers are attached to the run, under Artifacts. With "Publish a
 # release" ticked (or when a version tag such as v0.5.2 is pushed) they are
@@ -85,19 +84,22 @@ jobs:
             hdiutil detach "$mnt" > /dev/null
           done
 
-      - name: Run the macOS apps (Apple Silicon, and Intel under Rosetta)
+      - name: Run the macOS app (as Apple Silicon, and as Intel under Rosetta)
         if: matrix.name == 'macos'
         run: |
-          # Rosetta runs the Intel app on this Apple Silicon machine.
+          # Rosetta runs the app's Intel half on this Apple Silicon machine.
           softwareupdate --install-rosetta --agree-to-license > /dev/null 2>&1 || true
           for app in dist/mac*/*.app; do
             bin="$app/Contents/MacOS/$(defaults read "$(pwd)/$app/Contents/Info" CFBundleExecutable)"
             echo "== $app ($(lipo -archs "$bin"))"
-            # The app starts (its signature is accepted) and its command line answers.
-            "$bin" --cli controls > /tmp/controls.json
-            test -s /tmp/controls.json
-            # Its own USB library and IOKit route to the first generation camera load and work for its architecture.
-            ELECTRON_RUN_AS_NODE=1 "$bin" scripts/mac-app-check.cjs "$app/Contents/Resources/app.asar"
+            for cpu in arm64 x86_64; do
+              echo "-- $cpu"
+              # The app starts (its signature is accepted) and its command line answers.
+              arch -"$cpu" "$bin" --cli controls > /tmp/controls.json
+              test -s /tmp/controls.json
+              # Its USB library and IOKit route to the first generation camera load and work for that architecture.
+              ELECTRON_RUN_AS_NODE=1 arch -"$cpu" "$bin" scripts/mac-app-check.cjs "$app/Contents/Resources/app.asar"
+            done
           done
 
       - name: Version
@@ -113,38 +115,11 @@ jobs:
             dist/*.exe
             dist/*.dmg
             dist/*.AppImage
-            dist/*.deb
-          if-no-files-found: error
-
-  web:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-
-      - name: Build
-        run: |
-          name="Illuminator-$(node -p "require('./package.json').version")-web"
-          npm run build:web -- --out "dist/$name"
-          cd dist && zip -qr "$name.zip" "$name"
-
-      - name: Version
-        id: version
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Illuminator-${{ steps.version.outputs.version }}-web
-          retention-days: 7
-          path: dist/*.zip
           if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/v') || inputs.release
-    needs: [build, web]
+    needs: [build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -185,13 +160,12 @@ jobs:
           ## Downloads
 
           - **Windows:** \`Illuminator-${version}-win-x64.exe\` (Intel and AMD) or \`Illuminator-${version}-win-arm64.exe\` (ARM, such as Snapdragon)
-          - **macOS:** \`Illuminator-${version}-mac-arm64.dmg\` (Apple Silicon) or \`Illuminator-${version}-mac-x64.dmg\` (Intel)
-          - **Linux:** \`Illuminator-${version}-linux-amd64.deb\` (Debian, Ubuntu) or \`Illuminator-${version}-linux-x86_64.AppImage\` (other distributions)
-          - **Web:** \`Illuminator-${version}-web.zip\`, to unzip onto any static web server
+          - **macOS:** \`Illuminator-${version}-mac-universal.dmg\` (Apple Silicon and Intel)
+          - **Linux:** \`Illuminator-${version}-linux-x86_64.AppImage\`
 
           The installers are not code signed. On Windows, choose *More info → Run anyway* if SmartScreen warns. On macOS, open the app once; if macOS says it cannot check it, open System Settings → Privacy & Security and choose *Open Anyway*. On Linux, make the AppImage executable (\`chmod +x\`) before running it.
           NOTES
-          files=(dist/*.exe dist/*.dmg dist/*.AppImage dist/*.deb dist/*.zip)
+          files=(dist/*.exe dist/*.dmg dist/*.AppImage)
           # Run again for a version already released: replace its files and notes.
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber

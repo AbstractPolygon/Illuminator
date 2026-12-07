@@ -49,11 +49,11 @@
         {
           "target": "dmg",
           "arch": [
-            "arm64",
-            "x64"
+            "universal"
           ]
         }
-      ]
+      ],
+      "x64ArchFiles": "**/node_modules/koffi/build/koffi/darwin_*/koffi.node"
     },
     "win": {
       "target": [
@@ -70,12 +70,6 @@
       "target": [
         {
           "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "deb",
           "arch": [
             "x64"
           ]

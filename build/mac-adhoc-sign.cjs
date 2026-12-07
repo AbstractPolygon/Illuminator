@@ -9,6 +9,9 @@ const path = require('node:path');
 
 exports.default = async function adhocSign(context) {
   if (context.electronPlatformName !== 'darwin') return;
+  // The universal app is put together from an Intel and an Apple Silicon build (`<dir>-x64-temp`, `<dir>-arm64-temp`), whose files must stay byte for byte as built
+  // to be merged; the hook runs again on the merged app, which is the one signed.
+  if (/-temp$/.test(context.appOutDir)) return;
   const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`);
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' });
   execFileSync('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app], { stdio: 'inherit' });

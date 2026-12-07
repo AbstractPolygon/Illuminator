@@ -16,7 +16,7 @@ and secrets that only the project owner can create, so it is not set up. This is
 3. In the workflow, for the macOS jobs: the same `CSC_LINK` / `CSC_KEY_PASSWORD` from the Mac secrets, plus the three `APPLE_*` values, and `"notarize": true` under `build.mac` in `package.json`.
 
 ## Linux
-Nothing is needed; `.deb` and AppImage are not signed by convention.
+Nothing is needed; AppImages are not signed by convention.
 
 ## After it works
 Test an installer from a fresh download on a clean machine (SmartScreen and Gatekeeper behave differently with a file that came from a browser), then drop the "More info > Run anyway"

@@ -279,7 +279,7 @@ function registerIpc() {
 
 // A Linux AppImage is one file that does not put itself in the applications
 // menu. The first time it runs the user is asked whether to add it (and, ticked
-// by default, a desktop shortcut); .deb installs get their menu entry from the package.
+// by default, a desktop shortcut).
 async function offerLinuxMenuEntry() {
   const appImage = process.env.APPIMAGE;
   if (process.platform !== 'linux' || !appImage || settings.menuEntry) return;

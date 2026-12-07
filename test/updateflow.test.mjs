@@ -6,7 +6,7 @@ import { interpretRelease, fetchLatestRelease, RELEASE_DOWNLOAD_PREFIX, RELEASES
 
 const dl = (tag, name) => `${RELEASE_DOWNLOAD_PREFIX}${tag}/${name}`;
 const asset = (tag, name, size = 150e6) => ({ url: `https://api.github.com/repos/AbstractPolygon/Illuminator/releases/assets/1`, id: 1, name, content_type: 'application/octet-stream', state: 'uploaded', size, browser_download_url: dl(tag, name) });
-const NAMES = ['Illuminator-0.9.0-win-x64.exe', 'Illuminator-0.9.0-win-arm64.exe', 'Illuminator-0.9.0-mac-arm64.dmg', 'Illuminator-0.9.0-mac-x64.dmg', 'Illuminator-0.9.0-linux-amd64.deb', 'Illuminator-0.9.0-linux-x86_64.AppImage', 'latest.yml', 'Illuminator-0.9.0-win-x64.exe.blockmap'];
+const NAMES = ['Illuminator-0.9.0-win-x64.exe', 'Illuminator-0.9.0-win-arm64.exe', 'Illuminator-0.9.0-mac-universal.dmg', 'Illuminator-0.9.0-linux-x86_64.AppImage', 'latest.yml', 'Illuminator-0.9.0-win-x64.exe.blockmap'];
 const notes = fs.readFileSync(new URL('../docs/release-notes/0.5.96.md', import.meta.url), 'utf8');
 const release = (over = {}) => ({
   url: 'https://api.github.com/repos/AbstractPolygon/Illuminator/releases/1', tag_name: 'v0.9.0', name: 'Illuminator 0.9.0', draft: false, prerelease: false,
@@ -25,16 +25,18 @@ test('a newer release lists this platform and architecture only, with its news',
   assert.ok(r.news.every((n) => typeof n.text === 'string'));
 });
 
-test('Linux lists both packages; macOS arm64 picks the dmg', () => {
+test('Linux lists the AppImage; both kinds of Mac pick the one universal dmg', () => {
   const linux = interpretRelease(release(), opts({ os: 'linux', arch: 'x64' }));
-  assert.deepEqual(linux.files.map((f) => f.detail).sort(), ['.deb for Debian and Ubuntu', 'AppImage for other distributions']);
-  const mac = interpretRelease(release(), opts({ os: 'mac', arch: 'arm64' }));
-  assert.deepEqual(mac.files.map((f) => f.href.split('/').pop()), ['Illuminator-0.9.0-mac-arm64.dmg']);
+  assert.deepEqual(linux.files.map((f) => f.detail), ['AppImage for other distributions']);
+  for (const arch of ['arm64', 'x64', '']) {
+    const mac = interpretRelease(release(), opts({ os: 'mac', arch }));
+    assert.deepEqual(mac.files.map((f) => f.href.split('/').pop()), ['Illuminator-0.9.0-mac-universal.dmg'], arch);
+  }
 });
 
 test('an unknown platform and architecture lists every build, none marked as this computer', () => {
   const r = interpretRelease(release(), opts());
-  assert.equal(r.files.length, 6);
+  assert.equal(r.files.length, 4);
   assert.ok(r.files.every((f) => !f.mine));
 });
 
@@ -59,7 +61,7 @@ test('a newer release with no assets, or none for this computer, is "nofiles"', 
   assert.equal(interpretRelease(release({ assets: [] }), opts({ os: 'win', arch: 'x64' })).status, 'nofiles');
   assert.equal(interpretRelease(release({ assets: undefined }), opts({ os: 'win' })).status, 'nofiles');
   assert.equal(interpretRelease(release({ assets: 'x' }), opts({ os: 'win' })).status, 'nofiles');
-  assert.equal(interpretRelease(release({ assets: [asset('v0.9.0', 'Illuminator-0.9.0-mac-x64.dmg')] }), opts({ os: 'win', arch: 'x64' })).status, 'nofiles');
+  assert.equal(interpretRelease(release({ assets: [asset('v0.9.0', 'Illuminator-0.9.0-mac-universal.dmg')] }), opts({ os: 'win', arch: 'x64' })).status, 'nofiles');
 });
 
 test('hostile assets are skipped or never linked', () => {

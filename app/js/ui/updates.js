@@ -37,9 +37,8 @@ const RELEASES_API = 'https://api.github.com/repos/AbstractPolygon/Illuminator/r
 const BUILDS = [
   { re: /-win-x64\.exe$/, os: 'win', arch: 'x64', name: tr('windows'), detail: tr('intel_and_amd') },
   { re: /-win-arm64\.exe$/, os: 'win', arch: 'arm64', name: tr('windows'), detail: tr('arm_such_as_snapdragon') },
-  { re: /-mac-arm64\.dmg$/, os: 'mac', arch: 'arm64', name: 'macOS', detail: tr('apple_silicon') },
-  { re: /-mac-x64\.dmg$/, os: 'mac', arch: 'x64', name: 'macOS', detail: tr('intel') },
-  { re: /-linux-amd64\.deb$/, os: 'linux', arch: 'x64', name: tr('linux'), detail: tr('deb_for_debian_and_ubuntu') },
+  // (one macOS app for both kinds of Mac: no architecture of its own)
+  { re: /-mac-universal\.dmg$/, os: 'mac', arch: '', name: 'macOS', detail: tr('apple_silicon_and_intel') },
   { re: /-linux-x86_64\.AppImage$/, os: 'linux', arch: 'x64', name: tr('linux'), detail: tr('appimage_for_other_distributions') },
 ];
 
@@ -50,7 +49,7 @@ const VERSION_TAG = /^v?\d+(\.\d+){0,3}$/;
 // What the latest-release answer (the parsed JSON of GitHub's releases/latest) means for this computer: { status, latest, files, news }.
 // status is 'invalid' (not a usable release: a draft, a prerelease, a tag that is not a version), 'uptodate', 'nofiles' (newer, but nothing for this computer is attached yet)
 // or 'available'. Each file is { name, os, arch, detail, href, size, mine } with `href` always a release download link (downloadHref) and `mine` for this platform.
-// `os` is 'win', 'mac', 'linux' or '' (not known: every platform is listed), `arch` 'x64', 'arm64' or '' (not known).
+// `os` is 'win', 'mac', 'linux' or '' (not known: every platform is listed), `arch` 'x64', 'arm64' or '' (not known; for a file, one that runs on both).
 // `prefix` and `page`: the release address of a build whose releases are elsewhere (app/js/extra.js `updates`).
 export function interpretRelease(release, { os = '', arch = '', current = VERSION, prefix = RELEASE_DOWNLOAD_PREFIX, page = RELEASES_PAGE } = {}) {
   const none = { status: 'invalid', latest: '', files: [], news: [] };
@@ -63,7 +62,7 @@ export function interpretRelease(release, { os = '', arch = '', current = VERSIO
   const files = assets
     .map((a) => ({ a, b: a && typeof a.name === 'string' ? BUILDS.find((b) => b.re.test(a.name)) : null }))
     // Only this computer's platform and this app's architecture (all of them when they cannot be told: an app built before the architecture was passed on).
-    .filter((x) => x.b && (!os || x.b.os === os) && (!arch || x.b.arch === arch))
+    .filter((x) => x.b && (!os || x.b.os === os) && (!arch || !x.b.arch || x.b.arch === arch))
     .map(({ a, b }) => ({
       name: b.name, os: b.os, arch: b.arch, detail: b.detail, mine: b.os === os,
       href: downloadHref(a.browser_download_url, prefix, page),
@@ -156,7 +155,7 @@ export function initUpdates({ showNotice, $ }) {
       const li = document.createElement('li');
       if (f.mine) li.className = 'mine';
       const name = Object.assign(document.createElement('span'), { className: 'name', textContent: f.name });
-      const detail = Object.assign(document.createElement('span'), { className: 'size', textContent: `${f.arch} · ${f.detail}` });
+      const detail = Object.assign(document.createElement('span'), { className: 'size', textContent: [f.arch, f.detail].filter(Boolean).join(' · ') });
       const spacer = Object.assign(document.createElement('span'), { className: 'spacer' });
       li.append(name, detail);
       const button = Object.assign(document.createElement('a'), { className: 'download-btn', href: f.href, target: '_blank', rel: 'noopener', textContent: tr('download_value_mb', { value: Math.round(f.size / 1e6) }) });

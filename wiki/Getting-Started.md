@@ -5,8 +5,8 @@
 **Desktop app.** Download an installer from [Releases](https://github.com/AbstractPolygon/Illuminator/releases/latest):
 
 - **Windows:** the `-x64.exe` for most PCs (Intel and AMD), the `-arm64.exe` for ARM PCs (such as Snapdragon). It installs into Program Files, adds Illuminator to the Start menu, and the installer's last page has an **Add Illuminator to the desktop** checkbox (ticked by default) next to *Run Illuminator*.
-- **macOS:** the `-arm64.dmg` for Apple Silicon, the `-x64.dmg` for Intel. The app has no Developer ID signature, so the first time macOS may say it cannot check it: open System Settings → Privacy & Security and choose *Open Anyway*. If a copy downloaded before 0.6.4 says it is damaged, run `xattr -cr /Applications/Illuminator.app` in Terminal, or install 0.6.4 or later.
-- **Linux:** the `.deb` for Debian and Ubuntu (`sudo apt install ./Illuminator-*.deb`), or the `.AppImage` for other distributions (`chmod +x` it, then run it). The `.deb` adds Illuminator to the applications menu. The first time an AppImage runs it asks whether to add itself to the applications menu, with an **Add to desktop** checkbox (ticked by default); it only writes into your home folder.
+- **macOS:** the `.dmg`, one app for both Apple Silicon and Intel Macs. The app has no Developer ID signature, so the first time macOS may say it cannot check it: open System Settings → Privacy & Security and choose *Open Anyway*. If a copy downloaded before 0.6.4 says it is damaged, run `xattr -cr /Applications/Illuminator.app` in Terminal, or install 0.6.4 or later.
+- **Linux:** the `.AppImage` (`chmod +x` it, then run it). The first time it runs it asks whether to add itself to the applications menu, with an **Add to desktop** checkbox (ticked by default); it only writes into your home folder.
 
 Or run it from source (Node.js 20 or newer):
 
@@ -19,7 +19,7 @@ npm start
 
 `npm run dist` builds an installer for your system (Windows, macOS, Linux).
 
-**Browser.** Each release also has the web version, `Illuminator-<version>-web.zip`: unzip it and upload what is inside to any web server (served over HTTPS). Or serve the `app` folder of the source; nothing to install for the people who use it.
+**Browser.** Serve the `app` folder of the source from any web server (over HTTPS); nothing to install for the people who use it.
 
 ```
 npm run web            # http://localhost:8080
