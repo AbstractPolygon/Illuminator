@@ -1,4 +1,4 @@
-// Joining a Wi-Fi network from the desktop app, for the first generation camera's network (electron/lytro-wifi.cjs): the nearby networks, and joining
+// Joining a Wi-Fi network from the desktop app, for a Lytro camera's network (electron/lytro-wifi.cjs): the nearby networks, and joining
 // one with its password, through each system's own Wi-Fi tool, run without a shell:
 //   Windows  netsh wlan (show networks; a WPA2 profile written to a temporary file, added, then connect)
 //   macOS    system_profiler SPAirPortDataType -json (the networks it sees), networksetup -setairportnetwork <device> <name> <password>

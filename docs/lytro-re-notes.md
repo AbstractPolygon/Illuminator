@@ -1062,3 +1062,21 @@ Open: the exact function of s3 (the four curves from `InitializeToneAdjustCurves
 depth scored MAE 2.82 (fitted 2.64), gradient ratio 0.838, with the far background (woodpile, boxes; lambda about -3) soft and latticed. Replaying the post-splat stages on the dumped splat (detail =
 mean |x - gauss2(x)|): splat 0.0083, fillHoles 0.0083, engine bank 0.0073, EdgeArtifactReduction 0.0073, lattice notch (removeLatticeByTiles + removePeriodicPatternRepeatedly) 0.0045. The notch is not an
 engine stage. Without it: MAE 1.23 (fitted 0.82), gradient ratio 0.956; the app's own measured depth gives the same picture to within 0.02 MAE. The Lattice filter is now off by default.
+
+## ILLUM over Wi-Fi (camera software 2.0, 2026-12-08)
+From the ILLUM's firmware update (`ILLUM-update-2.0.0 (42)-u.lfu`: a zip with `stage2/system_unsparse.img`, an ext4 image read with `debugfs rdump`), its remote command server
+(`/system/lib/liblytro-wifi-remote-cdb-server-1.0.so` and `liblytro-wifi-remote-cdb-bridge-1.0.so`) and `/system/lytro/settings/defaultSettings.json`:
+- Network: SSID `lytro.ILLUM.<serial>` (WiFi.AP.SSIDPrefix), 5 GHz by default (Use5GHZ), the camera at 192.168.43.1, mDNS `_lytro._tcp` on port 5678.
+- Ports: command bridges on 5678 and 5679 (base port + i), the notification bridge on 5677 (base - 1), as the first generation camera.
+- Framing: the first generation's 28 byte header (sync 0xFAAA55AF, length, flags: 1 = the camera sends data, 0 = data follows the header), then the 16 byte command block;
+  the answer echoes the header with flags | 2 and the real data length. Errors are only logged: an answer always comes.
+- Commands (byte 0, then the kind in byte 2): C0 command, C1 create, C2 open (0 information, 1 file, 2 picture list, 3 folder*, 4 sha1*, 5 batch, 6 calibration*, 7 compressed raw*,
+  8 crash logs*, 9 view parameters*), C3 close, C4 read, C5 write (unsupported), C6 query (0 size, 3 time, 4 ready, 6 battery float, 8 protocol version = 1). (* does nothing.)
+- C4 reads by offset (bytes 3..6), as over USB; the request's length field is the number of bytes wanted.
+- The picture list is the first generation's layout (128 byte records); each picture's id is `sha1-` and 40 hex digits; starred, focus and rotation are 0.
+- Files by path are mapped into an empty folder: the .LFR files are not served. A picture's parts come through a batch (C2 00 05): per part its 45 character id and the part's kind as an
+  ASCII digit (1 raw sensor rows, 2 the frame metadata as JSON, 5 a JPEG thumbnail, 6 a refocus stack LFP, 7 a compressed raw (LFC 2.0), 8 view parameters), answered by a uint32
+  size per part, then the parts one after another. The app builds an .LFP from parts 1, 2 and 5 (electron/camera.cjs downloadIllumWifiPicture), with the camera's serial number
+  as the private metadata; built that way from a real ILLUM file's raw data and metadata it decodes to the same picture as the file.
+- Information (C2 00 00): model name at 0 (256 bytes), serial at 256, "version ..." at 384, "visible version ..." at 512 (128 bytes each), as the first generation's hardware info.
+- Not checked on a camera yet.

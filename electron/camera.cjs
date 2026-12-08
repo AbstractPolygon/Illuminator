@@ -9,10 +9,11 @@
 //     Lytro's own power tools used (the ILLUM runs Android; USB vendor
 //     0x24CF is in its adb_usb.ini); needs adb installed; kind 'adb'.
 //   - over Wi-Fi (lytro-wifi.cjs), once the computer has joined the
-//     camera's network and the person asked to connect: the first generation
-//     camera's protocol (connectWifiAuto; kind 'lytro', like the camera on
-//     USB), tried on the ILLUM too, which may speak it; failing that, Android
-//     debugging over the network where the camera offers it (kind 'adb').
+//     camera's network and the person asked to connect: the command protocol
+//     both cameras speak over Wi-Fi (connectWifiAuto; kind 'lytro', like the
+//     camera on USB; the ILLUM's differences are in lytro-protocol.cjs);
+//     failing that, Android debugging over the network where the camera
+//     offers it (kind 'adb').
 
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -338,12 +339,22 @@ function usbDiagnostics() {
   return usbLog.join('\n');
 }
 
-// ---------------------------------------------------------------- the first generation camera over Wi-Fi
+// ---------------------------------------------------------------- Lytro cameras over Wi-Fi
 // Connected on request (the person joins the camera's network first), kept until disconnected or until the camera stops answering:
 // id -> { entry, close, timer }. The camera turns its Wi-Fi off after a while without requests, so an idle connection asks for the hardware
 // info now and then, as lytroctrl does (keep_alive, every 30 seconds).
 const wifiCameras = new Map();
 const WIFI_KEEP_ALIVE_MS = 30000;
+// The ILLUM's network hands out addresses from 192.168.43.1 (its firmware's settings, WiFi.MDNS.Wlan0IPAddress).
+const ILLUM_WIFI_HOST = '192.168.43.1';
+// Reads by offset, a part at a time, from an ILLUM over Wi-Fi: larger parts than over USB (a picture's raw part is about 52 MB).
+const ILLUM_WIFI_PACKET = 512 * 1024;
+
+// Whether the camera reached over Wi-Fi is an ILLUM: its information names the model, or it is at the ILLUM's address.
+function isIllumWifi(info, host) {
+  const text = info ? [info.vendor, info.build, info.version].join(' ') : '';
+  return /illum/i.test(text) || host === ILLUM_WIFI_HOST;
+}
 
 async function connectWifi({ host = lytroWifi.DEFAULT_HOST, port = lytroWifi.DEFAULT_PORT, connect = lytroWifi.connect, keepAliveMs = WIFI_KEEP_ALIVE_MS, connectTimeoutMs } = {}) {
   const id = `lytro:wifi:${host}`;
@@ -353,17 +364,21 @@ async function connectWifi({ host = lytroWifi.DEFAULT_HOST, port = lytroWifi.DEF
   try {
     const info = await opened.camera.hardwareInfo();
     log(`wifi hardware info: ${JSON.stringify(info)}`);
+    const illum = isIllumWifi(info, host);
+    // (the ILLUM reads a loaded item by offset, as over USB)
+    if (illum) Object.assign(opened.camera.t, { sequential: false, packet: ILLUM_WIFI_PACKET });
     const pictures = await opened.camera.pictureList();
     log(`wifi: ${pictures.length} pictures`);
     const entry = {
       id,
       kind: 'lytro',
-      label: tr('lytro_camera_value_wi_fi', { value: info.serial ? ` ${info.serial}` : '' }),
+      label: tr(illum ? 'lytro_illum_value_wi_fi' : 'lytro_camera_value_wi_fi', { value: info.serial ? ` ${info.serial}` : '' }),
       info,
       product: opened.product,
       camera: opened.camera,
       pictures,
       wifi: true,
+      illum,
       files: pictures.map((p) => ({ id: p.id, name: p.name, folder: p.folder, size: 0 })),
     };
     const held = { entry, close: opened.close, timer: null };
@@ -687,12 +702,14 @@ function thumbnailPicture(data) {
 
 // An LFP file from the parts a first generation camera hands out for a picture: RAW (sensor data), TXT (metadata, JSON) and 128 (thumbnail, optional).
 // The TXT file is { master: { picture: { frameArray: [{ frame: { metadata, privateMetadata } }] } }, compressedFrame, debug }: the frame's metadata is inside `master`.
-async function assembleLfp({ raw, txt, thumb = null }) {
+async function assembleLfp({ raw, txt, thumb = null, privateMetadata: privateOverride = null, tightRows = false }) {
   const lfp = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'js', 'core', 'lfp.js')).href);
   const parsed = JSON.parse(txt.toString('utf8').replace(/\0+$/, ''));
   const inner = parsed.master && parsed.master.picture && parsed.master.picture.frameArray && parsed.master.picture.frameArray[0] && parsed.master.picture.frameArray[0].frame;
   const metadata = inner && inner.metadata ? inner.metadata : parsed.metadata || parsed;
-  const privateMetadata = (inner && inner.privateMetadata) || parsed.privateMetadata || parsed.private || {};
+  const found = (inner && inner.privateMetadata) || parsed.privateMetadata || parsed.private || null;
+  const privateMetadata = found || privateOverride || {};
+  if (tightRows) raw = tightRaw(raw, metadata);
   const metaBytes = lfp.encodeJson(metadata);
   const privBytes = lfp.encodeJson(privateMetadata);
   const rawBytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.length);
@@ -715,7 +732,8 @@ async function assembleLfp({ raw, txt, thumb = null }) {
   ];
   if (picture) {
     const thumbBytes = new Uint8Array(picture.bytes.buffer, picture.bytes.byteOffset, picture.bytes.length);
-    toc.thumbnailArray = [{ imageRef: await lfp.refFor(thumbBytes), width: picture.width, height: picture.height, representation: picture.mime === 'image/png' ? 'png' : 'jpeg' }];
+    const [tw, th] = (picture.mime === 'image/jpeg' && jpegSize(picture.bytes)) || [picture.width, picture.height];
+    toc.thumbnailArray = [{ imageRef: await lfp.refFor(thumbBytes), width: tw, height: th, representation: picture.mime === 'image/png' ? 'png' : 'jpeg' }];
     sections.push({ type: 'LFC', data: thumbBytes });
   }
   sections.push({ type: 'LFM', data: lfp.encodeJson(toc) });
@@ -736,10 +754,11 @@ async function lytroThumbnail(entry, fileId) {
   const key = `${entry.id}/${fileId}`;
   if (thumbnailCache.has(key)) return thumbnailCache.get(key);
   const pic = entry.pictures.find((p) => p.id === fileId);
-  if (!pic || entry.product !== lytroUsb.FIRST_GENERATION_PRODUCT) return null;
+  if (!pic || (entry.product !== lytroUsb.FIRST_GENERATION_PRODUCT && !entry.illum)) return null;
   try {
     const result = await withCamera(entry, async () => {
-      const data = await entry.camera.download('file', LytroCamera.pathOf(pic, '128'));
+      // (the ILLUM over Wi-Fi hands out a JPEG of the picture)
+      const data = entry.illum ? (await entry.camera.batch([{ id: pic.id, part: 'thumbnail' }]))[0] : await entry.camera.download('file', LytroCamera.pathOf(pic, '128'));
       const t = thumbnailPicture(data);
       if (!t) {
         log(`thumbnail of ${pic.name} is in a form not understood: ${data.length} bytes, starting ${Buffer.from(data.subarray(0, 16)).toString('hex')}`);
@@ -768,6 +787,7 @@ async function downloadLytroPicture(entry, file) {
 }
 
 async function downloadLytroPictureNow(entry, file, pic, cam) {
+  if (entry.illum) return downloadIllumWifiPicture(entry, pic, cam);
   const firstGeneration = entry.product === lytroUsb.FIRST_GENERATION_PRODUCT;
   // (over Wi-Fi the camera may be an ILLUM speaking the same protocol: its single .LFR file is tried first, as on USB)
   if (!firstGeneration || entry.wifi) {
@@ -781,6 +801,48 @@ async function downloadLytroPictureNow(entry, file, pic, cam) {
   const txt = await cam.download('file', LytroCamera.pathOf(pic, 'TXT'));
   const thumb = await cam.download('file', LytroCamera.pathOf(pic, '128')).catch(() => null);
   return { name: `${pic.folder}_${pic.name}.lfp`, data: await assembleLfp({ raw, txt, thumb }) };
+}
+
+// A picture off an ILLUM over Wi-Fi: its raw part, metadata and thumbnail in one batch, put together as a .LFP (the ILLUM does not hand out its
+// .LFR files over Wi-Fi). The camera's serial number goes in the private metadata, where the app looks for the camera's calibration.
+async function downloadIllumWifiPicture(entry, pic, cam) {
+  const [raw, meta, thumb] = await cam.batch([{ id: pic.id, part: 'raw' }, { id: pic.id, part: 'metadata' }, { id: pic.id, part: 'thumbnail' }]);
+  log(`ILLUM picture ${pic.name}: raw ${raw.length} bytes, metadata ${meta.length} bytes, thumbnail ${thumb.length} bytes; metadata starts ${JSON.stringify(meta.subarray(0, 80).toString('latin1'))}`);
+  if (!raw.length) throw new Error(tr('the_camera_has_no_value', { value: `${pic.name} (raw)` }));
+  if (!meta.length) throw new Error(tr('the_camera_has_no_value', { value: `${pic.name} (metadata)` }));
+  const serial = entry.info && entry.info.serial;
+  const data = await assembleLfp({ raw, txt: meta, thumb: thumb.length ? thumb : null, privateMetadata: serial ? { camera: { serialNumber: serial } } : null, tightRows: true });
+  return { name: `${pic.folder}_${pic.name}.lfp`, data };
+}
+
+// The size of a JPEG, from its first frame header: [width, height] or null.
+function jpegSize(b) {
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) return null;
+    const marker = b[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
+// The raw part with rows as long as the metadata says (width x bits per pixel), when the camera hands rows out padded to a longer stride.
+function tightRaw(raw, metadata) {
+  const image = metadata && metadata.image;
+  const w = image && +image.width;
+  const h = image && +image.height;
+  // (the ILLUM's metadata has it at image.pixelPacking, the first generation's under image.rawDetails)
+  const packing = image && (image.pixelPacking || (image.rawDetails && image.rawDetails.pixelPacking));
+  const bits = packing && +packing.bitsPerPixel;
+  if (!w || !h || !bits) return raw;
+  const row = Math.ceil((w * bits) / 8);
+  if (raw.length === row * h || raw.length % h) return raw;
+  const stride = raw.length / h;
+  if (stride < row) return raw;
+  log(`raw rows are ${stride} bytes apart, ${row} used: repacked`);
+  const out = Buffer.alloc(row * h);
+  for (let y = 0; y < h; y++) raw.copy(out, y * row, y * stride, y * stride + row);
+  return out;
 }
 
 // A copy through a temporary .part file; pipeline closes both streams on any error, and the .part file is removed then.
@@ -886,4 +948,4 @@ async function fileReader(file) {
   };
 }
 
-module.exports = { connectWifi, connectWifiAuto, wifiCandidates, probeWifi, adbConnectWifi, WIFI_PROBE_PORTS, disconnectWifi, safeSerial, cameraFolder, lytroThumbnail, thumbnailPicture, decodeRawThumbnail, pullUsbCalibration, pullDriveCalibration, driveInfo, pullAdbCalibration, usbProblems, usbDiagnostics, assembleLfp, LYTRO_USB_VENDOR, isLytroUsb, listCameras, importFiles, scanVolume, volumeRoots, parseLsLong, fileReader, LIGHT_FIELD };
+module.exports = { isIllumWifi, tightRaw, jpegSize, connectWifi, connectWifiAuto, wifiCandidates, probeWifi, adbConnectWifi, WIFI_PROBE_PORTS, disconnectWifi, safeSerial, cameraFolder, lytroThumbnail, thumbnailPicture, decodeRawThumbnail, pullUsbCalibration, pullDriveCalibration, driveInfo, pullAdbCalibration, usbProblems, usbDiagnostics, assembleLfp, LYTRO_USB_VENDOR, isLytroUsb, listCameras, importFiles, scanVolume, volumeRoots, parseLsLong, fileReader, LIGHT_FIELD };

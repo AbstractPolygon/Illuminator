@@ -1,5 +1,6 @@
-// The first generation Lytro camera over Wi-Fi. With Wi-Fi turned on (camera firmware 1.2 or later), the camera makes a Wi-Fi network; once the
-// computer has joined it, the camera answers on TCP at 10.100.1.1, port 5678, with the same commands it takes over USB (electron/lytro-protocol.cjs).
+// Lytro cameras over Wi-Fi. With Wi-Fi turned on (first generation camera firmware 1.2 or later; the ILLUM), the camera makes a Wi-Fi network; once
+// the computer has joined it, the camera answers on TCP port 5678 (the first generation at 10.100.1.1, the ILLUM at 192.168.43.1) with the same
+// commands it takes over USB (electron/lytro-protocol.cjs, which also has the ILLUM's differences).
 // The framing is the one worked out by the Lytro Meltdown project and implemented in ea's lytroctrl (connections.py, commands.py):
 //
 //   request and answer: a 28 byte header, then `length` bytes of data
@@ -9,8 +10,9 @@
 //     12 16 bytes the command block, as over USB (C2 00 02 load the picture list, C6 00 00 size of what is loaded, C4 00 00 read the next part, ...)
 //   all little endian.
 //
-// The camera reads the loaded item from its start, part after part, with `C4 00 00` (lytroctrl's way; the offset form used over USB is not known to
-// work over Wi-Fi), so this transport says `sequential` and LytroCamera.download asks for the parts in order. One request at a time: the camera
+// The first generation camera reads the loaded item from its start, part after part, with `C4 00 00` (lytroctrl's way; the offset form used over
+// USB is not known to work over Wi-Fi), so this transport says `sequential` and LytroCamera.download asks for the parts in order; the ILLUM reads by
+// offset (electron/camera.cjs turns `sequential` off once the camera says it is one). One request at a time: the camera
 // answers in order and has one loaded item.
 
 const net = require('node:net');

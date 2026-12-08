@@ -1,6 +1,6 @@
 import { tr } from '../i18n.js';
-// + Connect over Wi-Fi (the sidebar, under the library; desktop app): the camera's Wi-Fi (electron/lytro-wifi.cjs; first generation, and the ILLUM
-// where it speaks the same protocol or offers Android debugging). The person turns
+// + Connect over Wi-Fi (the sidebar, under the library; desktop app): the camera's Wi-Fi (electron/lytro-wifi.cjs): the first generation camera and
+// the ILLUM (its network lytro.ILLUM.<serial>, 5 GHz unless set otherwise on the camera). The person turns
 // Wi-Fi on in the camera, chooses its network here and types its password; the app joins that network (electron/wifijoin.cjs) and reaches the
 // camera, which then shows in the Camera section like a camera on USB, with its photos ready to import. The camera is dropped when it stops answering
 // or on Disconnect. The password is handed to the system's Wi-Fi tool and not kept by the page.

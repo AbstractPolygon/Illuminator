@@ -12,12 +12,24 @@
 //   C4 00 01 <offset u32>     read: the loaded item, from the offset
 //
 // A transport gives read(cdb, size) -> Buffer and write(cdb, buffer); one
-// that says `sequential` (Wi-Fi) is read part after part from the start.
-// Nothing here is known to work on the ILLUM; electron/camera.cjs checks the
-// camera's answers before trusting it.
+// that says `sequential` (the first generation over Wi-Fi) is read part after
+// part from the start; `packet` sets the size of each read by offset.
+//
+// The ILLUM over Wi-Fi (its firmware's remote command server, worked out from
+// camera software 2.0) takes the same commands, with these differences: load
+// type 2 lists the pictures in the first generation's layout (each picture's
+// id is "sha1-" and 40 hex digits); a picture's parts are loaded together with
+// type 5, a batch: for each part 46 bytes, the picture's 45 character id and
+// the part's kind as an ASCII digit (1 the sensor's raw rows, 2 the picture's
+// metadata, 5 a JPEG thumbnail), answered by a uint32 size per part, then the
+// parts one after another; reads are by offset (C4 00 01 <offset>). Load
+// types 3, 4, 7, 8 and 9 do nothing there, and files by path are not served.
 const { tr } = require('./i18n.cjs');
 
 const LOAD_TYPES = { hardware_info: 0, file: 1, picture_list: 2, picture: 5, calibration: 6, rawcompressedpicture: 7 };
+// The parts of an ILLUM picture a batch (load type 5) hands out.
+const ILLUM_PARTS = { raw: 1, metadata: 2, thumbnail: 5 };
+const ILLUM_ID_LENGTH = 45;
 const PACKET = 65536;
 const MAX_EMPTY_READS = 3;
 const CALIBRATION_FILES = 62;
@@ -66,9 +78,36 @@ class LytroCamera {
     } else {
       await this.t.write(cdb, Buffer.concat([Buffer.from(name, 'latin1'), Buffer.from([0])]));
     }
+    return this.readLoaded(name || type);
+  }
+
+  // The ILLUM's parts of pictures, loaded together (see above): [{ id, part }] -> [Buffer] in the same order, empty where the camera had none.
+  async batch(items) {
+    const request = Buffer.alloc(items.length * (ILLUM_ID_LENGTH + 1));
+    items.forEach(({ id, part }, i) => {
+      if (String(id).length !== ILLUM_ID_LENGTH) throw new Error(tr('unexpected_picture_list_from_the_camera'));
+      request.write(String(id), i * (ILLUM_ID_LENGTH + 1), 'latin1');
+      request[i * (ILLUM_ID_LENGTH + 1) + ILLUM_ID_LENGTH] = 0x30 + ILLUM_PARTS[part];
+    });
+    await this.t.write(command(0xc2, LOAD_TYPES.picture), request);
+    const all = await this.readLoaded(`${items.length} part${items.length === 1 ? '' : 's'}`);
+    if (all.length < 4 * items.length) throw new Error(tr('the_camera_sent_only_total_of', { total: all.length, size: 4 * items.length, value: 'parts' }));
+    const out = [];
+    let at = 4 * items.length;
+    for (let i = 0; i < items.length; i++) {
+      const size = all.readUInt32LE(4 * i);
+      if (at + size > all.length) throw new Error(tr('the_camera_sent_only_total_of', { total: all.length - at, size, value: `${items[i].id} ${items[i].part}` }));
+      out.push(all.subarray(at, at + size));
+      at += size;
+    }
+    return out;
+  }
+
+  // The item loaded on the camera, all of it.
+  async readLoaded(label) {
     const size = (await this.query(0, 4)).readUInt32LE(0);
-    this.log(`load ${type}${name ? ` ${name}` : ''}: ${size} bytes`);
-    if (!size) throw new Error(tr('the_camera_has_no_value', { value: name || type }));
+    this.log(`load ${label}: ${size} bytes`);
+    if (!size) throw new Error(tr('the_camera_has_no_value', { value: label }));
     const parts = [];
     let total = 0;
     let empty = 0;
@@ -84,14 +123,14 @@ class LytroCamera {
         parts.push(part);
         total += part.length;
       }
-      if (total < size) throw new Error(tr('the_camera_sent_only_total_of', { total, size, value: name || type }));
+      if (total < size) throw new Error(tr('the_camera_sent_only_total_of', { total, size, value: label }));
       return Buffer.concat(parts).subarray(0, size);
     }
     // In packets of 64 KB, each asked for by its offset, as Lyli does (a
     // camera answers big single reads less reliably).
 
     for (let offset = 0; offset < size;) {
-      const want = Math.min(PACKET, size - offset);
+      const want = Math.min(this.t.packet || PACKET, size - offset);
       const read = Buffer.alloc(16);
       read[0] = 0xc4;
       read[2] = 1;
@@ -108,7 +147,7 @@ class LytroCamera {
       total += part.length;
       offset += part.length;
     }
-    if (total < size) throw new Error(tr('the_camera_sent_only_total_of', { total, size, value: name || type }));
+    if (total < size) throw new Error(tr('the_camera_sent_only_total_of', { total, size, value: label }));
     return Buffer.concat(parts).subarray(0, size);
   }
 
@@ -187,4 +226,4 @@ class LytroCamera {
   }
 }
 
-module.exports = { LytroCamera, LOAD_TYPES, PICTURE_FORMATS, command, cString };
+module.exports = { LytroCamera, LOAD_TYPES, ILLUM_PARTS, PICTURE_FORMATS, command, cString };

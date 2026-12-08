@@ -41,7 +41,9 @@ function pictureList(pictures) {
 
 // The stand-in camera. `files`: camera path -> bytes. `behavior`: { chunk (most bytes a read hands out), split (bytes per TCP write), silentAfter
 // (stop answering after this many requests), closeAfter, badSync }. Returns { port, requests, close }.
-async function fakeWifiCamera(files, { chunk = 40000, split = 997, silentAfter = Infinity, closeAfter = Infinity, badSync = false } = {}) {
+// `illum`: { pictures, parts: id -> { raw, metadata, thumbnail } } makes it an ILLUM as its firmware 2.0 answers: reads by offset, a picture's parts
+// loaded with a batch (type 5), files by path not served.
+async function fakeWifiCamera(files, { chunk = 40000, split = 997, silentAfter = Infinity, closeAfter = Infinity, badSync = false, illum = null } = {}) {
   const requests = [];
   const sockets = new Set();
   const server = net.createServer((socket) => {
@@ -78,17 +80,34 @@ async function fakeWifiCamera(files, { chunk = 40000, split = 997, silentAfter =
         const [cls, , cmd] = req.cdb;
         if (cls === 0xc2 && cmd === 0) {
           const b = Buffer.alloc(640);
-          b.write('Lytro, Inc.', 0, 'latin1');
-          b.write('A5120012', 256, 'latin1');
-          b.write('b1', 384, 'latin1');
-          b.write('1.2.1', 512, 'latin1');
+          b.write(illum ? 'ILLUM' : 'Lytro, Inc.', 0, 'latin1');
+          b.write(illum ? 'B5143300780' : 'A5120012', 256, 'latin1');
+          b.write(illum ? 'version 2.0.0' : 'b1', 384, 'latin1');
+          b.write(illum ? 'visible version 2.0' : '1.2.1', 512, 'latin1');
           loaded = b;
           cursor = 0;
           answer(req.cdb);
         } else if (cls === 0xc2 && cmd === 2) {
-          loaded = pictureList(PICTURES);
+          loaded = pictureList(illum ? illum.pictures : PICTURES);
           cursor = 0;
           answer(req.cdb);
+        } else if (illum && cls === 0xc2 && cmd === 1) {
+          loaded = Buffer.alloc(0);
+          answer(req.cdb);
+        } else if (illum && cls === 0xc2 && cmd === 5) {
+          const n = req.data.length / 46;
+          const got = [];
+          for (let i = 0; i < n; i++) {
+            const id = req.data.subarray(i * 46, i * 46 + 45).toString('latin1');
+            const kind = { 1: 'raw', 2: 'metadata', 5: 'thumbnail' }[req.data[i * 46 + 45] - 0x30];
+            got.push((illum.parts[id] && illum.parts[id][kind]) || Buffer.alloc(0));
+          }
+          const sizes = Buffer.alloc(4 * n);
+          got.forEach((g, i) => sizes.writeUInt32LE(g.length, 4 * i));
+          loaded = Buffer.concat([sizes, ...got]);
+          answer(req.cdb);
+        } else if (illum && cls === 0xc4) {
+          answer(req.cdb, loaded.subarray(Math.min(req.cdb.readUInt32LE(3), loaded.length), req.cdb.readUInt32LE(3) + length));
         } else if (cls === 0xc2 && cmd === 1) {
           const name = req.data.subarray(0, req.data.indexOf(0)).toString('latin1');
           loaded = files[name] || Buffer.alloc(0);
@@ -323,5 +342,53 @@ test('connect: joins the chosen network with its password, then reaches the came
     await assert.rejects(handlers['camera-wifi-connect']({ network: '' }), /Choose the camera's Wi-Fi network/);
   } finally {
     await fsp.rm(base, { recursive: true, force: true });
+  }
+});
+
+test('an ILLUM over Wi-Fi: known from its information, read by offset, its photos made from their raw part and metadata (rows repacked) with its thumbnail', async () => {
+  const id = `sha1-${'0123456789abcdef0123456789abcdef01234567'}`;
+  const pictures = [{ prefix: 'IMG_', folder: 100, postfix: 'PHOTO', number: 7, id, date: '2026-10-01T10:00:00.000Z' }];
+  // 40 x 30 pixels of 10 bits: 50 bytes a row, handed out 64 bytes apart
+  const W = 40, H = 30, ROW = 50, STRIDE = 64;
+  const padded = Buffer.alloc(STRIDE * H, 0xee);
+  for (let y = 0; y < H; y++) for (let x = 0; x < ROW; x++) padded[y * STRIDE + x] = (y * 7 + x) & 255;
+  const metadata = Buffer.from(JSON.stringify({ image: { width: W, height: H, pixelPacking: { bitsPerPixel: 10, endianness: 'little' } }, camera: { make: 'Lytro, Inc.', model: 'ILLUM' } }));
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 90, 0, 120, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]);
+  const cam = await fakeWifiCamera({}, { illum: { pictures, parts: { [id]: { raw: padded, metadata, thumbnail: jpeg } } } });
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'wifi-illum-'));
+  const host = '127.0.0.1';
+  try {
+    const entry = await camera.connectWifi({ host, port: cam.port, keepAliveMs: 60000 });
+    assert.equal(entry.label, 'Lytro ILLUM B5143300780 (Wi-Fi)');
+    assert.equal(entry.illum, true);
+    assert.deepEqual(entry.files.map((f) => f.name), ['IMG_0007']);
+    const thumb = await camera.lytroThumbnail(entry, id);
+    assert.equal(thumb.mime, 'image/jpeg');
+    const written = await camera.importFiles(entry, [id], dir);
+    assert.match(path.basename(written[0]), /^100PHOTO_IMG_0007\.lfp$/);
+    const bytes = await fsp.readFile(written[0]);
+    const text = bytes.toString('latin1');
+    assert.ok(text.includes('B5143300780'), 'the serial number is in the private metadata');
+    assert.ok(text.includes('ILLUM'), 'the metadata is in the file');
+    // the raw part, its rows put next to each other
+    const tight = Buffer.alloc(ROW * H);
+    for (let y = 0; y < H; y++) padded.copy(tight, y * ROW, y * STRIDE, y * STRIDE + ROW);
+    assert.ok(bytes.includes(tight), 'the repacked raw rows are in the file');
+    assert.ok(!bytes.includes(padded.subarray(0, STRIDE + 10)), 'the padding is not');
+    // reads by offset (C4 00 01 <offset>), never the first generation's part-after-part form
+    // (the information, read before the camera is known to be an ILLUM, comes from the start either way)
+    const listAt = cam.requests.findIndex((r) => r.cdb[0] === 0xc2 && r.cdb[2] === 2);
+    const reads = cam.requests.slice(listAt).filter((r) => r.cdb[0] === 0xc4);
+    assert.ok(reads.length > 0);
+    assert.ok(reads.every((r) => r.cdb[2] === 1), 'every read after it names its offset');
+    // the batch: the picture's id and the part's digit, 46 bytes a part
+    const batch = cam.requests.find((r) => r.cdb[0] === 0xc2 && r.cdb[2] === 5 && r.data.length === 3 * 46);
+    assert.ok(batch, 'the raw part, metadata and thumbnail asked for together');
+    assert.equal(batch.data.subarray(0, 45).toString('latin1'), id);
+    assert.deepEqual([batch.data[45], batch.data[91], batch.data[137]], [0x31, 0x32, 0x35]);
+  } finally {
+    await camera.disconnectWifi(`lytro:wifi:${host}`);
+    await cam.close().catch(() => {});
+    await fsp.rm(dir, { recursive: true, force: true });
   }
 });
