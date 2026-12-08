@@ -317,7 +317,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     if (!f) return;
     singleBusy = true;
     // (Animation > Preview > Resolution while it plays; the full picture when the slider moves it or the play stops)
-    const div = live.on ? previewDivisor() : 1;
+    const div = state.lowRes ? previewDivisor() : 1;
     // (at a reduced preview Resolution, a raw photo's frame comes from the preview worker when it is set to it and in step)
     const maker = (div > 1 && state.info.hasRaw && !state.info.processed && previewMirror.framesEngineNow(1 / div)) || previewMirror.quick();
     const target = frameTarget(div);
@@ -432,7 +432,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
 
   // Play without a rendered preview: the playhead moves at the frame rate and each moment is shown the way the slider shows it (the live view for keyframes,
   // a quick frame for a viewpoint or focus sweep), only the newest one being made, so playback skips frames instead of waiting for them.
-  const live = { on: false, t0: 0, start: 0, shown: -1, loop: null, n: 1 };
+  const live = { on: false, t0: 0, start: 0, shown: -1, loop: null, n: 1, frames: false };
 
   function startLivePlay() {
     updateFrameLabel(); // (the slider's length is the animation's)
@@ -440,8 +440,9 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     const n = Math.max(1, animationPlan().list.length || +$('scrub').max + 1);
     live.n = n;
     live.on = true;
-    // (while it plays, the picture is the preview's: not enlarged to the Photo Size, sharpened, filled or given its full size detail; see main.js and l16zoom.js)
-    state.livePlaying = true;
+    // (the frames already made are shown when they are the preview's: not a video's, made at its full size)
+    live.frames = !!state.animKey && state.animKey === fittedRequest(previewDivisor()).key;
+    setLowRes();
     live.t0 = performance.now();
     live.start = (state.keyTime || 0) >= (n - 1) / state.fps ? 0 : state.keyTime || 0;
     live.shown = -1;
@@ -455,10 +456,29 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
   function stopLivePlay() {
     if (!live.on) return;
     live.on = false;
-    state.livePlaying = false;
     if (!state.playing) showPlayIcon(false);
-    // The frame it stopped on, made at the full Resolution (a viewpoint or focus sweep; the keyframes' live view is made again by main.js).
-    if (live.shown >= 0 && $('anim').value !== 'keyframes' && !state.showingFrames && !state.frames[live.shown]) renderSingleFrame(live.shown);
+    setLowRes();
+    if (!state.lowRes) lowResEnded(live.shown);
+  }
+
+  // While the animation plays or its slider (or the keyframe editor's playhead) is dragged, the picture is made at Animation > Preview > Resolution (state.lowRes):
+  // not enlarged to the Photo Size, sharpened, filled or given its full size detail either (main.js, export.js, l16zoom.js). When it stops, the full picture is made.
+  function setLowRes() {
+    state.lowRes = live.on || !!state.scrubbing;
+  }
+  function startScrub() {
+    state.scrubbing = true;
+    setLowRes();
+  }
+  function endScrub() {
+    if (!state.scrubbing) return;
+    state.scrubbing = false;
+    setLowRes();
+    if (!state.lowRes) lowResEnded(Math.round(+$('scrub').value));
+  }
+  // The frame on show made again at the full Resolution (a viewpoint or focus sweep; the keyframes' live view is made again by main.js).
+  function lowResEnded(i) {
+    if (i >= 0 && $('anim').value !== 'keyframes' && !state.showingFrames && !state.frames[i]) renderSingleFrame(i);
     afterLivePlay();
   }
 
@@ -494,7 +514,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     $('scrub').value = i;
     // (a play moves the playhead as a drag does: the slow passes wait for it to stop)
     state.lastSeek = performance.now();
-    if (state.frames[i] && state.animKey) {
+    if (state.frames[i] && live.frames) {
       state.showingFrames = true;
       state.index = i;
       showFrame(i);
@@ -551,5 +571,5 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     state.showingFrames = false;
     updateFrameLabel();
   }
-  return { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame };
+  return { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame, startScrub, endScrub };
 }

@@ -846,12 +846,17 @@ function showsCamera() {
 const drag = { on: false, drafted: false };
 document.addEventListener('pointerdown', (e) => {
   if (e.button === 0 && (e.target === canvas || (e.target.matches && e.target.matches('input[type=range]')))) drag.on = true;
+  // (the animation's sliders: the picture at the preview's Resolution while one is dragged)
+  if (e.button === 0 && (e.target.id === 'scrub' || e.target.id === 'pv-scrub')) startScrub();
 }, true);
 for (const type of ['pointerup', 'pointercancel']) {
   document.addEventListener(type, () => {
+    // (the end of a drag of the animation's slider makes the full picture itself)
+    const scrubbed = !!state.scrubbing;
+    endScrub();
     if (!drag.on) return;
     drag.on = false;
-    if (drag.drafted && showsCamera()) renderCamera();
+    if (drag.drafted && showsCamera() && !scrubbed) renderCamera();
     drag.drafted = false;
   }, true);
 }
@@ -908,10 +913,11 @@ async function renderCamera({ final = false } = {}) {
       // (each eye already moved by its pivot: drawn with the zoom only)
       if (img && showsCamera()) draw(img, gen, { pivot: img.stereoPivot ?? null });
     } else {
-      // A play of the keyframes without rendered frames shows each moment as soon as it can: the quicker picture of a drag, at Animation > Preview > Resolution,
+      // A play of the keyframes without rendered frames, or a drag of the animation's slider or playhead (state.lowRes), shows each moment as soon as it can: the
+      // quicker picture of a drag, at Animation > Preview > Resolution,
       // the size Render preview makes its frames (a raw photo's made small by the preview worker set to that share, a Light L16 photo's from a smaller level; a
-      // picture made larger, while the preview worker is still opening the photo or for other photos, is reduced to it). The full picture follows when the play stops.
-      const playing = !!live.on;
+      // picture made larger, while the preview worker is still opening the photo or for other photos, is reduced to it). The full picture follows when it stops.
+      const playing = !!state.lowRes;
       const draft = drag.on || playing;
       const div = playing ? Math.max(1, +$('pv-res').value || 1) : 1;
       if (playing) state.livePlayDrafted = true;
@@ -931,6 +937,8 @@ async function renderCamera({ final = false } = {}) {
       if (!msg) {
         // While the slider or playhead is being moved and the main engine is busy, the second worker makes the quick view.
         const rawPhoto = state.info.hasRaw && !state.info.processed;
+        // (the preview worker set to that share: a no-op when it is)
+        if (div > 1 && rawPhoto) previewMirror.setScale(1 / div);
         const maker = (div > 1 && rawPhoto && previewMirror.framesEngineNow(1 / div)) || (seekSettled() ? engine : previewMirror.quick());
         const params = cameraParams({ live: true });
         view = liveView(params);
@@ -989,7 +997,7 @@ function framesBusy() {
 
 function sharpWanted() {
   const info = state.info;
-  if (!info || !info.hasRaw || state.queueRunner || state.mode !== 'camera' || !showsCamera() || state.fullResMode || state.playing || state.livePlaying || drag.on || stereoShown() || framesBusy()) return false;
+  if (!info || !info.hasRaw || state.queueRunner || state.mode !== 'camera' || !showsCamera() || state.fullResMode || state.playing || state.lowRes || drag.on || stereoShown() || framesBusy()) return false;
   // Detail recovery makes the picture itself from every sensor pixel (runRecovery): a sharp picture made after it would take its place, or stop it.
   if (+$('still-passes').value > 0) return false;
   // (Fill with model paints the picture past the lens's opening: the sharp picture, which keeps to the recorded views, would take its place)
@@ -1018,7 +1026,7 @@ function pastOpening() {
   return Math.hypot(state.camera.u, state.camera.v) > (info.radius || Infinity) * 1.001;
 }
 function fillWanted() {
-  return !!(state.info && !state.queueRunner && $('view-fill').checked && !$('view-fill').disabled && state.mode === 'camera' && showsCamera() && !state.fullRes && !state.playing && !state.livePlaying
+  return !!(state.info && !state.queueRunner && $('view-fill').checked && !$('view-fill').disabled && state.mode === 'camera' && showsCamera() && !state.fullRes && !state.playing && !state.lowRes
     && !drag.on && !state.depthShown && !framesBusy() && !stereoShown() && pastOpening());
 }
 function scheduleFill() {
@@ -1120,7 +1128,7 @@ function refresh() {
 }
 
 // animation: ui/animation.js
-const { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a), afterLivePlay: () => afterLivePlay() });
+const { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame, startScrub, endScrub } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a), afterLivePlay: () => afterLivePlay() });
 
 // ---------------------------------------------------------------- full resolution, depth
 
@@ -2748,7 +2756,7 @@ const colorGrading = initColorGrading({ $, applySettingsSoon: (...a) => applySet
 initHistogramEditing({ $, showSliderValue: (...a) => showSliderValue(...a), canEdit: () => !!state.info && state.mode === 'camera' });
 
 // keyframes: ui/keyframes.js
-const { MASK_LIMITS, parseMaskTrack, trackGroups, tracks, KEY_CONTROLS, settingControl, updateKeyButtons, groupCollapsed, shownTracks, groupHidden, trackName, tlSel, tlCurves, keyframesOn, animLength, loadAnimation, saveAnimation, liveFraming, combineMotion, showValue, previewAt, autoKey, playheadTime, clearSelection, selectKey, selectedKeys, moveKeys, selectedKey, viewWindow, tickStep, updatePlayhead, groupHeading, renderTimeline, timeAt, seekTimeline, seekTo, showAnimationLength, keyframeFrames } = initKeyframes({ $, getMasks, maskLabel, state, canRender: (...a) => canRender(...a), F_STOPS, scheduleSave: (...a) => scheduleSave(...a), invalidateAnimation: (...a) => invalidateAnimation(...a), backToCamera: (...a) => backToCamera(...a), renderCamera: (...a) => renderCamera(...a), showSliderValue: (...a) => showSliderValue(...a), setMasks, renderMasks, showFNumber: (...a) => showFNumber(...a), showFocusPoint: (...a) => showFocusPoint(...a), applySettingsSoon: (...a) => applySettingsSoon(...a), cameraChanged: (...a) => cameraChanged(...a), layoutCanvas: (...a) => layoutCanvas(...a), drawCurves: (...a) => drawCurves(...a), stopProcessing: (...a) => stopProcessing(...a), setPlaying: (...a) => setPlaying(...a), showFrame: (...a) => showFrame(...a), updateFrameLabel: (...a) => updateFrameLabel(...a), plotBox: (...a) => plotBox(...a), animationSettingsChanged: (...a) => animationSettingsChanged(...a), draw: (...a) => draw(...a), apertureFor: (...a) => apertureFor(...a), view, bokehParams: (...a) => bokehParams(...a), colorSettings: (...a) => colorSettings(...a) });
+const { MASK_LIMITS, parseMaskTrack, trackGroups, tracks, KEY_CONTROLS, settingControl, updateKeyButtons, groupCollapsed, shownTracks, groupHidden, trackName, tlSel, tlCurves, keyframesOn, animLength, loadAnimation, saveAnimation, liveFraming, combineMotion, showValue, previewAt, autoKey, playheadTime, clearSelection, selectKey, selectedKeys, moveKeys, selectedKey, viewWindow, tickStep, updatePlayhead, groupHeading, renderTimeline, timeAt, seekTimeline, seekTo, showAnimationLength, keyframeFrames } = initKeyframes({ $, getMasks, maskLabel, state, canRender: (...a) => canRender(...a), F_STOPS, scheduleSave: (...a) => scheduleSave(...a), invalidateAnimation: (...a) => invalidateAnimation(...a), backToCamera: (...a) => backToCamera(...a), renderCamera: (...a) => renderCamera(...a), showSliderValue: (...a) => showSliderValue(...a), setMasks, renderMasks, showFNumber: (...a) => showFNumber(...a), showFocusPoint: (...a) => showFocusPoint(...a), applySettingsSoon: (...a) => applySettingsSoon(...a), cameraChanged: (...a) => cameraChanged(...a), layoutCanvas: (...a) => layoutCanvas(...a), drawCurves: (...a) => drawCurves(...a), stopProcessing: (...a) => stopProcessing(...a), setPlaying: (...a) => setPlaying(...a), showFrame: (...a) => showFrame(...a), updateFrameLabel: (...a) => updateFrameLabel(...a), startScrub: () => startScrub(), endScrub: () => endScrub(), plotBox: (...a) => plotBox(...a), animationSettingsChanged: (...a) => animationSettingsChanged(...a), draw: (...a) => draw(...a), apertureFor: (...a) => apertureFor(...a), view, bokehParams: (...a) => bokehParams(...a), colorSettings: (...a) => colorSettings(...a) });
 
 // curves view: ui/curvesview.js
 const { plotBox, drawCurves } = initCurvesView({ trackGroups, shownTracks, trackName, $, state, settingControl, MASK_LIMITS, parseMaskTrack, F_STOPS, groupHeading, groupCollapsed, tlCurves, viewWindow, tickStep, selectedKey, groupHidden, animLength, tlSel, playheadTime, renderTimeline, saveAnimation, tracks, layoutCanvas: (...a) => layoutCanvas(...a), seekTimeline, selectedKeys, selectKey, moveKeys, timeAt, showValue, clearSelection, seekTo, scheduleSave: (...a) => scheduleSave(...a) });

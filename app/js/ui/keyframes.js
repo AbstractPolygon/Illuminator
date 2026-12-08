@@ -23,7 +23,7 @@ function trackDrag(move, up) {
   window.addEventListener('blur', end);
 }
 
-export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOPS, scheduleSave, invalidateAnimation, backToCamera, renderCamera, showSliderValue, setMasks, renderMasks, showFNumber, showFocusPoint, applySettingsSoon, cameraChanged, layoutCanvas, drawCurves, stopProcessing, setPlaying, showFrame, updateFrameLabel, plotBox, animationSettingsChanged, draw, apertureFor, view, bokehParams, colorSettings }) {
+export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOPS, scheduleSave, invalidateAnimation, backToCamera, renderCamera, showSliderValue, setMasks, renderMasks, showFNumber, showFocusPoint, applySettingsSoon, cameraChanged, layoutCanvas, drawCurves, stopProcessing, setPlaying, showFrame, updateFrameLabel, startScrub, endScrub, plotBox, animationSettingsChanged, draw, apertureFor, view, bokehParams, colorSettings }) {
   // Keyframed animation (core/keyframes.js): a track per property on the
   // timeline under the picture. Each track's diamonds are its keyframes: drag
   // to move, click to select (and show), Delete to remove; the selected one
@@ -957,8 +957,11 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       seekTo(t);
     };
     const up = () => {
+      endScrub();
       if (!state.frames.length) scheduleSave();
     };
+    // (the picture at the preview's Resolution while the playhead is dragged)
+    startScrub();
     trackDrag(seek, up);
     seek(e);
   }
