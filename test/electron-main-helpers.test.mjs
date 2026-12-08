@@ -99,3 +99,35 @@ test('import: a camera that sends a short file leaves nothing behind', async () 
   await assert.rejects(() => camera.importFiles(short, ['p'], dest), /only 65546 of 200000/);
   assert.deepEqual(fs.readdirSync(dest), []);
 });
+
+test('window size: the hidden key combination and the page size for each display scale', () => {
+  const { isFullHdKey, fullHdContentSize, sizeToFullHd } = require('../electron/windowsize.cjs');
+  const key = { type: 'keyDown', code: 'KeyH', control: true, alt: true, shift: true, meta: false };
+  assert.equal(isFullHdKey(key), true);
+  assert.equal(isFullHdKey({ ...key, type: 'keyUp' }), false);
+  assert.equal(isFullHdKey({ ...key, shift: false }), false);
+  assert.equal(isFullHdKey({ ...key, meta: true }), false);
+  assert.equal(isFullHdKey({ ...key, code: 'KeyJ' }), false);
+  assert.equal(isFullHdKey({ ...key, isAutoRepeat: true }), false);
+  assert.deepEqual(fullHdContentSize(1), { width: 1920, height: 1080 });
+  assert.deepEqual(fullHdContentSize(1.25), { width: 1536, height: 864 });
+  assert.deepEqual(fullHdContentSize(1.5), { width: 1280, height: 720 });
+  assert.deepEqual(fullHdContentSize(2), { width: 960, height: 540 });
+  assert.deepEqual(fullHdContentSize(0), { width: 1920, height: 1080 });
+  // a maximized window is restored first, then sized and centered
+  const calls = [];
+  const win = { isDestroyed: () => false, isFullScreen: () => false, isMaximized: () => true, unmaximize: () => calls.push('unmaximize'), getBounds: () => ({}), getContentSize: () => [1280, 720], setContentSize: (w, h) => calls.push(`${w}x${h}`), center: () => calls.push('center') };
+  sizeToFullHd(win, { getDisplayMatching: () => ({ scaleFactor: 1.5 }) });
+  assert.deepEqual(calls, ['unmaximize', '1280x720', 'center']);
+  // a system that rounds the size: the difference is made up
+  let size = [0, 0];
+  const odd = { ...win, isMaximized: () => false, getContentSize: () => size, setContentSize: (w, h) => { calls.push(`${w}x${h}`); size = [w + 2, h + 3]; } };
+  calls.length = 0;
+  sizeToFullHd(odd, { getDisplayMatching: () => ({ scaleFactor: 1.5 }) });
+  assert.deepEqual(calls, ['1280x720', '1278x717', 'center']);
+  // a size that cannot be reached (a half-pixel menu bar: 720 comes out 721, 719 stays 719): the first try is kept
+  const half = { ...odd, setContentSize: (w, h) => { calls.push(`${w}x${h}`); size = [w, h === 720 ? 721 : h]; } };
+  calls.length = 0;
+  sizeToFullHd(half, { getDisplayMatching: () => ({ scaleFactor: 1.5 }) });
+  assert.deepEqual(calls, ['1280x720', '1280x719', '1280x720', 'center']);
+});

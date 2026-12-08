@@ -3,7 +3,7 @@
 // served through a private app:// scheme so module workers and WebGL run as
 // they do on the web.
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, net, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, net, session, shell, screen } = require('electron');
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
@@ -19,6 +19,7 @@ const { createOpenQueue } = require('./openpaths.cjs');
 const { readSettings, writeSettings } = require('./settingsfile.cjs');
 const { createScanner } = require('./scanner.cjs');
 const { tr, setLanguage } = require('./i18n.cjs');
+const { isFullHdKey, sizeToFullHd } = require('./windowsize.cjs');
 
 // The app was called ILLUMinator: the settings and library state kept under that name stay in use (a case-sensitive file system, as on Linux, tells the two names apart).
 if (app.getName() === 'Illuminator') {
@@ -210,6 +211,12 @@ function createWindow() {
   const self = win;
   self.on('closed', () => { if (win === self) win = null; });
   win.webContents.on('did-finish-load', () => openQueue.flush());
+  // (a hidden key combination, Ctrl+Alt+Shift+H: the page at exactly 1920 x 1080 screen pixels, electron/windowsize.cjs)
+  win.webContents.on('before-input-event', (e, input) => {
+    if (!isFullHdKey(input)) return;
+    e.preventDefault();
+    sizeToFullHd(self, screen);
+  });
   win.loadURL('app://lytro/index.html');
   // Links to other sites open in the browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
