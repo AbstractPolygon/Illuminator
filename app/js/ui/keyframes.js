@@ -1332,7 +1332,12 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   for (const id of ['frame-zoom', 'frame-pan-x', 'frame-pan-y']) {
     $(id).oninput = () => {
       showSliderValue($(id));
-      if (state.lastImage) draw(state.lastImage);
+      // (rendered preview frames keep the framing they were made with: the live picture shows the new one, and the frames are made again)
+      if (state.showingFrames || state.frames.length) invalidateAnimation();
+      if (state.showingFrames) {
+        backToCamera();
+        renderCamera();
+      } else if (state.lastImage) draw(state.lastImage);
     };
     $(id).onchange = () => {
       autoKey();
