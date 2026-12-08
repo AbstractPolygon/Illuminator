@@ -766,7 +766,6 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
       el.style.left = `${(100 * (head - start)) / span}%`;
       el.hidden = head < start - 1e-6 || head > start + span + 1e-6;
     }
-    $('tl-time').textContent = `${fmtTime(head)} / ${fmtTime(animLength())}`;
     // The sidebar's arrows and diamonds follow the playhead.
     updateKeyButtons();
   }
@@ -925,7 +924,6 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
     const box = !!(sel && sel.ease.type === 'custom') && !tlCurves.on;
     $('tl-curve').hidden = !box;
     if (box) drawCurve();
-    $('tl-time').textContent = `${fmtTime(head)} / ${fmtTime(len)}`;
     $('tl-zoom-label').textContent = span >= len ? tr('all') : `${Math.round((100 * len) / span)}%`;
     const scroll = $('tl-scroll');
     scroll.hidden = span >= len;
