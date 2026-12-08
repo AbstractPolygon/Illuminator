@@ -211,7 +211,7 @@ function createWindow() {
   const self = win;
   self.on('closed', () => { if (win === self) win = null; });
   win.webContents.on('did-finish-load', () => openQueue.flush());
-  // (a hidden key combination, Ctrl+Alt+Shift+H: the page at exactly 1920 x 1080 screen pixels, electron/windowsize.cjs)
+  // (a hidden key combination, Ctrl+Alt+Shift+1: the page at exactly 1920 x 1080 screen pixels, electron/windowsize.cjs)
   win.webContents.on('before-input-event', (e, input) => {
     if (!isFullHdKey(input)) return;
     e.preventDefault();

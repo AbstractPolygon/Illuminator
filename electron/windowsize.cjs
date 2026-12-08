@@ -1,12 +1,12 @@
-// A hidden key combination that makes the window's page exactly 1920 x 1080 screen pixels (for screenshots and screen recordings): Ctrl+Alt+Shift+H on every
-// system (Control+Option+Shift+H on a Mac). The key is read by its place on the keyboard (`code`), so it works with any layout and Option's characters on a Mac.
+// A hidden key combination that makes the window's page exactly 1920 x 1080 screen pixels (for screenshots and screen recordings): Ctrl+Alt+Shift+1 on every
+// system (Control+Option+Shift+1 on a Mac). The key is read by its place on the keyboard (`code`), so it works with any layout and Option's characters on a Mac.
 // The size is in screen pixels: on a display scaled to 150% (or a Mac's Retina display) the page is 1280 x 720 (960 x 540) of the system's units, which is
 // 1920 x 1080 pixels on screen. The menu bar and the window's frame are outside it.
 const WIDTH = 1920;
 const HEIGHT = 1080;
 
 const isFullHdKey = (input) =>
-  !!input && input.type === 'keyDown' && input.code === 'KeyH' && !!input.control && !!input.alt && !!input.shift && !input.meta && !input.isAutoRepeat;
+  !!input && input.type === 'keyDown' && input.code === 'Digit1' && !!input.control && !!input.alt && !!input.shift && !input.meta && !input.isAutoRepeat;
 
 // The page's size in the system's units for a display's scale factor (1, 1.25, 1.5, 2, ...).
 const fullHdContentSize = (scaleFactor) => {

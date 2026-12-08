@@ -102,12 +102,12 @@ test('import: a camera that sends a short file leaves nothing behind', async () 
 
 test('window size: the hidden key combination and the page size for each display scale', () => {
   const { isFullHdKey, fullHdContentSize, sizeToFullHd } = require('../electron/windowsize.cjs');
-  const key = { type: 'keyDown', code: 'KeyH', control: true, alt: true, shift: true, meta: false };
+  const key = { type: 'keyDown', code: 'Digit1', control: true, alt: true, shift: true, meta: false };
   assert.equal(isFullHdKey(key), true);
   assert.equal(isFullHdKey({ ...key, type: 'keyUp' }), false);
   assert.equal(isFullHdKey({ ...key, shift: false }), false);
   assert.equal(isFullHdKey({ ...key, meta: true }), false);
-  assert.equal(isFullHdKey({ ...key, code: 'KeyJ' }), false);
+  assert.equal(isFullHdKey({ ...key, code: 'Digit2' }), false);
   assert.equal(isFullHdKey({ ...key, isAutoRepeat: true }), false);
   assert.deepEqual(fullHdContentSize(1), { width: 1920, height: 1080 });
   assert.deepEqual(fullHdContentSize(1.25), { width: 1536, height: 864 });
