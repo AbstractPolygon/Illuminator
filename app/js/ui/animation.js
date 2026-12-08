@@ -545,5 +545,5 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     state.showingFrames = false;
     updateFrameLabel();
   }
-  return { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera };
+  return { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame };
 }

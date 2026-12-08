@@ -908,8 +908,9 @@ async function renderCamera({ final = false } = {}) {
       // (each eye already moved by its pivot: drawn with the zoom only)
       if (img && showsCamera()) draw(img, gen, { pivot: img.stereoPivot ?? null });
     } else {
-      // A play of the keyframes without rendered frames shows each moment as soon as it can: the quicker picture of a drag, made at Animation > Preview >
-      // Resolution (a raw photo's by the preview worker set to that share, a Light L16 photo's from a smaller level). The full picture follows when the play stops.
+      // A play of the keyframes without rendered frames shows each moment as soon as it can: the quicker picture of a drag, at Animation > Preview > Resolution,
+      // the size Render preview makes its frames (a raw photo's made small by the preview worker set to that share, a Light L16 photo's from a smaller level; a
+      // picture made larger, while the preview worker is still opening the photo or for other photos, is reduced to it). The full picture follows when the play stops.
       const playing = !!live.on;
       const draft = drag.on || playing;
       const div = playing ? Math.max(1, +$('pv-res').value || 1) : 1;
@@ -937,8 +938,12 @@ async function renderCamera({ final = false } = {}) {
           quick: true,
           onProgress: progressFor(gen),
           // A picture before its noise reduction (a CPU step) is done: shown at once, replaced when the finished one arrives.
-          onFrame: (f) => { if (f.preview && f.bitmap && showsCamera()) draw(f.bitmap, gen, { view }); },
+          onFrame: (f) => { if (f.preview && f.bitmap && showsCamera() && !playing) draw(f.bitmap, gen, { view }); },
         });
+        if (msg && (msg.pixels || msg.bitmap) && div > 1) {
+          const bitmap = await previewFrame(msg, frameTarget(div));
+          if (msg.bitmap !== bitmap) msg = { ...msg, bitmap, pixels: null, width: bitmap.width, height: bitmap.height };
+        }
       }
       // Another photo was opened while this rendered: its picture is not for the new one.
       if (openSeq.superseded(gen)) return;
@@ -1115,7 +1120,7 @@ function refresh() {
 }
 
 // animation: ui/animation.js
-const { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a), afterLivePlay: () => afterLivePlay() });
+const { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a), afterLivePlay: () => afterLivePlay() });
 
 // ---------------------------------------------------------------- full resolution, depth
 
