@@ -37,7 +37,7 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
   // The scale a picture w pixels wide is shown at: the Photo Size, at most 4096 px wide. The preview's frames are shown as they are made, never enlarged to the
   // video's size (a preview is for quick looks; the video is enlarged when it is exported).
   function shownScale(w) {
-    if (state.showingFrames) return 1;
+    if (state.showingFrames || state.livePlaying) return 1;
     const k = +$('photo-size').value || 1;
     return Math.max(1, Math.min(k, 4096 / Math.max(w, 1)));
   }

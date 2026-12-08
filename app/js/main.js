@@ -989,7 +989,7 @@ function framesBusy() {
 
 function sharpWanted() {
   const info = state.info;
-  if (!info || !info.hasRaw || state.queueRunner || state.mode !== 'camera' || !showsCamera() || state.fullResMode || state.playing || drag.on || stereoShown() || framesBusy()) return false;
+  if (!info || !info.hasRaw || state.queueRunner || state.mode !== 'camera' || !showsCamera() || state.fullResMode || state.playing || state.livePlaying || drag.on || stereoShown() || framesBusy()) return false;
   // Detail recovery makes the picture itself from every sensor pixel (runRecovery): a sharp picture made after it would take its place, or stop it.
   if (+$('still-passes').value > 0) return false;
   // (Fill with model paints the picture past the lens's opening: the sharp picture, which keeps to the recorded views, would take its place)
@@ -1018,7 +1018,7 @@ function pastOpening() {
   return Math.hypot(state.camera.u, state.camera.v) > (info.radius || Infinity) * 1.001;
 }
 function fillWanted() {
-  return !!(state.info && !state.queueRunner && $('view-fill').checked && !$('view-fill').disabled && state.mode === 'camera' && showsCamera() && !state.fullRes && !state.playing
+  return !!(state.info && !state.queueRunner && $('view-fill').checked && !$('view-fill').disabled && state.mode === 'camera' && showsCamera() && !state.fullRes && !state.playing && !state.livePlaying
     && !drag.on && !state.depthShown && !framesBusy() && !stereoShown() && pastOpening());
 }
 function scheduleFill() {

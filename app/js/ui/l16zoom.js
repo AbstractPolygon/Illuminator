@@ -15,7 +15,7 @@ export function initL16Zoom({ $, state, showsCamera, canvas, engine, hideProgres
   const DETAIL_MAX_SCALE = 6;
   function detailWanted() {
     return !!(state.info && state.info.processed && state.info.processed.hires && state.info.processed.levelWidths && (!navigator.webdriver || window.__forceDetail)
-      && showsCamera() && state.lastImage && !state.lastImage.pair && canvas.width > 0 && !(state.showingFrames && state.frameScale && state.frameScale !== 1));
+      && showsCamera() && !state.livePlaying && state.lastImage && !state.lastImage.pair && canvas.width > 0 && !(state.showingFrames && state.frameScale && state.frameScale !== 1));
   }
   function hideDetail() {
     detailToken++;
@@ -151,7 +151,7 @@ export function initL16Zoom({ $, state, showsCamera, canvas, engine, hideProgres
   let holesToken = 0;
   let holesRunning = false;
   function holesWanted() {
-    return !!(state.info && state.info.processed && state.info.processed.hires && (!navigator.webdriver || window.__forceDetail) && showsCamera() && !state.geom
+    return !!(state.info && state.info.processed && state.info.processed.hires && (!navigator.webdriver || window.__forceDetail) && showsCamera() && !state.livePlaying && !state.geom
       && state.lastImage && !state.lastImage.pair && (state.camera.u || state.camera.v));
   }
   function hideHoles() {

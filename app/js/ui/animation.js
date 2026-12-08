@@ -316,7 +316,8 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     const f = plan.list[i];
     if (!f) return;
     singleBusy = true;
-    const div = previewDivisor();
+    // (Animation > Preview > Resolution while it plays; the full picture when the slider moves it or the play stops)
+    const div = live.on ? previewDivisor() : 1;
     // (at a reduced preview Resolution, a raw photo's frame comes from the preview worker when it is set to it and in step)
     const maker = (div > 1 && state.info.hasRaw && !state.info.processed && previewMirror.framesEngineNow(1 / div)) || previewMirror.quick();
     const target = frameTarget(div);
@@ -439,6 +440,8 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     const n = Math.max(1, animationPlan().list.length || +$('scrub').max + 1);
     live.n = n;
     live.on = true;
+    // (while it plays, the picture is the preview's: not enlarged to the Photo Size, sharpened, filled or given its full size detail; see main.js and l16zoom.js)
+    state.livePlaying = true;
     live.t0 = performance.now();
     live.start = (state.keyTime || 0) >= (n - 1) / state.fps ? 0 : state.keyTime || 0;
     live.shown = -1;
@@ -452,7 +455,10 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
   function stopLivePlay() {
     if (!live.on) return;
     live.on = false;
+    state.livePlaying = false;
     if (!state.playing) showPlayIcon(false);
+    // The frame it stopped on, made at the full Resolution (a viewpoint or focus sweep; the keyframes' live view is made again by main.js).
+    if (live.shown >= 0 && $('anim').value !== 'keyframes' && !state.showingFrames && !state.frames[live.shown]) renderSingleFrame(live.shown);
     afterLivePlay();
   }
 
