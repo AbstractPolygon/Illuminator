@@ -6,7 +6,7 @@ import { videoFrame } from '../core/video-format.js';
 import { setHook } from '../core/debugflags.js';
 import { resolutionSize } from '../core/resolution.js';
 
-export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, keyframeFrames, liveFraming, state, viewReach, engine, withPivotZoom, pivotFor, combineMotion, showProgress, hideProgress, draw, showError, cancelSharp, setFullRes, updatePreviewStatus, canRender, previewMirror, updatePlayhead, setDepthShown, showPlayIcon, previewAt }) {
+export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, keyframeFrames, liveFraming, state, viewReach, engine, withPivotZoom, pivotFor, combineMotion, showProgress, hideProgress, draw, showError, cancelSharp, setFullRes, updatePreviewStatus, canRender, previewMirror, updatePlayhead, setDepthShown, showPlayIcon, previewAt, afterLivePlay = () => {} }) {
 
   function pathPoint(kind, t) {
     const a = 2 * Math.PI * t;
@@ -358,7 +358,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     const n = state.frames.length;
     const animOn = $('anim-on').checked && state.mode === 'camera' && state.info;
     if (!animOn && (!n || !state.showingFrames)) {
-      if (!state.fullRes) $('frame-label').textContent = '';
+      $('scrub-time').textContent = '';
       return;
     }
     const keyframes = $('anim').value === 'keyframes';
@@ -372,7 +372,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     const i = Math.min(total - 1, Math.max(0, index));
     const ready = state.frames.filter(Boolean).length;
     const val = state.showingFrames ? state.frameValues[state.index] : undefined;
-    $('frame-label').textContent = tr('frame_value_total_value2_value3_s', { value: i + 1, total, value2: (i / state.fps).toFixed(2), value3: ((total - 1) / state.fps).toFixed(2) }) +
+    $('scrub-time').textContent = tr('frame_value_total_value2_value3_s', { value: i + 1, total, value2: (i / state.fps).toFixed(2), value3: ((total - 1) / state.fps).toFixed(2) }) +
       (n && ready < n ? tr('rendering_ready', { ready }) : '') +
       (val !== undefined ? tr('focus_value', { value: val.toFixed(2) }) : '');
     if (typeof updatePlayhead === 'function') updatePlayhead();
@@ -453,6 +453,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     if (!live.on) return;
     live.on = false;
     if (!state.playing) showPlayIcon(false);
+    afterLivePlay();
   }
 
   function liveTick(now) {

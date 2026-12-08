@@ -442,6 +442,7 @@ function closePhoto() {
   if (state.queueUi) setTimeout(() => state.queueUi.render(), 0);
   if (state.looks) setTimeout(() => state.looks.render(), 0);
   $('frame-label').textContent = '';
+  $('scrub-time').textContent = '';
   setMode(state.mode);
 }
 
@@ -829,6 +830,13 @@ function canDrag() {
   return !!(state.info && (state.info.hasRaw || (state.info.processed && state.info.processed.canDrag)));
 }
 
+// A play of the keyframes stopped: the quicker pictures it showed give way to the full one.
+function afterLivePlay() {
+  if (!state.livePlayDrafted) return;
+  state.livePlayDrafted = false;
+  if (showsCamera()) renderCamera();
+}
+
 function showsCamera() {
   return state.mode === 'camera' && !state.fullRes && !state.depthShown && !state.showingFrames;
 }
@@ -900,7 +908,12 @@ async function renderCamera({ final = false } = {}) {
       // (each eye already moved by its pivot: drawn with the zoom only)
       if (img && showsCamera()) draw(img, gen, { pivot: img.stereoPivot ?? null });
     } else {
-      const draft = drag.on;
+      // A play of the keyframes without rendered frames shows each moment as soon as it can: the quicker picture of a drag, made at Animation > Preview >
+      // Resolution (a raw photo's by the preview worker set to that share, a Light L16 photo's from a smaller level). The full picture follows when the play stops.
+      const playing = !!live.on;
+      const draft = drag.on || playing;
+      const div = playing ? Math.max(1, +$('pv-res').value || 1) : 1;
+      if (playing) state.livePlayDrafted = true;
       // Detail recovery also rebuilds the picture itself (not just the full
       // sensor still): from every sensor pixel, at the picture's own size.
       // That takes long, so a change shows the quick view first and the
@@ -916,10 +929,11 @@ async function renderCamera({ final = false } = {}) {
       }
       if (!msg) {
         // While the slider or playhead is being moved and the main engine is busy, the second worker makes the quick view.
-        const maker = seekSettled() ? engine : previewMirror.quick();
+        const rawPhoto = state.info.hasRaw && !state.info.processed;
+        const maker = (div > 1 && rawPhoto && previewMirror.framesEngineNow(1 / div)) || (seekSettled() ? engine : previewMirror.quick());
         const params = cameraParams({ live: true });
         view = liveView(params);
-        msg = await maker.request('view', { ...params, draft, deferNr: !draft && !final, final: final && !recovery, ...(levelWidths() ? { maxWidth: wantedWidth(draft) } : {}) }, {
+        msg = await maker.request('view', { ...params, draft, deferNr: !draft && !final, final: final && !recovery, ...(levelWidths() ? { maxWidth: Math.ceil(wantedWidth(draft) / div) } : {}) }, {
           quick: true,
           onProgress: progressFor(gen),
           // A picture before its noise reduction (a CPU step) is done: shown at once, replaced when the finished one arrives.
@@ -931,7 +945,7 @@ async function renderCamera({ final = false } = {}) {
       hideProgress();
       if (msg && (msg.pixels || msg.bitmap) && showsCamera()) {
         draw(toImageData(msg), gen, { view });
-        if (draft) drag.drafted = true;
+        if (drag.on) drag.drafted = true;
       }
       if (msg && msg.gpuMs != null) showGpuTime(msg.gpuMs);
       if (msg && !final && (msg.nrDeferred || recovery)) state.nrFinalTimer = setTimeout(function again() { if (!seekSettled()) state.nrFinalTimer = setTimeout(again, seekWait()); else if (showsCamera()) renderCamera({ final: true }); }, 350);
@@ -1101,7 +1115,7 @@ function refresh() {
 }
 
 // animation: ui/animation.js
-const { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a) });
+const { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a), afterLivePlay: () => afterLivePlay() });
 
 // ---------------------------------------------------------------- full resolution, depth
 
@@ -3330,6 +3344,7 @@ function showAnimationEnabled() {
   $('anim-controls').disabled = !on;
   previewMirror.want(on && !!state.info);
   syncMirrorScale();
+  updateFrameLabel();
   const camera = state.mode === 'camera';
   for (const id of ['stop-btn', 'key-prev', 'key-next', 'play-btn', 'loop-btn', 'webm-btn', 'scrub', ...PREVIEW_IDS]) $(id).disabled = !state.info || !camera || !on;
   // The keyframe controls in the sidebar show only while animation is enabled.

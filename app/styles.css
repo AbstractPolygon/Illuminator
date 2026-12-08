@@ -262,6 +262,8 @@ h2 { font-size: 13px; font-weight: 600; color: var(--heading); margin: 14px 0 8p
 #pv-scrub { width: 100%; }
 .transport-buttons .icon-btn.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .transport input[type=range] { flex: 1; min-width: 120px; }
+/* The playhead's frame and time beside the slider: always there while the animation is on, digits that do not shift. */
+.scrub-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .zoom { display: flex; gap: 2px; align-items: center; }
 .zoom button { padding: 6px 9px; min-width: 32px; }
 #zoom-label { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
