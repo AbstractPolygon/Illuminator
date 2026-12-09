@@ -70,6 +70,44 @@ test('values the model returns outside 0..1 are clipped', async () => {
   assert.equal(out[1], 65535);
 });
 
+test('a tile the sharpening model blows up on is made again from other framings, and the picture is kept where every framing blows up', async () => {
+  // A stand in for a sharpening model: brightens by 0.01, but returns noise far outside 0..1 for the whole window when the marker pixel (pure white) lies
+  // in the middle half of the window. Made again in quarters with the marker off center, the rest comes out right; the marker's own square never does.
+  const tile = 64;
+  const w = 150;
+  const h = 120;
+  const rgb = new Uint16Array(w * h * 3).fill(20000);
+  const mx = 70;
+  const my = 62;
+  rgb.fill(65535, 3 * (my * w + mx), 3 * (my * w + mx) + 3);
+  let runs = 0;
+  const model = async (chw) => {
+    runs++;
+    const plane = tile * tile;
+    let marked = false;
+    for (let j = tile / 4; j < (3 * tile) / 4 && !marked; j++) for (let i = tile / 4; i < (3 * tile) / 4; i++) if (chw[j * tile + i] === 1) marked = true;
+    const out = new Float32Array(3 * plane);
+    for (let k = 0; k < out.length; k++) out[k] = marked ? (k % 7) - 3 : chw[k] + 0.01;
+    return out;
+  };
+  const out = await tiledUpscale(rgb, w, h, 1, model, { tile, pad: 8, guard: true });
+  let changed = 0;
+  let kept = 0;
+  for (let i = 0; i < w * h; i++) {
+    const d = out[3 * i] - rgb[3 * i];
+    assert.ok(Math.abs(d) < 1000, `no noise at ${i % w},${Math.floor(i / w)}`);
+    if (d > 500) changed++;
+    else kept++;
+  }
+  // (everything sharpened but a small square round the marker)
+  assert.ok(kept > 0 && kept < 0.05 * w * h, `kept ${kept}`);
+  assert.ok(changed > 0.95 * w * h);
+  assert.ok(runs > 12);
+  // without the check, the blown windows show
+  const plain = await tiledUpscale(rgb, w, h, 1, model, { tile, pad: 8 });
+  assert.ok([...plain].some((v, i) => i % 3 === 0 && v === 65535 && rgb[i] !== 65535));
+});
+
 test('model methods map to their models', () => {
   for (const m of UPSCALE_MODELS) assert.equal(methodModel(modelMethod(m.id)), m);
   assert.equal(methodModel('lanczos'), null);

@@ -18,9 +18,11 @@ const MAX_RESULT_BYTES = 1.5 * 1024 ** 3;
 // rgb: Uint16Array (w * h * 3, interleaved, 0..65535). Returns the enlarged picture the same way (w*scale by h*scale).
 // `feather` (pixels, at most `pad`): neighboring tiles overlap by twice that and are faded into each other across it, for a model whose result depends on the whole
 // tile (as Restormer's attention), which would otherwise show the tiles' edges. Each row of tiles is faded together in a strip, then the strip into the picture.
-export async function tiledUpscale(rgb, w, h, scale, run, { tile = AI_TILE, pad = AI_PAD, feather = 0, onProgress = () => {} } = {}) {
+// `guard` (a sharpening model, scale 1): a tile the model blows up on is made again (see guardTile).
+export async function tiledUpscale(rgb, w, h, scale, run, { tile = AI_TILE, pad = AI_PAD, feather = 0, guard = false, onProgress = () => {} } = {}) {
   const core = tile - 2 * pad;
   const f = Math.max(0, Math.min(pad, Math.floor(feather)));
+  const check = guard && scale === 1 ? tileGuard(rgb, w, h, tile, run) : null;
   const W = w * scale;
   const H = h * scale;
   const out = new Uint16Array(W * H * 3);
@@ -57,6 +59,8 @@ export async function tiledUpscale(rgb, w, h, scale, run, { tile = AI_TILE, pad 
         }
       }
       const res = await run(chw);
+      // (the part of the window that is used: the middle, with the overlap faded into the neighbors)
+      if (check) await check(res, chw, x0 - pad, y0 - pad, pad - f, core + 2 * f);
       const cw = Math.min(core, w - x0);
       if (!f) {
         for (let j = 0; j < ch * scale; j++) {
@@ -106,6 +110,82 @@ export async function tiledUpscale(rgb, w, h, scale, run, { tile = AI_TILE, pad 
     }
   }
   return out;
+}
+
+// A sharpening model (NAFNet deblur) sometimes blows up on a tile: the result there is colored noise far outside 0..1, the whole tile at once, and not only on
+// half-precision weights (the original weights do it too). It depends on what is around: the same part of the picture with other context around it comes out
+// right. So a used square of a window (`at`, size `size`, from window position `wx`, `wy`) that changed too much is made again in quarters, each in a window of its
+// own centered on it (then moved a little each way), and again in quarters of those; what still blows up keeps the picture as it was there.
+const BLOWN_CHANGE = 0.25;
+const BLOWN_SHARE = 0.001;
+function tileGuard(rgb, w, h, tile, run) {
+  const plane = tile * tile;
+  const win = new Float32Array(3 * plane);
+  const shift = Math.round((tile * 3) / 16);
+  // the window at picture position (wx, wy) into `buf`, the edge pixels repeated outside the picture
+  const fill = (buf, wx, wy) => {
+    for (let j = 0; j < tile; j++) {
+      const row = Math.min(h - 1, Math.max(0, wy + j)) * w;
+      for (let i = 0; i < tile; i++) {
+        const s = 3 * (row + Math.min(w - 1, Math.max(0, wx + i)));
+        const d = j * tile + i;
+        buf[d] = rgb[s] / 65535;
+        buf[plane + d] = rgb[s + 1] / 65535;
+        buf[2 * plane + d] = rgb[s + 2] / 65535;
+      }
+    }
+  };
+  // whether the square (ox, oy, size) of a result `res` for the window `inp` changed too much
+  const blown = (res, inp, ox, oy, size) => {
+    let bad = 0;
+    for (let j = oy; j < oy + size; j++) {
+      for (let i = ox; i < ox + size; i++) {
+        const d = j * tile + i;
+        for (let c = 0; c < 3; c++) {
+          const v = res[c * plane + d];
+          if (!(v > -0.1 && v < 1.1) || Math.abs(v - inp[c * plane + d]) > BLOWN_CHANGE) {
+            bad++;
+            break;
+          }
+        }
+      }
+    }
+    return bad > Math.max(4, BLOWN_SHARE * size * size);
+  };
+  // the square at picture position (X, Y) made again into `res` at (ox, oy): in its own window, else in quarters (`depth` levels down), else the picture itself
+  const redo = async (res, ox, oy, X, Y, size, depth) => {
+    const tries = [[0, 0], [-shift, -shift], [shift, shift], [-shift, shift], [shift, -shift]];
+    for (const [dx, dy] of tries) {
+      const wx = X + (size >> 1) - (tile >> 1) + dx;
+      const wy = Y + (size >> 1) - (tile >> 1) + dy;
+      fill(win, wx, wy);
+      const got = await run(win);
+      const gx = X - wx;
+      const gy = Y - wy;
+      if (blown(got, win, gx, gy, size)) continue;
+      for (let c = 0; c < 3; c++) {
+        for (let j = 0; j < size; j++) res.set(got.subarray(c * plane + (gy + j) * tile + gx, c * plane + (gy + j) * tile + gx + size), c * plane + (oy + j) * tile + ox);
+      }
+      return;
+    }
+    if (depth < 2 && size >= 32) {
+      await quarters(res, ox, oy, X, Y, size, depth + 1);
+      return;
+    }
+    // (blown however it was framed: the picture as it was)
+    fill(win, X, Y);
+    for (let c = 0; c < 3; c++) {
+      for (let j = 0; j < size; j++) res.set(win.subarray(c * plane + j * tile, c * plane + j * tile + size), c * plane + (oy + j) * tile + ox);
+    }
+  };
+  // (the four quarters of a square, overlapping by a pixel where its size is odd)
+  const quarters = async (res, ox, oy, X, Y, size, depth) => {
+    const q = size - (size >> 1);
+    for (const b of [0, size - q]) for (const a of [0, size - q]) await redo(res, ox + a, oy + b, X + a, Y + b, q, depth);
+  };
+  return async (res, inp, wx, wy, at, size) => {
+    if (blown(res, inp, at, at, size)) await quarters(res, at, at, wx + at, wy + at, size, 1);
+  };
 }
 
 const sessions = new Map();
@@ -169,7 +249,7 @@ export async function aiSharpen(model, readModel, rgb, w, h, amount = 1, onProgr
   const run = async (chw) => (await session.run({ input: new ort.Tensor('float32', chw, [1, 3, tile, tile]) })).output.data;
   // (a model may ask for more context around each tile, and for the tiles to be faded into each other: see tiledUpscale)
   const pad = model.pad ? Math.min(model.pad, tile / 4) : AI_PAD;
-  const sharp = await tiledUpscale(rgb, w, h, 1, run, { tile, pad, feather: model.feather || 0, onProgress: (p) => onProgress(tr('sharpening_with_name', { name: model.name }), p) });
+  const sharp = await tiledUpscale(rgb, w, h, 1, run, { tile, pad, feather: model.feather || 0, guard: true, onProgress: (p) => onProgress(tr('sharpening_with_name', { name: model.name }), p) });
   return mixRgb16(rgb, sharp, amount);
 }
 
