@@ -298,7 +298,8 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
     showMenu(button, items, at);
   }
 
-  function albumMenu(id, li, button) {
+  // `at`: where a right-click was (the menu opens there).
+  function albumMenu(id, li, button, at = null) {
     const album = state.lib.album(id);
     if (!album) return;
     showMenu(button, [
@@ -310,7 +311,7 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
         }),
       },
       {
-        label: tr('new_album_inside'),
+        label: tr('add_subfolder'),
         action: () => newAlbum([], id),
       },
       // (dragging an album onto another puts it inside that one)
@@ -334,7 +335,7 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
           renderLibrary();
         }),
       },
-    ]);
+    ], at);
   }
 
   // Copies photos (scan.js entries) into the library, adding them to the

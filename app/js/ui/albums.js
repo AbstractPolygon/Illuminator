@@ -207,6 +207,11 @@ export function initAlbums({ $, editName, showError, flushSave, flushProcessed, 
         more.setAttribute('aria-haspopup', 'menu');
         more.onclick = () => albumMenu(row.id, li, more);
         li.append(more);
+        // (a right-click on the album opens the same menu where it was clicked)
+        li.oncontextmenu = (e) => {
+          e.preventDefault();
+          albumMenu(row.id, li, more, { x: e.clientX, y: e.clientY });
+        };
       }
       // Photos dragged from the list are added to the album; an album dragged here goes inside it.
       li.ondragover = (e) => {

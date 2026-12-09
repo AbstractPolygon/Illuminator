@@ -42,6 +42,7 @@ You can keep more than one library, each a separate set of photos and albums (on
 Albums are listed at the top of the left sidebar. The arrow beside the library name folds the list away: only *All photos* and the album you are looking at stay. The arrow shows it again, and what you chose is remembered.
 
 - **New album:** *+ New album*, type a name, Enter.
+- **Subfolders:** **•••** next to an album (or a right-click on it) → *Add subfolder*, type a name, Enter: the new album sits inside that one. Dragging an album onto another puts it inside too, and *Move out of …* in the same menu takes it out. An album shows its photos and those of the albums inside it; the arrow beside it folds them away.
 - **Import an existing library:** *+ Import existing library…*, under *+ New album*. See [[Importing]].
 - **Add photos:** drag photos from the list or the grid onto an album, or use **•••** on a photo and tick albums.
 - **Remove from an album:** **•••** on the photo, untick the album.
