@@ -14,7 +14,7 @@
 // { "format": "illuminator-library", "version": 1,
 //   "photos": [{ "id", "name", "file", "sidecar", "thumb", "depthMap", "depthRange", "stack", "size", "photoId", "added", "rating", "flag", "keywords" }],
 //   (rating 0-5, flag "pick" or "reject" and keywords are optional: core/marks.js; they are also written to Photos/<id>/<file name>.xmp)
-//   "albums": [{ "id", "name", "photos": [photo id, ...] }],
+//   "albums": [{ "id", "name", "photos": [photo id, ...], "parent" }],   (parent: the album it is inside, optional; see albumParent)
 //   "looks": [{ "id", "name" }] }   (each look's settings are in Looks/<id>.json, see core/looks.js)
 //
 // A photo's id is its folder name. The folder is the truth: photos found in
@@ -134,6 +134,7 @@ export class Library {
     await this.store.remove(STAGING).catch(() => {});
     this.photos = (index && Array.isArray(index.photos) ? index.photos : []).filter((p) => p && p.id && p.file);
     this.albums = (index && Array.isArray(index.albums) ? index.albums : []).filter((a) => a && a.id);
+    this.checkAlbumParents();
     this.looks = (index && Array.isArray(index.looks) ? index.looks : []).filter((l) => l && l.id);
     const changed = await this.reconcile();
     if (changed || !index) await this.save();
@@ -658,10 +659,12 @@ export class Library {
     return this.albums.find((a) => a.id === id) || null;
   }
 
-  async createAlbum(name) {
+  // `parent`: the album it goes inside (none: at the top of the list).
+  async createAlbum(name, parent = null) {
     let n = this.albums.length + 1;
     while (this.albums.some((a) => a.id === `album-${n}`)) n++;
     const album = { id: `album-${n}`, name: String(name).trim() || tr('untitled_album'), photos: [] };
+    if (parent && this.album(parent)) album.parent = parent;
     this.albums.push(album);
     await this.save();
     return album;
@@ -683,9 +686,89 @@ export class Library {
     await this.save();
   }
 
+  // (the albums inside it move up to where it was; their photos stay in them)
   async deleteAlbum(id) {
+    const gone = this.album(id);
+    if (!gone) return;
+    for (const a of this.albums) {
+      if (a.parent !== id) continue;
+      if (gone.parent) a.parent = gone.parent;
+      else delete a.parent;
+    }
     this.albums = this.albums.filter((a) => a.id !== id);
     await this.save();
+  }
+
+  // Albums inside albums: each album may name the album it is inside (`parent`). Opening an album shows its photos and those of the albums inside it.
+  albumParent(id) {
+    const a = this.album(id);
+    return (a && a.parent && this.album(a.parent)) || null;
+  }
+
+  // The albums directly inside `id` (null: the albums at the top), in the list's order.
+  childAlbums(id = null) {
+    return this.albums.filter((a) => (a.parent && this.album(a.parent) ? a.parent : null) === id);
+  }
+
+  // The album `id` and every album inside it, at any depth (each once).
+  albumFamily(id) {
+    const out = [];
+    const seen = new Set();
+    const walk = (x) => {
+      if (seen.has(x)) return;
+      seen.add(x);
+      const a = this.album(x);
+      if (!a) return;
+      out.push(a);
+      for (const c of this.childAlbums(x)) walk(c.id);
+    };
+    walk(id);
+    return out;
+  }
+
+  // Every album in the list's order, each after the album it is inside: [{ album, depth }] (depth 0: at the top).
+  albumTree() {
+    const out = [];
+    const walk = (parent, depth) => {
+      for (const a of this.childAlbums(parent)) {
+        if (out.some((r) => r.album === a)) continue;
+        out.push({ album: a, depth });
+        walk(a.id, depth + 1);
+      }
+    };
+    walk(null, 0);
+    return out;
+  }
+
+  // Puts album `id` inside album `parent` (null: at the top). Refused (false) when `parent` is the album itself or one inside it.
+  async moveAlbum(id, parent = null) {
+    const a = this.album(id);
+    if (!a || (parent && !this.album(parent))) return false;
+    if (parent && this.albumFamily(id).some((x) => x.id === parent)) return false;
+    if ((a.parent || null) === parent) return true;
+    if (parent) a.parent = parent;
+    else delete a.parent;
+    await this.save();
+    return true;
+  }
+
+  // A parent that is gone, or a loop of albums each inside the next (a hand-edited library.json), puts the album back at the top.
+  checkAlbumParents() {
+    for (const a of this.albums) {
+      if (a.parent === undefined) continue;
+      if (!a.parent || !this.album(a.parent) || a.parent === a.id) {
+        delete a.parent;
+        continue;
+      }
+      const seen = new Set([a.id]);
+      for (let p = this.album(a.parent); p; p = p.parent ? this.album(p.parent) : null) {
+        if (seen.has(p.id)) {
+          delete a.parent;
+          break;
+        }
+        seen.add(p.id);
+      }
+    }
   }
 
   async addToAlbum(id, photoIds) {
@@ -806,10 +889,11 @@ export class Library {
     return { album, photos };
   }
 
-  // Photos in an album (or all photos when id is null), newest first.
+  // Photos in an album and the albums inside it (each once: the album's own first), or all photos, newest first, when id is null.
   list(albumId = null) {
-    const a = albumId ? this.album(albumId) : null;
-    const photos = a ? a.photos.map((id) => this.get(id)).filter(Boolean) : [...this.photos].reverse();
-    return photos;
+    if (!albumId) return [...this.photos].reverse();
+    const ids = new Set();
+    for (const a of this.albumFamily(albumId)) for (const id of a.photos) ids.add(id);
+    return [...ids].map((id) => this.get(id)).filter(Boolean);
   }
 }

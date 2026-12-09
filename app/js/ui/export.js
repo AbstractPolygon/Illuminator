@@ -65,7 +65,7 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     return upscaleImage(source, Math.round(source.width * k), Math.round(source.height * k), upscaleSettings());
   }
 
-  // A copy of `source` (a canvas or bitmap) sharpened by the chosen sharpening model (Render Settings > Upscaling), for pictures that are not made again at 16 bits:
+  // A copy of `source` (a canvas or bitmap) sharpened by the chosen sharpening model (Details > Sharpening), for pictures that are not made again at 16 bits:
   // 3D images, depth and other views, and video frames. The picture itself when no model is chosen or it cannot run (said once per save).
   async function sharpened(source, notify = true) {
     const sharp = sharpenParams();
@@ -123,7 +123,7 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     }
     // (3D images, depth and other views are sharpened as they are, then enlarged)
     sharpenFailed = false;
-    if (sharpenParams() && !(source === canvas && state.enlarged)) {
+    if (sharpenParams() && !(source === canvas && (state.enlarged || state.modelSharpened))) {
       sharpened(source).then((made) => saveAs8Bit(made, name));
       return;
     }

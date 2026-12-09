@@ -34,6 +34,25 @@ export function initAlbums({ $, editName, showError, flushSave, flushProcessed, 
   };
   showAlbumsToggle();
 
+  // Albums with albums inside them can be folded, hiding those (kept for the next start, by album).
+  const ALBUM_DRAG = 'application/x-illuminator-album';
+  const FOLDED_KEY = 'illuminator.foldedAlbums';
+  const FOLD_ICON = '<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true"><path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const folded = state.foldedAlbums = (() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(FOLDED_KEY) || '[]'));
+    } catch {
+      return new Set();
+    }
+  })();
+  function keepFolded() {
+    try {
+      localStorage.setItem(FOLDED_KEY, JSON.stringify([...folded].filter((id) => state.lib && state.lib.album(id))));
+    } catch {
+      // (not kept)
+    }
+  }
+
   // Which libraries there are (library/libraries.js), for the name at the top of the sidebar and its menu.
   let libraryInfo = null;
 
@@ -131,16 +150,51 @@ export function initAlbums({ $, editName, showError, flushSave, flushProcessed, 
       list.replaceChildren();
       return;
     }
-    const rows = [{ id: null, name: tr('all_photos'), count: state.lib.photos.length }, ...state.lib.albums.map((a) => ({ id: a.id, name: a.name, count: a.photos.length }))];
+    const lib = state.lib;
+    const tree = lib.albumTree();
+    // (an album's count is of the photos it shows: its own and those of the albums inside it)
+    const rows = [{ id: null, name: tr('all_photos'), count: lib.photos.length, depth: 0 }, ...tree.map(({ album: a, depth }) => ({ id: a.id, name: a.name, count: lib.list(a.id).length, depth, parent: a.parent || null, kids: lib.childAlbums(a.id).length > 0 }))];
+    // (with albums inside albums, each row keeps room for the button that folds an album's albums away)
+    const nested = tree.some((r) => r.depth > 0);
+    const hiddenBy = (row) => {
+      for (let p = row.parent; p; p = lib.album(p) && lib.album(p).parent) if (folded.has(p)) return true;
+      return false;
+    };
+    list.classList.toggle('nested', nested);
     list.replaceChildren(...rows.map((row) => {
       const li = document.createElement('li');
       li.classList.toggle('current', !state.cameraView && state.album === row.id);
-      // Collapsed, the list keeps All photos and the album being shown.
-      li.hidden = albumsCollapsed && row.id !== null && state.album !== row.id;
+      // Collapsed, the list keeps All photos and the album being shown; a folded album hides the albums inside it.
+      li.hidden = (albumsCollapsed && row.id !== null && state.album !== row.id) || (!albumsCollapsed && hiddenBy(row));
+      li.style.setProperty('--depth', row.depth);
+      if (row.id) li.dataset.album = row.id;
+      if (nested) {
+        if (row.kids) {
+          const open = !folded.has(row.id);
+          const fold = Object.assign(document.createElement('button'), { type: 'button', className: 'fold', innerHTML: FOLD_ICON, title: open ? tr('hide_the_albums_inside_it') : tr('show_the_albums_inside_it') });
+          fold.setAttribute('aria-expanded', String(open));
+          fold.setAttribute('aria-label', fold.title);
+          fold.onclick = () => {
+            if (folded.has(row.id)) folded.delete(row.id);
+            else folded.add(row.id);
+            keepFolded();
+            renderAlbums();
+          };
+          li.append(fold);
+        } else li.append(Object.assign(document.createElement('span'), { className: 'fold' }));
+      }
       const b = Object.assign(document.createElement('button'), { type: 'button', className: 'album' });
       const name = Object.assign(document.createElement('span'), { className: 'name', textContent: row.name });
       const count = Object.assign(document.createElement('span'), { className: 'count', textContent: row.count });
       b.append(name, count);
+      // An album dragged onto another goes inside it (onto All photos: back to the top of the list).
+      if (row.id) {
+        b.draggable = true;
+        b.ondragstart = (e) => {
+          e.dataTransfer.setData(ALBUM_DRAG, row.id);
+          e.dataTransfer.effectAllowed = 'move';
+        };
+      }
       b.onclick = () => {
         state.album = row.id;
         state.cameraView = false;
@@ -153,25 +207,39 @@ export function initAlbums({ $, editName, showError, flushSave, flushProcessed, 
         more.setAttribute('aria-haspopup', 'menu');
         more.onclick = () => albumMenu(row.id, li, more);
         li.append(more);
-        // Photos dragged from the list are added to the album.
-        li.ondragover = (e) => {
-          if (![...e.dataTransfer.types].includes(PHOTO_DRAG)) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'copy';
-          li.classList.add('drop');
-        };
-        li.ondragleave = () => li.classList.remove('drop');
-        li.ondrop = async (e) => {
-          // (the dragged photos' ids, one a line: ui/library.js startPhotoDrag)
-          const ids = e.dataTransfer.getData(PHOTO_DRAG).split('\n').filter(Boolean);
-          li.classList.remove('drop');
-          if (!ids.length) return;
+      }
+      // Photos dragged from the list are added to the album; an album dragged here goes inside it.
+      li.ondragover = (e) => {
+        const types = [...e.dataTransfer.types];
+        const photos = row.id && types.includes(PHOTO_DRAG);
+        if (!photos && !types.includes(ALBUM_DRAG)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = photos ? 'copy' : 'move';
+        li.classList.add('drop');
+      };
+      li.ondragleave = () => li.classList.remove('drop');
+      li.ondrop = async (e) => {
+        li.classList.remove('drop');
+        const album = e.dataTransfer.getData(ALBUM_DRAG);
+        if (album) {
           e.preventDefault();
           e.stopPropagation();
-          await state.lib.addToAlbum(row.id, ids);
+          if (album === row.id) return;
+          if (!(await state.lib.moveAlbum(album, row.id))) return;
+          if (row.id) folded.delete(row.id);
+          keepFolded();
           renderLibrary();
-        };
-      }
+          return;
+        }
+        if (!row.id) return;
+        // (the dragged photos' ids, one a line: ui/library.js startPhotoDrag)
+        const ids = e.dataTransfer.getData(PHOTO_DRAG).split('\n').filter(Boolean);
+        if (!ids.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        await state.lib.addToAlbum(row.id, ids);
+        renderLibrary();
+      };
       return li;
     }));
   }

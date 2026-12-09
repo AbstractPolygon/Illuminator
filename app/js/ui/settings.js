@@ -456,8 +456,8 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
   }
   refreshUpscaleModels().catch(() => {});
 
-  // Settings > Sharpening models: the same download list for models that keep the picture's size (core/upscalemodels.js, scale 1). A downloaded one is a choice under Render
-  // Settings > Upscaling > Sharpening model, applied to saved photos and the picture made at its size before any enlargement.
+  // Settings > Sharpening models: the same download list for models that keep the picture's size (core/upscalemodels.js, scale 1). A downloaded one is a choice under
+  // Details > Sharpening > Sharpening model, applied to the picture on show (main.js modelSharpenShown) and to saved photos, at their size before any enlargement.
   async function refreshSharpenModels() {
     const select = $('sharpen-model');
     const before = select.value;

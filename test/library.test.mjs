@@ -83,6 +83,48 @@ test('keeps edits next to the photo and albums in the index', async () => {
   assert.deepEqual(await store.list('Photos'), []);
 });
 
+test('albums go inside albums: an album shows its photos and those inside it, moves refuse loops, a deleted album leaves its albums one level up', async () => {
+  const store = memoryStorage();
+  const lib = await new Library(store, { readSummary }).load();
+  const [a, b, c] = await lib.add(['a', 'b', 'c'].map((n) => ({ name: `${n}.lfr`, label: n, file: file(`${n}.lfr`) })));
+  const trips = await lib.createAlbum('Trips');
+  const italy = await lib.createAlbum('Italy', trips.id);
+  const rome = await lib.createAlbum('Rome', italy.id);
+  await lib.addToAlbum(trips.id, [a.id]);
+  await lib.addToAlbum(italy.id, [b.id, a.id]);
+  await lib.addToAlbum(rome.id, [c.id]);
+  assert.deepEqual(lib.list(trips.id).map((p) => p.id), [a.id, b.id, c.id], 'each photo once, the album\'s own first');
+  assert.deepEqual(lib.list(rome.id), [c]);
+  assert.deepEqual(lib.albumTree().map((r) => [r.album.name, r.depth]), [['Trips', 0], ['Italy', 1], ['Rome', 2]]);
+  assert.equal(lib.albumParent(rome.id), italy);
+  assert.equal(await lib.moveAlbum(trips.id, rome.id), false, 'not inside one of its own albums');
+  assert.equal(await lib.moveAlbum(trips.id, trips.id), false);
+  assert.equal(await lib.moveAlbum(rome.id, null), true);
+  assert.deepEqual(lib.childAlbums(null).map((x) => x.name), ['Trips', 'Rome']);
+  await lib.moveAlbum(rome.id, italy.id);
+  // kept in the index
+  const again = await new Library(store, { readSummary }).load();
+  assert.deepEqual(again.albumTree().map((r) => [r.album.name, r.depth]), [['Trips', 0], ['Italy', 1], ['Rome', 2]]);
+  await again.deleteAlbum(italy.id);
+  assert.deepEqual(again.albumTree().map((r) => [r.album.name, r.depth]), [['Trips', 0], ['Rome', 1]]);
+  assert.deepEqual(again.list(trips.id).map((p) => p.id), [a.id, c.id]);
+});
+
+test('a loop of albums each inside the next, or a missing parent, puts them back at the top when loading', async () => {
+  const store = memoryStorage();
+  const lib = await new Library(store, { readSummary }).load();
+  const x = await lib.createAlbum('X');
+  const y = await lib.createAlbum('Y', x.id);
+  const z = await lib.createAlbum('Z');
+  x.parent = y.id;
+  z.parent = 'album-gone';
+  await lib.save();
+  const again = await new Library(store, { readSummary }).load();
+  assert.equal(again.albumTree().length, 3, 'every album is listed');
+  assert.ok(again.albumTree().every((r) => r.depth <= 1));
+  assert.equal(again.album(z.id).parent, undefined);
+});
+
 test('adopts loose photos and unknown folders when loading', async () => {
   const store = memoryStorage();
   await store.copyIn(file('100PHOTO_IMG_0005.LFR', 50), 'Photos/100PHOTO_IMG_0005.LFR');

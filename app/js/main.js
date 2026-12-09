@@ -527,6 +527,7 @@ function draw(img, gen = openSeq.current(), { pivot, view } = {}) {
   clearBusy();
   processingStep(gen, 'drawn');
   state.enlarged = false;
+  state.modelSharpened = false;
   if (img.pair) return drawPair(img);
   startNoticeTimer();
   state.lastImage = img;
@@ -554,12 +555,103 @@ function draw(img, gen = openSeq.current(), { pivot, view } = {}) {
   canvas.classList.remove('hidden');
   scheduleDetail();
   scheduleHoles();
+  // A sharpening model (Details > Sharpening) sharpens the picture at its size, before any enlargement, as it is saved.
+  modelSharpenShown(w, h);
   // What the app shows is enlarged with the Upscaling settings too, as it will be saved or exported (not while dragging, nor the depth map).
   if (!drag.on && !state.depthShown && !state.skipEnlarge && state.mode === 'camera') showAtPhotoSize(shownScale(w));
   scheduleHistogram();
   if (state.wantThumb && state.mode === 'camera') saveThumbnail();
   state.emitEvent('rendered', { width: w, height: h });
   if (state.retouchUi) state.retouchUi.drawOverlay();
+}
+
+// The sharpening model (Details > Sharpening) on the picture on show, at any Photo Size: the model takes a while, so it runs a moment after the picture settles, and
+// what it makes is kept for that picture (its pixels, the model) and mixed with it by Sharpening strength each time it is drawn. Not while a slider or the picture
+// is dragged, while the animation plays, nor on the depth map, 3D or the preview's frames (those are sharpened when saved or exported).
+// (`wanted`: the picture on show still waiting for its result)
+const modelSharp = { key: '', sharp: null, wanted: '', timer: 0, running: false, failedKey: '' };
+
+function modelSharpenWanted() {
+  return !!sharpenParams() && state.mode === 'camera' && !state.depthShown && !state.showingFrames && !state.skipEnlarge && !drag.on && !state.lowRes && !state.playing && !stereoShown();
+}
+
+// A quick fingerprint of the picture's pixels, so a result is used only for the picture it was made from.
+function pixelKey(data) {
+  const words = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
+  let a = 0x811c9dc5;
+  let b = 0x9e3779b9;
+  for (let i = 0; i < words.length; i++) {
+    a = Math.imul(a ^ words[i], 0x01000193);
+    b = Math.imul(b + words[i], 0x85ebca6b) ^ (b >>> 13);
+  }
+  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
+
+function modelSharpenShown(w, h) {
+  clearTimeout(modelSharp.timer);
+  modelSharp.wanted = '';
+  if (!modelSharpenWanted()) return;
+  const sharp = sharpenParams();
+  if (!(sharp.amount > 0)) return;
+  const base = ctx.getImageData(0, 0, w, h);
+  const key = `${sharp.model.id}|${w}x${h}|${pixelKey(base.data)}`;
+  if (modelSharp.key === key && modelSharp.sharp) {
+    const out = new ImageData(w, h);
+    const a = base.data;
+    const b = modelSharp.sharp;
+    const t = sharp.amount;
+    for (let i = 0; i < a.length; i += 4) {
+      out.data[i] = a[i] + (b[i] - a[i]) * t;
+      out.data[i + 1] = a[i + 1] + (b[i + 1] - a[i + 1]) * t;
+      out.data[i + 2] = a[i + 2] + (b[i + 2] - a[i + 2]) * t;
+      out.data[i + 3] = 255;
+    }
+    ctx.putImageData(out, 0, 0);
+    state.modelSharpened = true;
+    return;
+  }
+  if (modelSharp.failedKey === key) return;
+  modelSharp.wanted = key;
+  modelSharp.timer = setTimeout(() => runModelSharpen(key, base, w, h, sharp.model), 400);
+}
+
+// A sharpening model chosen, or its strength moved: the picture on show again with it.
+for (const [id, type] of [['sharpen-model', 'change'], ['sharpen-model-amount', 'input']]) {
+  $(id).addEventListener(type, () => {
+    if (state.lastImage && !state.lastImage.pair && !state.depthShown && !state.showingFrames && state.mode === 'camera') draw(state.lastImage);
+  });
+}
+
+async function runModelSharpen(key, base, w, h, model) {
+  if (modelSharp.wanted !== key) return;
+  if (modelSharp.running) {
+    modelSharp.timer = setTimeout(() => runModelSharpen(key, base, w, h, model), 400);
+    return;
+  }
+  modelSharp.running = true;
+  try {
+    const rgb = new Uint16Array(w * h * 3);
+    for (let i = 0; i < w * h; i++) {
+      rgb[3 * i] = base.data[4 * i] * 257;
+      rgb[3 * i + 1] = base.data[4 * i + 1] * 257;
+      rgb[3 * i + 2] = base.data[4 * i + 2] * 257;
+    }
+    const made = await aiSharpen(model, () => readModel(model), rgb, w, h, 1, showProgress);
+    const sharp = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      sharp[4 * i] = made[3 * i] >> 8;
+      sharp[4 * i + 1] = made[3 * i + 1] >> 8;
+      sharp[4 * i + 2] = made[3 * i + 2] >> 8;
+    }
+    Object.assign(modelSharp, { key, sharp });
+    if (modelSharp.wanted === key && !renderingAtSize && state.lastImage && modelSharpenWanted()) draw(state.lastImage);
+  } catch (err) {
+    modelSharp.failedKey = key;
+    showNotice(tr('could_not_sharpen_with_the_model'), tr('value_the_picture_is_used_without', { value: err && err.message ? err.message : err }));
+  } finally {
+    hideProgress();
+    modelSharp.running = false;
+  }
 }
 
 // A stereo pair next to each other (left eye first, or right eye first for
@@ -845,7 +937,8 @@ function showsCamera() {
 // draft (strong blur at half size); the full picture follows on release.
 const drag = { on: false, drafted: false };
 document.addEventListener('pointerdown', (e) => {
-  if (e.button === 0 && (e.target === canvas || (e.target.matches && e.target.matches('input[type=range]')))) drag.on = true;
+  // (Sharpening strength only mixes a picture already made: it shows as it moves)
+  if (e.button === 0 && (e.target === canvas || (e.target.matches && e.target.matches('input[type=range]') && e.target.id !== 'sharpen-model-amount'))) drag.on = true;
   // (the animation's sliders: the picture at the preview's Resolution while one is dragged)
   if (e.button === 0 && (e.target.id === 'scrub' || e.target.id === 'pv-scrub')) startScrub();
 }, true);
@@ -1128,7 +1221,7 @@ function refresh() {
 }
 
 // animation: ui/animation.js
-const { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame, startScrub, endScrub } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a), afterLivePlay: () => afterLivePlay() });
+const { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, stopFrames, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame, startScrub, endScrub } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a), afterLivePlay: () => afterLivePlay() });
 
 // ---------------------------------------------------------------- full resolution, depth
 
@@ -1413,7 +1506,7 @@ function modelUpscaleParams() {
   return { strength: +$('upscale-strength').value / 100, denoise: +$('upscale-denoise').value / 100, sharpen: +$('upscale-sharpen').value / 100, grain: +$('upscale-grain').value / 100 };
 }
 
-// The chosen sharpening model (Render Settings > Upscaling) and how much of its result is used, or null when none is chosen (or it was removed).
+// The chosen sharpening model (Details > Sharpening) and how much of its result is used, or null when none is chosen (or it was removed).
 function sharpenParams() {
   const model = sharpenModelOf($('sharpen-model').value);
   return model ? { model, amount: +$('sharpen-model-amount').value / 100 } : null;
@@ -2991,8 +3084,9 @@ $('pv-scrub').oninput = () => {
 };
 // Render preview: all the frames first, then it plays; pressed again while rendering, it cancels.
 $('pv-render').onclick = async () => {
+  // (cancelled: the frames made so far stay, lit on the slider)
   if (state.previewing) {
-    invalidateAnimation();
+    stopFrames();
     return;
   }
   if (!state.info || !$('anim-on').checked) return;

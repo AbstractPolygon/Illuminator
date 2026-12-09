@@ -972,14 +972,16 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
     state.keyTime = t;
     // (also stops a play without a rendered preview, which leaves state.playing off)
     setPlaying(false);
-    if (state.frames.length) {
-      const i = Math.min(state.frames.length - 1, Math.round(t * state.fps));
+    const i = Math.min(state.frames.length - 1, Math.round(t * state.fps));
+    // (a frame of the preview where one is rendered; past the frames a render made before it stopped, the live picture)
+    if (state.frames[i]) {
       state.showingFrames = true;
       state.index = i;
       showFrame(i);
       // The slider follows the time (an animation of one frame stays on it).
       $('scrub').value = String(Math.round(t * state.fps));
     } else {
+      if (state.showingFrames) backToCamera();
       previewAt(t);
       $('scrub').value = String(Math.round(t * state.fps));
     }

@@ -64,6 +64,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     state.frames = [];
     state.frameValues = [];
     state.animKey = null;
+    state.keptKey = null;
     state.animDone = null;
     state.index = 0;
     state.direction = 1;
@@ -191,8 +192,11 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     // (a sharp picture or a fill for the live picture under way gives way to the frames)
     cancelSharp();
     cancelFrames(req.kind === 'frames' ? 'refocus' : 'frames');
+    const count = req.type === 'frames' ? req.args.path.length : req.args.alphas.length;
+    // (Render preview again after a stopped render: the frames already made stay on show until they are made again)
+    state.frames = key === state.keptKey && state.frames.length === count ? state.frames : new Array(count);
     state.animKey = key;
-    state.frames = new Array(req.type === 'frames' ? req.args.path.length : req.args.alphas.length);
+    state.keptKey = null;
     state.framePivots = pivots;
     state.frameViews = views;
     // Zoomed frames are drawn into a canvas this much larger, so the zoom is
@@ -293,13 +297,18 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     if (state.recoveryRunning) engine.cancel('superres').catch(() => {});
     // The full resolution render (or its picture on show) gives way to the quick view again: frames are not drawn while it is up. This stops its render at once.
     if (state.fullRes) setFullRes(false, { restore: false });
-    if (state.animKey && framesMissing()) {
-      cancelFrames('frames');
-      cancelFrames('refocus');
-      state.animKey = null;
-      hideProgress();
-      updatePreviewStatus();
-    }
+    if (state.animKey && framesMissing()) stopFrames();
+  }
+
+  // The preview's render stops (its Cancel button, or the time slider moved): the frames made so far are kept (lit on the slider, shown where the playhead or a play
+  // reaches them, `keptKey` naming the settings they were made with), and the rest of the animation shows the live picture.
+  function stopFrames() {
+    cancelFrames('frames');
+    cancelFrames('refocus');
+    state.keptKey = state.animKey;
+    state.animKey = null;
+    hideProgress();
+    updatePreviewStatus();
   }
 
   // One frame of the animation by itself (the slider moved to a frame that is not rendered). While one is being made, moves that follow wait and only the newest position is made
@@ -347,6 +356,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
       cancelFrames('refocus');
     }
     state.animKey = null;
+    state.keptKey = null;
     state.frames = [];
     state.frameValues = [];
     updateFrameLabel();
@@ -441,7 +451,9 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     live.n = n;
     live.on = true;
     // (the frames already made are shown when they are the preview's: not a video's, made at its full size)
-    live.frames = !!state.animKey && state.animKey === fittedRequest(previewDivisor()).key;
+    // (or the ones kept when a render stopped part way: the moments past them are shown live)
+    const made = state.animKey || state.keptKey;
+    live.frames = !!made && made === fittedRequest(previewDivisor()).key;
     setLowRes();
     live.t0 = performance.now();
     live.start = (state.keyTime || 0) >= (n - 1) / state.fps ? 0 : state.keyTime || 0;
@@ -526,6 +538,7 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
       state.showingFrames = false;
       previewAt(state.keyTime);
     } else {
+      state.showingFrames = false;
       renderSingleFrame(i);
     }
     updateFrameLabel();
@@ -571,5 +584,5 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     state.showingFrames = false;
     updateFrameLabel();
   }
-  return { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame, startScrub, endScrub };
+  return { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, stopFrames, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame, startScrub, endScrub };
 }

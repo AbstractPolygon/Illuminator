@@ -259,13 +259,20 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
     input.select();
   }
 
-  function newAlbum(photoIds = []) {
+  // `parent`: the album the new one goes inside (its name is typed in a row under that album).
+  function newAlbum(photoIds = [], parent = null) {
     if (!state.lib) return;
     const li = document.createElement('li');
-    $('album-list').append(li);
+    const rows = parent ? [...$('album-list').children] : [];
+    const after = rows.findLast((r) => r.dataset.album && state.lib.albumFamily(parent).some((a) => a.id === r.dataset.album));
+    if (after) {
+      li.style.setProperty('--depth', +after.style.getPropertyValue('--depth') || 0);
+      after.after(li);
+    } else $('album-list').append(li);
     editName(li, '', async (name) => {
       if (name) {
-        const album = await state.lib.createAlbum(name);
+        const album = await state.lib.createAlbum(name, parent);
+        if (parent && state.foldedAlbums) state.foldedAlbums.delete(parent);
         if (photoIds.length) await state.lib.addToAlbum(album.id, photoIds);
         else {
           state.album = album.id;

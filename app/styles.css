@@ -655,6 +655,16 @@ li:hover > .more, .more:focus-visible, .more[aria-expanded="true"] { opacity: 1;
 .menu .menu-row button { border: 1px solid var(--line); }
 .menu .menu-row button.danger { border-color: #8a3a35; }
 .albums li { position: relative; }
+/* Albums inside albums: set in by their depth, with room for the button that folds an album's albums away. */
+.albums li { padding-left: calc(var(--depth, 0) * 14px); }
+.albums .fold {
+  flex: none; width: 16px; height: 20px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: 0; color: var(--muted);
+}
+.albums button.fold:hover { color: var(--text); }
+.albums .fold svg { transition: transform 0.12s; }
+.albums .fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.albums .album[draggable="true"] { -webkit-user-drag: element; }
 .albums .album { padding-right: 8px; }
 .albums .more { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); }
 .albums li:hover .more ~ * , .albums li:hover .album:has(+ .more) .count { visibility: hidden; }

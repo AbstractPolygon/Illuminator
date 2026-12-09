@@ -724,6 +724,14 @@
           <label data-t-title="sharpen_only_edges_0_sharpens_everything"><span data-t="masking"></span> <output for="sharp-masking" data-for="sharp-masking">0</output>
             <input id="sharp-masking" type="range" min="0" max="100" step="1" value="0" data-default="0">
           </label>
+          <label id="sharpen-model-row" data-t-title="a_downloaded_sharpening_model_settings_removes" hidden><span data-t="sharpening_model"></span>
+            <select id="sharpen-model">
+              <option value="" selected data-t="off"></option>
+            </select>
+          </label>
+          <label id="sharpen-model-amount-row" data-t-title="how_much_of_the_model_s_2" hidden><span data-t="sharpening_strength"></span> <output data-for="sharpen-model-amount" for="sharpen-model-amount">100</output>
+            <input id="sharpen-model-amount" type="range" min="0" max="100" step="1" value="100" data-default="100">
+          </label>
         </details>
         <details class="subpanel">
           <summary><h3 data-t="noise_reduction"></h3></summary>
@@ -1422,14 +1430,6 @@
           </label>
           <label id="upscale-grain-row" data-t-title="adds_fine_film_like_grain_to" hidden><span data-t="grain"></span> <output data-for="upscale-grain" for="upscale-grain">0</output>
             <input id="upscale-grain" type="range" min="0" max="100" step="1" value="0" data-default="0">
-          </label>
-          <label id="sharpen-model-row" data-t-title="a_downloaded_sharpening_model_settings_removes" hidden><span data-t="sharpening_model"></span>
-            <select id="sharpen-model">
-              <option value="" selected data-t="off"></option>
-            </select>
-          </label>
-          <label id="sharpen-model-amount-row" data-t-title="how_much_of_the_model_s_2" hidden><span data-t="sharpening_strength"></span> <output data-for="sharpen-model-amount" for="sharpen-model-amount">100</output>
-            <input id="sharpen-model-amount" type="range" min="0" max="100" step="1" value="100" data-default="100">
           </label>
           <input id="upscale-params" type="hidden" value="{}" data-text>
         </details>

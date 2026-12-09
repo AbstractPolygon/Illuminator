@@ -55,6 +55,8 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
       if (it.checked !== undefined) b.setAttribute('aria-checked', String(it.checked));
       if (it.danger) b.classList.add('danger');
       if (it.disabled) b.disabled = true;
+      // (an album inside another, set in under it)
+      if (it.depth) b.style.paddingLeft = `${8 + 14 * it.depth}px`;
       if (it.checked !== undefined) b.append(Object.assign(document.createElement('span'), { className: 'tick', textContent: it.checked ? '✓' : '' }));
       b.append(document.createTextNode(it.label));
       b.onclick = async (e) => {
@@ -217,10 +219,11 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
     }
     items.push('-');
     items.push({ heading: tr('albums') });
-    for (const a of state.lib.albums) {
+    for (const { album: a, depth } of state.lib.albumTree()) {
       const inside = a.photos.includes(photo.id);
       items.push({
         label: a.name,
+        depth,
         checked: inside,
         action: async () => {
           if (inside) await state.lib.removeFromAlbum(a.id, [photo.id]);
@@ -268,10 +271,11 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
     });
     items.push('-');
     items.push({ heading: tr('albums') });
-    for (const a of state.lib.albums) {
+    for (const { album: a, depth } of state.lib.albumTree()) {
       const all = ids.every((id) => a.photos.includes(id));
       items.push({
         label: a.name,
+        depth,
         checked: all,
         action: async () => {
           if (all) await state.lib.removeFromAlbum(a.id, ids);
@@ -305,6 +309,18 @@ export function initMenus({ state, showError, flushSave, currentEdits, defaultEd
           renderLibrary();
         }),
       },
+      {
+        label: tr('new_album_inside'),
+        action: () => newAlbum([], id),
+      },
+      // (dragging an album onto another puts it inside that one)
+      ...(state.lib.albumParent(id) ? [{
+        label: tr('move_out_of_name', { name: state.lib.albumParent(id).name }),
+        action: async () => {
+          await state.lib.moveAlbum(id, state.lib.albumParent(id).parent || null);
+          renderLibrary();
+        },
+      }] : []),
       {
         label: tr('export_album'),
         action: () => exportAlbum(id),
