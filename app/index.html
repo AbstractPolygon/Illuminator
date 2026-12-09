@@ -75,7 +75,12 @@
       <button id="album-new" type="button" class="link-button" data-t="new_album"></button>
       <button id="library-import" type="button" class="link-button" data-t-title="brings_in_an_existing_library" data-t="import_existing_library"></button>
       <button id="camera-wifi-btn" type="button" class="link-button" data-t-title="copies_photos_from_a_first_generation" hidden data-t="connect_over_wi_fi"></button>
-      <h2 id="photos-title" data-t="all_photos"></h2>
+      <h2 id="photos-head" class="library-head">
+        <button id="photos-toggle" type="button" class="chevron" aria-expanded="true" aria-controls="library-list" data-t-aria-label="collapse_the_photos" data-t-title="collapse_the_photos">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <span id="photos-title" data-t="all_photos"></span>
+      </h2>
       <div id="library-filter" class="library-filter">
         <input id="filter-text" type="search" data-t-placeholder="keyword_or_name" list="keyword-list" data-t-aria-label="keyword_or_name" data-t-title="shows_photos_with_a_keyword_or">
         <datalist id="keyword-list"></datalist>

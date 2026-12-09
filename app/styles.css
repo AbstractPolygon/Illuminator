@@ -668,7 +668,10 @@ li:hover > .more, .more:focus-visible, .more[aria-expanded="true"] { opacity: 1;
 .albums .album { padding-right: 8px; }
 .albums .more { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); }
 .albums li:hover .more ~ * , .albums li:hover .album:has(+ .more) .count { visibility: hidden; }
-.library #photos-title { margin-top: 16px; }
+.library #photos-head { margin-top: 16px; }
+.library #photos-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; padding-left: 4px; }
+/* The photos list folded away by its heading's arrow. */
+.library.photos-collapsed #library-filter, .library.photos-collapsed #library-list, .library.photos-collapsed #library-empty { display: none; }
 /* Camera: the connected camera's photos, above the library. */
 .camera-section { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .camera-section h2 { margin: 0; }

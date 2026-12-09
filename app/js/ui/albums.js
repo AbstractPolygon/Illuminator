@@ -34,6 +34,34 @@ export function initAlbums({ $, editName, showError, flushSave, flushProcessed, 
   };
   showAlbumsToggle();
 
+  // The photos list (with its filter) can be folded away too, by the arrow before its heading (kept for the next start).
+  const PHOTOS_COLLAPSED_KEY = 'illuminator.photosCollapsed';
+  let photosCollapsed = (() => {
+    try {
+      return localStorage.getItem(PHOTOS_COLLAPSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  })();
+  function showPhotosToggle() {
+    const b = $('photos-toggle');
+    b.setAttribute('aria-expanded', String(!photosCollapsed));
+    const label = photosCollapsed ? tr('show_the_photos') : tr('collapse_the_photos');
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.closest('.library').classList.toggle('photos-collapsed', photosCollapsed);
+  }
+  $('photos-toggle').onclick = () => {
+    photosCollapsed = !photosCollapsed;
+    try {
+      localStorage.setItem(PHOTOS_COLLAPSED_KEY, photosCollapsed ? '1' : '0');
+    } catch {
+      // (not kept)
+    }
+    showPhotosToggle();
+  };
+  showPhotosToggle();
+
   // Albums with albums inside them can be folded, hiding those (kept for the next start, by album).
   const ALBUM_DRAG = 'application/x-illuminator-album';
   const FOLDED_KEY = 'illuminator.foldedAlbums';

@@ -39,7 +39,7 @@ You can keep more than one library, each a separate set of photos and albums (on
 
 ## Albums
 
-Albums are listed at the top of the left sidebar. The arrow beside the library name folds the list away: only *All photos* and the album you are looking at stay. The arrow shows it again, and what you chose is remembered.
+Albums are listed at the top of the left sidebar. The arrow beside the library name folds the list away: only *All photos* and the album you are looking at stay. The arrow shows it again, and what you chose is remembered. The photos list below works the same way: the arrow before *All photos* (or the open album's name) folds away the photos and their filter, and shows them again.
 
 - **New album:** *+ New album*, type a name, Enter.
 - **Subfolders:** **•••** next to an album (or a right-click on it) → *Add subfolder*, type a name, Enter: the new album sits inside that one. Dragging an album onto another puts it inside too, and *Move out of …* in the same menu takes it out. An album shows its photos and those of the albums inside it; the arrow beside it folds them away.
