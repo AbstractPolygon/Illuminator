@@ -3898,9 +3898,10 @@ void main() {
     return t;
   }
 
-  uploadRGB(rgb, w, h, { full = false } = {}) {
+  // (`name`: the scratch texture it goes into, for a picture uploaded while another upload is still in use)
+  uploadRGB(rgb, w, h, { full = false, name = 'upload' } = {}) {
     const gl = this.gl;
-    const t = full ? this.scratch(w, h, 'upload', gl.RGBA32F) : this.scratch(w, h, 'upload');
+    const t = full ? this.scratch(w, h, name, gl.RGBA32F) : this.scratch(w, h, name);
     gl.activeTexture(gl.TEXTURE0 + SPARE_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, t);
     // In bands of rows through one small buffer that is kept: a whole picture as RGBA floats at once is 16 bytes a pixel (hundreds of MB at 20 MP) made and thrown away

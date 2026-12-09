@@ -123,7 +123,7 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     }
     // (3D images, depth and other views are sharpened as they are, then enlarged)
     sharpenFailed = false;
-    if (sharpenParams() && !(source === canvas && (state.enlarged || state.modelSharpened))) {
+    if (sharpenParams() && !(source === canvas && (state.enlarged || state.engineSharpened))) {
       sharpened(source).then((made) => saveAs8Bit(made, name));
       return;
     }
@@ -256,8 +256,8 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
         showNotice(tr('not_saved'), memoryProblem('ram', exportRam(width, height, k), tr('saving_w_h_at_16_bits', { W, H }), tr('lower_the_photo_size_or_raise')));
         return;
       }
-      // a sharpening model works at the picture's size, before any enlargement
-      const sharp = sharpenParams();
+      // a sharpening model works at the picture's size, before any enlargement (where the engine did not already run it, before the blur)
+      const sharp = msg.sharpened ? null : sharpenParams();
       if (sharp) {
         try {
           rgb = await aiSharpen(sharp.model, () => readModel(sharp.model), rgb, width, height, sharp.amount, showProgress);

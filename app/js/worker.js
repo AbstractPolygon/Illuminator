@@ -105,6 +105,7 @@ import * as cacheKeys from './core/cachekeys.js';
 import { createStaleGuard } from './core/openseq.js';
 import { makeJobGuard } from './core/jobguard.js';
 import { tr } from './i18n.js';
+import { sharpenSettings, sharpenKey, sharpenLinear, pictureKey } from './core/enginesharpen.js';
 
 // Requests whose picture is wanted at 16 bits per channel (see finishGpu).
 const bits16Ids = new Set();
@@ -718,12 +719,53 @@ function depthInCorrectedFrame() {
   return out;
 }
 
-async function presentGpu(id, tex, w, h, { alpha = 0, dof = 0, bokeh = {}, pxPerUnit, masks = { focus: alpha }, keep = null, keepStill = null, draft = false, mode = undefined, color = null, distortionCorrected = false, parallax = false }, message) {
+// The sharpening model (Details > Sharpening) before the blur from the depth map, on the picture as it is made (core/enginesharpen.js). The sharpened picture is kept
+// for the next time the same one is asked for (only the focus, the blur or a color changed). Notes on `message` that it was sharpened, or why not (`sharpenError`).
+let sharpenedKept = null;
+// (kept at full strength: a change of Sharpening strength only mixes it with the picture again)
+async function sharpenedRgb(id, rgb, w, h, sharp, message, white = 0) {
+  const full = { ...sharp, amount: 1 };
+  const key = `${w}x${h}|${pictureKey(rgb)}|${sharpenKey(full)}|${white}`;
+  try {
+    if (!sharpenedKept || sharpenedKept.key !== key) {
+      sharpenedKept = null;
+      const made = await sharpenLinear(rgb, w, h, full, { white, onProgress: (stage, p) => post({ id, type: 'progress', stage, progress: p }) });
+      if (made === rgb) return rgb;
+      sharpenedKept = { key, rgb: made };
+    }
+    const kept = sharpenedKept.rgb;
+    const t = sharp.amount;
+    const out = new Float32Array(rgb.length);
+    for (let i = 0; i < out.length; i++) out[i] = rgb[i] + t * (kept[i] - rgb[i]);
+    message.sharpened = true;
+    return out;
+  } catch (e) {
+    console.warn('The sharpening model failed; the picture is used without it', e);
+    message.sharpenError = String((e && e.message) || e);
+    return rgb;
+  }
+}
+async function sharpenedTex(id, tex, w, h, sharp, message, white = 0) {
+  const gpu = state.gpu;
+  const [r, g, b] = gpu.readChannels(tex, w, h, 3);
+  const rgb = new Float32Array(w * h * 3);
+  for (let i = 0; i < w * h; i++) {
+    rgb[3 * i] = r[i];
+    rgb[3 * i + 1] = g[i];
+    rgb[3 * i + 2] = b[i];
+  }
+  const out = await sharpenedRgb(id, rgb, w, h, sharp, message, white);
+  return out === rgb ? tex : gpu.uploadRGB(out, w, h, { full: true, name: 'sharpened' });
+}
+
+// `sharpen`: the sharpening model's settings (core/enginesharpen.js sharpenSettings), run before the blur; `white`: the picture's white where it is known.
+async function presentGpu(id, tex, w, h, { alpha = 0, dof = 0, bokeh = {}, pxPerUnit, masks = { focus: alpha }, keep = null, keepStill = null, draft = false, mode = undefined, color = null, distortionCorrected = false, parallax = false, sharpen = null, white = 0 }, message) {
   const gpu = state.gpu;
   // Depth map contrast on the viewpoint's parallax (see state.depthParallax).
   const moved = parallax && masks.view && (masks.view.u || masks.view.v);
   if (moved && wantsParallax()) await ensureViewDepth(id);
   if (moved && state.depthParallax) tex = gpu.parallaxWarp(tex, w, h, masks.view.u, masks.view.v, state.settings.detail);
+  if (sharpen) tex = await sharpenedTex(id, tex, w, h, sharpen, message, white);
   if (dof > 0 && (await ensureViewDepth(id))) {
     // The focus mask (GpuRenderer.focusMask) is off unless settings.focusMask is true: it kept what the views agree on at the focus depth sharp, to keep thin
     // objects the depth map misses (the wires of a fence), but it judges depth far more coarsely than a strong blur needs, and it keeps only edges: parts
@@ -2004,7 +2046,9 @@ async function l16Detail({ id, job, gx0, gy0, gw, gh, zs, u = 0, v = 0, alpha = 
   return undefined;
 }
 
-async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0, dof = 0, bokeh, passes = 0, masks = null, color = null, quiet = false, label = tr('rendering_from_the_full_sensor') }) {
+async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0, dof = 0, bokeh, passes = 0, masks = null, color = null, quiet = false, label = tr('rendering_from_the_full_sensor'), sharpen = null }) {
+  // (the sharpening model, before the blur: presentGpu; on the background sharp picture, `quiet`, only when it is made at the render size, Quality > Size)
+  const sharp = quiet && Math.abs(scale - state.settings.detail) > 1e-6 ? null : sharpenSettings(sharpen);
   // a Light L16 photo: the final render, in tiles, with the telephoto cameras' detail
   if (state.lf && state.lf.l16) return l16Still({ id, job, scale, u, v, alpha, dof, bokeh, color });
   // (a full sensor render keeps to the views the sensor recorded: a viewpoint past the lens edge is taken at the edge)
@@ -2080,7 +2124,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
     const lensKey = csKept.lens ? [csKept.lens.k || 0, csKept.lens.k2 || 0, csKept.lens.edge || 0, csKept.lens.zoom || 1] : null;
     const packedKept = packedMasks(stillCtx);
     const { W: keptW, H: keptH } = superResParams(sampler, { scale });
-    const keyParts = ['sr', scale, passes, alpha, u, v, aperture, dof, bokeh || null, state.detail, state.localTone, packedKept && packedKept.spatial ? packedKept : null, state.spotsKey, lensKey];
+    const keyParts = ['sr', scale, passes, alpha, u, v, aperture, dof, bokeh || null, state.detail, state.localTone, packedKept && packedKept.spatial ? packedKept : null, state.spotsKey, lensKey, ...(sharp ? [sharpenKey(sharp)] : [])];
     keepStill = stillKey(keyParts);
     // What the all in focus picture depends on: not the focus, the blur or the effects (only for the depth-based blur, aperture 0).
     if (allInFocus) {
@@ -2088,7 +2132,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
     }
     if (state.keptStill && state.keptStill.key === keepStill && state.keptStill.w === keptW && state.keptStill.h === keptH) {
       progress(keptLabel(), 1);
-      finishGpu(state.keptStill.tex, keptW, keptH, packedKept, { id, type: 'result', kept: true }, csKept, true, stillCtx, undefined);
+      finishGpu(state.keptStill.tex, keptW, keptH, packedKept, { id, type: 'result', kept: true, ...(sharp ? { sharpened: true } : {}) }, csKept, true, stillCtx, undefined);
       return undefined;
     }
     // Or kept next to the photo by an earlier session (desktop app).
@@ -2100,7 +2144,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
       if (disk) {
         state.keptStill = { key: keepStill, tex: state.gpu.keep(state.gpu.uploadRGB(disk, keptW, keptH, { full: bits16Ids.has(id) }), keptW, keptH, 'still'), w: keptW, h: keptH };
         progress(keptLabel(), 1);
-        finishGpu(state.keptStill.tex, keptW, keptH, packedKept, { id, type: 'result', kept: true }, csKept, true, stillCtx, undefined);
+        finishGpu(state.keptStill.tex, keptW, keptH, packedKept, { id, type: 'result', kept: true, ...(sharp ? { sharpened: true } : {}) }, csKept, true, stillCtx, undefined);
         return undefined;
       }
     }
@@ -2110,7 +2154,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
   if (baseKept(state.keptBase, baseKey)) {
     const { tex: baseTex, w: baseW, h: baseH } = state.keptBase;
     progress(keptLabel(), 0.5);
-    await presentGpu(id, baseTex, baseW, baseH, { alpha, dof, bokeh, color, pxPerUnit: 14 * scale, masks: stillCtx, keepStill, distortionCorrected: true }, { id, type: 'result', get kept() { return !!(keepStill && state.keptStill && state.keptStill.key === keepStill); } });
+    await presentGpu(id, baseTex, baseW, baseH, { alpha, dof, bokeh, color, pxPerUnit: 14 * scale, masks: stillCtx, keepStill, distortionCorrected: true, sharpen: sharp }, { id, type: 'result', get kept() { return !!(keepStill && state.keptStill && state.keptStill.key === keepStill); } });
     return undefined;
   }
   const opts = apertureOptions({ u, v, aperture });
@@ -2134,7 +2178,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
       if (state.jobs.superres !== job) return { cancelled: true };
       // (keyed after the render: it measures the lens centers on the first one, which the key covers)
       if (baseKey) state.keptBase = { key: superResBaseKey(scale, passes, u, v, cs), tex: state.gpu.keep(tex, params.W, params.H, 'stillbase'), w: params.W, h: params.H };
-      await presentGpu(id, tex, params.W, params.H, { alpha, dof, bokeh, color, pxPerUnit: 14 * scale, masks: stillCtx, keepStill, distortionCorrected: true }, { id, type: 'result', get kept() { return !!(keepStill && state.keptStill && state.keptStill.key === keepStill); } });
+      await presentGpu(id, tex, params.W, params.H, { alpha, dof, bokeh, color, pxPerUnit: 14 * scale, masks: stillCtx, keepStill, distortionCorrected: true, sharpen: sharp }, { id, type: 'result', get kept() { return !!(keepStill && state.keptStill && state.keptStill.key === keepStill); } });
       // The picture before its color pass, saved next to the photo (the page keeps the last two).
       if (diskHash && state.keptStill && state.keptStill.key === keepStill) {
         const { tex: kept, w: keptW, h: keptH } = state.keptStill;
@@ -2156,13 +2200,15 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
   if (state.jobs.superres !== job) return { cancelled: true };
   if (state.gpu) {
     const tex = state.gpu.uploadRGB(sr.rgb, sr.width, sr.height, { full: bits16Ids.has(id) });
-    await presentGpu(id, tex, sr.width, sr.height, { alpha, dof, bokeh, color, pxPerUnit: 14 * scale, masks: { focus: alpha, ref: aperture > 0 ? alpha : 0, overrides: masks, view: viewOf(u, v) }, distortionCorrected: sr.distortionCorrected }, { id, type: 'result' });
+    await presentGpu(id, tex, sr.width, sr.height, { alpha, dof, bokeh, color, pxPerUnit: 14 * scale, masks: { focus: alpha, ref: aperture > 0 ? alpha : 0, overrides: masks, view: viewOf(u, v) }, distortionCorrected: sr.distortionCorrected, sharpen: sharp }, { id, type: 'result' });
     return undefined;
   }
+  const notes = {};
+  const srBase = sharp ? await sharpenedRgb(id, sr.rgb, sr.width, sr.height, sharp, notes) : sr.rgb;
   if (dof > 0) progress(tr('applying_depth_of_field'), 1);
-  const rgb = await withDepthOfField(id, sr.rgb, sr.width, sr.height, alpha, dof, scale / state.settings.detail, bokeh, sr.distortionCorrected);
+  const rgb = await withDepthOfField(id, srBase, sr.width, sr.height, alpha, dof, scale / state.settings.detail, bokeh, sr.distortionCorrected);
   const pixels = toPixels(rgb, sr.width, sr.height, { focus: alpha, ref: aperture > 0 ? alpha : 0, overrides: masks, view: viewOf(u, v) }, cs, sr.distortionCorrected);
-  post({ id, type: 'result', width: sr.width, height: sr.height, pixels: pixels.buffer }, [pixels.buffer]);
+  post({ id, type: 'result', width: sr.width, height: sr.height, pixels: pixels.buffer, ...notes }, [pixels.buffer]);
   return undefined;
 }
 
@@ -2199,7 +2245,9 @@ const D5_LEVEL = false;
 
 // `quiet`: the background sharp preview of the live view (main.js runSharp). It must not hold up what the user does next, so it never starts
 // the depth measurement (the worker is busy until that ends) and stays away once a graphics card step has fallen back to the CPU (that is slow).
-async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet = false, blur = null }) {
+async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet = false, blur = null, sharpen = null }) {
+  // (the sharpening model, before the blur; on the background sharp picture, `quiet`, only when it is made at the render size, Quality > Size)
+  const sharp = quiet && Math.abs(scale - state.settings.detail) > 1e-6 ? null : sharpenSettings(sharpen);
   requireRaw();
   if (quiet && (!state.depth || (state.cpuFallbacks && state.cpuFallbacks.size))) return { cancelled: true };
   state.jobs.superres = job;
@@ -2221,7 +2269,7 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
   if (blur && !checkRenderMemory(sampler, scale, { cpu: false, quiet })) return { cancelled: true };
   const blurBaseKey = blur ? stillKey(['srbase-engine', scale, state.detail, state.localTone, cs.lens ? [cs.lens.k || 0, cs.lens.k2 || 0, cs.lens.edge || 0, cs.lens.zoom || 1] : null]) : null;
   const blurCtx = blur ? { focus: blur.alpha, ref: 0, overrides: masks, view: viewOf(0, 0) } : null;
-  const presentBlur = (tex, w, h) => presentGpu(id, tex, w, h, { alpha: blur.alpha, dof: blur.dof, bokeh: blur.bokeh, color, pxPerUnit: 14 * scale, masks: blurCtx, distortionCorrected: true }, { id, type: 'result' });
+  const presentBlur = (tex, w, h) => presentGpu(id, tex, w, h, { alpha: blur.alpha, dof: blur.dof, bokeh: blur.bokeh, color, pxPerUnit: 14 * scale, masks: blurCtx, distortionCorrected: true, sharpen: sharp }, { id, type: 'result' });
   if (blur && baseKept(state.keptBase, blurBaseKey)) {
     const { tex: baseTex, w: baseW, h: baseH } = state.keptBase;
     progress(keptLabel(), 0.5);
@@ -2432,8 +2480,10 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
     await presentBlur(tex, W, H);
     return undefined;
   }
-  const pixels = toPixels(reuse || disk ? out.slice() : out, W, H, { focus: 0, overrides: masks, view: viewOf(0, 0) }, cs, true);
-  post({ id, type: 'result', width: W, height: H, pixels: pixels.buffer, kept: !!(keepKey && state.keptEdof && state.keptEdof.key === keepKey) }, [pixels.buffer]);
+  const notes = {};
+  const shown = sharp ? await sharpenedRgb(id, out, W, H, sharp, notes) : null;
+  const pixels = toPixels(shown && shown !== out ? shown : reuse || disk ? out.slice() : out, W, H, { focus: 0, overrides: masks, view: viewOf(0, 0) }, cs, true);
+  post({ id, type: 'result', width: W, height: H, pixels: pixels.buffer, kept: !!(keepKey && state.keptEdof && state.keptEdof.key === keepKey), ...notes }, [pixels.buffer]);
   // The picture before its color pass, saved next to the photo (the page keeps the last two).
   if (diskHash && !reuse && !disk && state.keptEdof && state.keptEdof.key === keepKey) postKeptPicture(diskHash, W, H, state.keptEdof.out);
   return undefined;
@@ -2493,8 +2543,12 @@ function schedulePrefetch() {
   }, 1500);
 }
 
-async function view({ id, u, v, alpha = 0, aperture = 0, dof = 0, bokeh, draft = false, deferNr = false, final = false, holes = false, maxWidth = 0 }) {
-  if (state.pp) return processedView({ id, u, v, alpha, aperture, dof, bokeh, holes, maxWidth });
+async function view({ id, u, v, alpha = 0, aperture = 0, dof = 0, bokeh, draft = false, deferNr = false, final = false, holes = false, maxWidth = 0, sharpen = null }) {
+  if (state.pp) return processedView({ id, u, v, alpha, aperture, dof, bokeh, holes, maxWidth, sharpen, draft, final });
+  // The sharpening model runs on the finished picture only (not while dragging); a quicker picture says it is still to come (sharpenDeferred).
+  let sharp = draft ? null : sharpenSettings(sharpen);
+  const sharpLater = !!sharp && !final;
+  if (sharpLater) sharp = null;
   requireRaw();
   // (past the lens edge: rendered at the edge, then moved on by the depth)
   const asked = [u, v];
@@ -2508,9 +2562,9 @@ async function view({ id, u, v, alpha = 0, aperture = 0, dof = 0, bokeh, draft =
     // picture instead of rendering it again.
     if (dof > 0 && !(await ensureViewDepth(id))) return { cancelled: true };
     const packed = packedMasks(masks);
-    const key = JSON.stringify([state.gen, asked, alpha, aperture, dof, dof > 0 && draft, bokeh || null, state.settings.mvDenoise, state.detail, state.localTone, packed && packed.spatial ? packed : null, state.spotsKey]);
+    const key = JSON.stringify([state.gen, asked, alpha, aperture, dof, dof > 0 && draft, bokeh || null, state.settings.mvDenoise, state.detail, state.localTone, packed && packed.spatial ? packed : null, state.spotsKey, sharpenKey(sharp)]);
     // The GPU time of each view, for the photo info (where available).
-    const message = { id, type: 'result', gpuMs: state.gpu.gpuMs() };
+    const message = { id, type: 'result', gpuMs: state.gpu.gpuMs(), ...(sharpLater ? { sharpenDeferred: true } : {}) };
     if (holes) {
       const unseen = await holesFor(id, split, aperture > 0 ? alpha : 0);
       if (unseen) message.holes = unseen;
@@ -2518,6 +2572,7 @@ async function view({ id, u, v, alpha = 0, aperture = 0, dof = 0, bokeh, draft =
     const mode = draft ? 'draft' : final ? 'final' : deferNr ? 'defer' : undefined;
     state.gpu.beginTiming();
     if (state.kept && state.kept.key === key) {
+      if (sharp) message.sharpened = true;
       finishGpu(state.kept.tex, outW, outH, packed, message, state, false, undefined, mode);
       state.gpu.endTiming();
       return undefined;
@@ -2530,7 +2585,7 @@ async function view({ id, u, v, alpha = 0, aperture = 0, dof = 0, bokeh, draft =
       tex = await singleView(id, u, v, dof);
     }
     tex = await extendGpu(id, tex, outW, outH, split, aperture > 0 ? alpha : 0);
-    await presentGpu(id, tex, outW, outH, { alpha, dof, bokeh, pxPerUnit: viewPxPerUnit(), parallax: true, masks, keep: key, draft, mode }, message);
+    await presentGpu(id, tex, outW, outH, { alpha, dof, bokeh, pxPerUnit: viewPxPerUnit(), parallax: true, masks, keep: key, draft, mode, sharpen: sharp }, message);
     state.gpu.endTiming();
     if (!draft) schedulePrefetch();
     return undefined;
@@ -2544,11 +2599,13 @@ async function view({ id, u, v, alpha = 0, aperture = 0, dof = 0, bokeh, draft =
   }
   rgb = await extendCpu(id, rgb, state.sampler.outW, state.sampler.outH, split, aperture > 0 ? alpha : 0);
   rgb = await applyParallax(id, rgb, state.sampler.outW, state.sampler.outH, u, v);
+  const notes = sharpLater ? { sharpenDeferred: true } : {};
+  if (sharp) rgb = await sharpenedRgb(id, rgb, state.sampler.outW, state.sampler.outH, sharp, notes);
   rgb = await withDepthOfField(id, rgb, state.sampler.outW, state.sampler.outH, alpha, dof, 1, bokeh);
   const skipNr = draft || deferNr;
   const pixels = toPixels(rgb, state.sampler.outW, state.sampler.outH, { focus: alpha, ref: aperture > 0 ? alpha : 0, total: asked, view: viewOf(u, v) }, state, false, false, skipNr);
   const unseen = holes ? await holesFor(id, split, aperture > 0 ? alpha : 0) : null;
-  post({ id, type: 'result', width: state.sampler.outW, height: state.sampler.outH, pixels: pixels.buffer, nrDeferred: deferNr && !draft && engineNrOn(state, state.sampler.outW), ...(unseen ? { holes: unseen } : {}) }, [pixels.buffer]);
+  post({ id, type: 'result', width: state.sampler.outW, height: state.sampler.outH, pixels: pixels.buffer, nrDeferred: deferNr && !draft && engineNrOn(state, state.sampler.outW), ...notes, ...(unseen ? { holes: unseen } : {}) }, [pixels.buffer]);
   return undefined;
 }
 
@@ -4571,10 +4628,18 @@ function blendViewsOnGpu(pp, u, v, lambda) {
     return null;
   }
 }
-function processedGpu(params, message) {
+async function processedGpu(params, message) {
   const gpu = state.gpu;
   if (!gpu || !state.pp || debugFlags().noProcessedGpu) return false;
   const pp = processedLevel(params.maxWidth, params.fit);
+  // The sharpening model (before the blur) on the finished picture at the photo's render size only (Render Settings > Quality > Size): not on a smaller level made for
+  // the screen, nor while dragging; a quicker picture says it is still to come.
+  let sharp = params.draft ? null : sharpenSettings(params.sharpen);
+  if (sharp && pp.width !== processedLevel(0, params.fit).width) sharp = null;
+  if (sharp && !params.final) {
+    message.sharpenDeferred = true;
+    sharp = null;
+  }
   const { width: w, height: h } = pp;
   const u = params.u || 0;
   const v = params.v || 0;
@@ -4612,6 +4677,8 @@ function processedGpu(params, message) {
     if (!processedBase || processedBase.pp !== pp || processedBase.key !== baseKey) processedBase = { pp, key: baseKey, rgb: pp.base(u, v, lambda) };
     tex = gpu.uploadRGB(processedBase.rgb, w, h);
   }
+  // (a processed photo's picture is a finished picture made linear: its white is 1)
+  if (sharp) tex = await sharpenedTex(params.id, tex, w, h, sharp, message, 1);
   const bokeh = params.bokeh || {};
   const blur = processedBlur(params);
   // The blur from the depth map, in the picture's own units (as ProcessedPicture.render: lambda, the aperture's reach in pixels per lambda, the spread and tilt scaled)
@@ -4650,10 +4717,10 @@ function processedGpu(params, message) {
 }
 
 // The graphics card's path, or the processor's where the card cannot (or fails: the processor makes the picture, and the card is not tried again for the photo).
-function processedOnGpu(params, message) {
+async function processedOnGpu(params, message) {
   if (state.ppGpuFailed) return false;
   try {
-    return processedGpu(params, message);
+    return await processedGpu(params, message);
   } catch (e) {
     console.warn('Processed photo on the graphics card failed; using the processor', e);
     state.ppGpuFailed = true;
@@ -4665,7 +4732,7 @@ async function processedView({ id, holes, ...params }) {
   {
     const level = processedLevel(params.maxWidth);
     const unseen = holes ? level.holes(params.u || 0, params.v || 0) : null;
-    if (processedOnGpu(params, { id, type: 'result', ...(unseen ? { holes: unseen } : {}) })) return undefined;
+    if (await processedOnGpu({ ...params, id }, { id, type: 'result', ...(unseen ? { holes: unseen } : {}) })) return undefined;
   }
   const pixels = processedPixels(params, { reuse: true });
   const pp = pixels.level;
@@ -4683,7 +4750,7 @@ async function processedFrames({ id, job, list: asked, kind, holes = false, fit 
     {
       const level = processedLevel(list[i].maxWidth, list[i].fit);
       const unseen = holes ? level.holes(list[i].u || 0, list[i].v || 0) : null;
-      if (processedOnGpu(list[i], { id, type: 'frame', index: i, ...(unseen ? { holes: unseen } : {}) })) {
+      if (await processedOnGpu(list[i], { id, type: 'frame', index: i, ...(unseen ? { holes: unseen } : {}) })) {
         await tick();
         continue;
       }

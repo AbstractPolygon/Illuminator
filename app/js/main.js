@@ -527,7 +527,8 @@ function draw(img, gen = openSeq.current(), { pivot, view } = {}) {
   clearBusy();
   processingStep(gen, 'drawn');
   state.enlarged = false;
-  state.modelSharpened = false;
+  // (the render engine ran the sharpening model on this picture: core/enginesharpen.js)
+  state.engineSharpened = !!img.sharpened;
   if (img.pair) return drawPair(img);
   startNoticeTimer();
   state.lastImage = img;
@@ -555,8 +556,6 @@ function draw(img, gen = openSeq.current(), { pivot, view } = {}) {
   canvas.classList.remove('hidden');
   scheduleDetail();
   scheduleHoles();
-  // A sharpening model (Details > Sharpening) sharpens the picture at its size, before any enlargement, as it is saved.
-  modelSharpenShown(w, h);
   // What the app shows is enlarged with the Upscaling settings too, as it will be saved or exported (not while dragging, nor the depth map).
   if (!drag.on && !state.depthShown && !state.skipEnlarge && state.mode === 'camera') showAtPhotoSize(shownScale(w));
   scheduleHistogram();
@@ -565,93 +564,50 @@ function draw(img, gen = openSeq.current(), { pivot, view } = {}) {
   if (state.retouchUi) state.retouchUi.drawOverlay();
 }
 
-// The sharpening model (Details > Sharpening) on the picture on show, at any Photo Size: the model takes a while, so it runs a moment after the picture settles, and
-// what it makes is kept for that picture (its pixels, the model) and mixed with it by Sharpening strength each time it is drawn. Not while a slider or the picture
-// is dragged, while the animation plays, nor on the depth map, 3D or the preview's frames (those are sharpened when saved or exported).
-// (`wanted`: the picture on show still waiting for its result)
-const modelSharp = { key: '', sharp: null, wanted: '', timer: 0, running: false, failedKey: '' };
-
-function modelSharpenWanted() {
-  return !!sharpenParams() && state.mode === 'camera' && !state.depthShown && !state.showingFrames && !state.skipEnlarge && !drag.on && !state.lowRes && !state.playing && !stereoShown();
-}
-
-// A quick fingerprint of the picture's pixels, so a result is used only for the picture it was made from.
-function pixelKey(data) {
-  const words = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
-  let a = 0x811c9dc5;
-  let b = 0x9e3779b9;
-  for (let i = 0; i < words.length; i++) {
-    a = Math.imul(a ^ words[i], 0x01000193);
-    b = Math.imul(b + words[i], 0x85ebca6b) ^ (b >>> 13);
-  }
-  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
-}
-
-function modelSharpenShown(w, h) {
-  clearTimeout(modelSharp.timer);
-  modelSharp.wanted = '';
-  if (!modelSharpenWanted()) return;
-  const sharp = sharpenParams();
-  if (!(sharp.amount > 0)) return;
-  const base = ctx.getImageData(0, 0, w, h);
-  const key = `${sharp.model.id}|${w}x${h}|${pixelKey(base.data)}`;
-  if (modelSharp.key === key && modelSharp.sharp) {
-    const out = new ImageData(w, h);
-    const a = base.data;
-    const b = modelSharp.sharp;
-    const t = sharp.amount;
-    for (let i = 0; i < a.length; i += 4) {
-      out.data[i] = a[i] + (b[i] - a[i]) * t;
-      out.data[i + 1] = a[i + 1] + (b[i + 1] - a[i + 1]) * t;
-      out.data[i + 2] = a[i + 2] + (b[i + 2] - a[i + 2]) * t;
-      out.data[i + 3] = 255;
-    }
-    ctx.putImageData(out, 0, 0);
-    state.modelSharpened = true;
-    return;
-  }
-  if (modelSharp.failedKey === key) return;
-  modelSharp.wanted = key;
-  modelSharp.timer = setTimeout(() => runModelSharpen(key, base, w, h, sharp.model), 400);
-}
-
-// A sharpening model chosen, or its strength moved: the picture on show again with it.
-for (const [id, type] of [['sharpen-model', 'change'], ['sharpen-model-amount', 'input']]) {
+// The sharpening model (Details > Sharpening) runs in the render engine, on the picture before the blur from the depth map, at the size the picture is made and
+// inside the crop (core/enginesharpen.js): each render asks for it (cameraParams), the quick one while something moves says it is still to come, and the finished one
+// that follows has it. A model chosen, or its strength moved: rendered again.
+for (const [id, type] of [['sharpen-model', 'change'], ['sharpen-model-amount', 'change']]) {
   $(id).addEventListener(type, () => {
-    if (state.lastImage && !state.lastImage.pair && !state.depthShown && !state.showingFrames && state.mode === 'camera') draw(state.lastImage);
+    if (state.info && state.mode === 'camera' && !state.depthShown && !state.showingFrames) renderCamera();
   });
 }
 
-async function runModelSharpen(key, base, w, h, model) {
-  if (modelSharp.wanted !== key) return;
-  if (modelSharp.running) {
-    modelSharp.timer = setTimeout(() => runModelSharpen(key, base, w, h, model), 400);
-    return;
+// What the engine is asked for (core/enginesharpen.js sharpenSettings): the model, its strength and the part of the picture inside the crop; null when none is chosen.
+function sharpenRequest() {
+  const sharp = sharpenParams();
+  return sharp && sharp.amount > 0 ? { id: sharp.model.id, amount: sharp.amount, rect: cropRect() } : null;
+}
+
+// The part of the rendered picture the crop (and the straightening, the perspective pivot) keeps, as fractions [x0, y0, x1, y1] of it; null for all of it.
+function cropRect() {
+  const img = state.lastImage && !state.lastImage.pair ? state.lastImage : null;
+  const W = (img && img.width) || (state.info && state.info.width) || 1200;
+  const H = (img && img.height) || (state.info && state.info.height) || 800;
+  const g = geometryFor(W, H);
+  if (!g) return null;
+  const inv = invert(g.matrix);
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const [cx, cy] of [[0, 0], [g.width, 0], [0, g.height], [g.width, g.height]]) {
+    const [x, y] = applyMatrix(inv, cx, cy);
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
   }
-  modelSharp.running = true;
-  try {
-    const rgb = new Uint16Array(w * h * 3);
-    for (let i = 0; i < w * h; i++) {
-      rgb[3 * i] = base.data[4 * i] * 257;
-      rgb[3 * i + 1] = base.data[4 * i + 1] * 257;
-      rgb[3 * i + 2] = base.data[4 * i + 2] * 257;
-    }
-    const made = await aiSharpen(model, () => readModel(model), rgb, w, h, 1, showProgress);
-    const sharp = new Uint8ClampedArray(w * h * 4);
-    for (let i = 0; i < w * h; i++) {
-      sharp[4 * i] = made[3 * i] >> 8;
-      sharp[4 * i + 1] = made[3 * i + 1] >> 8;
-      sharp[4 * i + 2] = made[3 * i + 2] >> 8;
-    }
-    Object.assign(modelSharp, { key, sharp });
-    if (modelSharp.wanted === key && !renderingAtSize && state.lastImage && modelSharpenWanted()) draw(state.lastImage);
-  } catch (err) {
-    modelSharp.failedKey = key;
-    showNotice(tr('could_not_sharpen_with_the_model'), tr('value_the_picture_is_used_without', { value: err && err.message ? err.message : err }));
-  } finally {
-    hideProgress();
-    modelSharp.running = false;
-  }
+  const f = (v, n) => Math.max(0, Math.min(1, v / n));
+  return [f(x0, W), f(y0, H), f(x1, W), f(y1, H)];
+}
+
+// A sharpening model that could not run in the engine (it says why in the result): said once for each reason.
+let sharpenProblemShown = '';
+function noteSharpenProblem(msg) {
+  if (!msg || !msg.sharpenError || msg.sharpenError === sharpenProblemShown) return;
+  sharpenProblemShown = msg.sharpenError;
+  showNotice(tr('could_not_sharpen_with_the_model'), tr('value_the_picture_is_used_without', { value: msg.sharpenError }));
 }
 
 // A stereo pair next to each other (left eye first, or right eye first for
@@ -890,6 +846,8 @@ function cameraParams({ live = false } = {}) {
     // The synthetic blur's options: bokeh shape and brightness, and the
     // focus field (spread and tilt).
     bokeh: bokehParams(),
+    // The sharpening model, run before that blur (not while retouching, which works on the picture as it is).
+    sharpen: live && state.retouchTool ? null : sharpenRequest(),
   };
 }
 
@@ -1054,7 +1012,8 @@ async function renderCamera({ final = false } = {}) {
         if (drag.on) drag.drafted = true;
       }
       if (msg && msg.gpuMs != null) showGpuTime(msg.gpuMs);
-      if (msg && !final && (msg.nrDeferred || recovery)) state.nrFinalTimer = setTimeout(function again() { if (!seekSettled()) state.nrFinalTimer = setTimeout(again, seekWait()); else if (showsCamera()) renderCamera({ final: true }); }, 350);
+      noteSharpenProblem(msg);
+      if (msg && !final && (msg.nrDeferred || recovery || msg.sharpenDeferred)) state.nrFinalTimer = setTimeout(function again() { if (!seekSettled()) state.nrFinalTimer = setTimeout(again, seekWait()); else if (showsCamera()) renderCamera({ final: true }); }, 350);
     }
   } catch (err) {
     if (!openSeq.superseded(gen)) showError(err, tr('could_not_render_the_picture'));
@@ -1450,8 +1409,8 @@ async function renderAtPhotoSize() {
       rgb[3 * i + 1] = base.data[4 * i + 1] * 257;
       rgb[3 * i + 2] = base.data[4 * i + 2] * 257;
     }
-    // the sharpening model works at the picture's size, before the enlargement
-    if (sharp) {
+    // the sharpening model works at the picture's size, before the enlargement (where the engine did not already run it, before the blur)
+    if (sharp && !state.engineSharpened) {
       rgb = await aiSharpen(sharp.model, () => readModel(sharp.model), rgb, w, h, sharp.amount, showProgress);
       hideProgress();
     }

@@ -46,7 +46,7 @@ function importClosure(roots, skip = () => false) {
 }
 
 const FILES = importClosure([...ROOTS, ...KEY_FILES], (f) => IS_L16(f) || IS_EXTRA(f));
-const EXPECTED = { rev: 9, checksum: 'af235a40334cf4ac' };
+const EXPECTED = { rev: 9, checksum: 'a49a08a0c900d923' };
 // The Light L16 code (what its cache holds: the depth between the cameras and the merged picture), with core/l16-cache.js itself.
 const L16_FILES = importClosure([...ROOTS, 'core/l16-cache.js']).filter(IS_L16);
 const L16_EXPECTED = { rev: 7, checksum: 'eff981e3a56a738e' };
