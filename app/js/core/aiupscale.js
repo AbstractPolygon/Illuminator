@@ -219,6 +219,12 @@ export async function loadUpscaleSession(model, readModel) {
 }
 
 // Enlarges `rgb` (see tiledUpscale) with `model`. Returns { rgb, width, height }.
+// Whether a w x h picture is small enough for an upscaling model (aiUpscale throws otherwise): for callers that enlarge the rest another way without a notice.
+export const aiUpscaleFits = (model, w, h) => {
+  const need = modelRam(w, h, model.scale);
+  return need <= MAX_RESULT_BYTES && fitsMemory('ram', need);
+};
+
 export async function aiUpscale(model, readModel, rgb, w, h, onProgress = () => {}) {
   const need = modelRam(w, h, model.scale);
   if (need > MAX_RESULT_BYTES || !fitsMemory('ram', need)) {

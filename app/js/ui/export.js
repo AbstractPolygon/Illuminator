@@ -4,7 +4,7 @@ import { upscaleImage, upscaleBits16 } from '../gpu/upscale.js';
 import { invert, isIdentity, geometry } from '../core/geometry.js';
 import { saveRender } from '../platform.js';
 import { fitsMemory, exportRam, memoryProblem, superResVram } from '../core/memorybudget.js';
-import { aiUpscale, aiSharpen, denoiseRgb16 } from '../core/aiupscale.js';
+import { aiUpscale, aiUpscaleFits, aiSharpen, denoiseRgb16 } from '../core/aiupscale.js';
 import { encodePng16 } from '../core/png16.js';
 import { buildUltraHdr, hdrLinearRgb } from '../core/ultrahdr.js';
 import { encodeTiffFloat } from '../core/tiff.js';
@@ -14,6 +14,7 @@ import { MIN_VIDEO_FRAMES, playOrder, recordFrames, cancelControl } from '../cor
 import { openVideoEncoder } from '../core/videoencode.js';
 import { EXTRA } from '../extra.js';
 import { toImageData } from '../engine.js';
+import { frameEnlargement, shownPart, partTransform } from '../core/videozoom.js';
 import { tr } from '../i18n.js';
 
 export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame = () => {}, endRenderedFrames = () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag, pivotFor = () => null }) {
@@ -24,7 +25,7 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
   // Saved photos and 3D images are enlarged by Render Settings > Upscaling >
   // Photo size, and video frames to Video > Size, both with Upscaling.
   function upscaleSettings() {
-    // (an upscaling model works when a photo is saved; the picture on show, videos and 3D images use Lanczos)
+    // (an upscaling model works when a photo is saved and on the video frames it enlarges, modelFrame; the picture on show, 3D images and the rest use Lanczos)
     const method = $('upscale-method').value;
     if (!method || methodModel(method)) {
       // (the picture on show, videos and 3D images use the Lanczos settings, whatever the model's)
@@ -603,6 +604,61 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     $('video-cancel-btn').disabled = true;
   }
 
+  // A video frame enlarged by the upscaling model (Upscaling > Method): the part of frame `img` the video shows, through geometry `g` (null: none) drawn at scale `k`
+  // and cut to `cut`, enlarged by the model (with its Model strength, Clean up first and Grain, as a saved photo) and put into a canvas the video's size (W x H).
+  // null where the video does not enlarge this frame (a reduction needs no model), or the model cannot run (said once; the frames are then enlarged as before).
+  async function modelFrame(img, g, k, cut, W, H) {
+    const m = g ? g.matrix : [1, 0, 0, 1, 0, 0];
+    if (frameEnlargement(m, k, cut, W, H) <= 1.05) return null;
+    const part = shownPart(m, k, cut, W, H, img.width, img.height);
+    if (!part) return null;
+    const { x0, y0, w: rw, h: rh } = part;
+    const model = methodModel($('upscale-method').value);
+    // (a part too large for the model, as a slight zoom of a large frame: that frame is enlarged as before, the others still by the model)
+    if (!model || !aiUpscaleFits(model, rw, rh)) return null;
+    try {
+      const region = Object.assign(document.createElement('canvas'), { width: rw, height: rh });
+      region.getContext('2d').drawImage(img, x0, y0, rw, rh, 0, 0, rw, rh);
+      // (a sharpening model sharpens the part at its size, before it is enlarged, as the other frames)
+      const sharp = await sharpened(region, false);
+      const data = sharp.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, rw, rh).data;
+      const rgb = new Uint16Array(rw * rh * 3);
+      for (let i = 0; i < rw * rh; i++) {
+        rgb[3 * i] = data[4 * i] * 257;
+        rgb[3 * i + 1] = data[4 * i + 1] * 257;
+        rgb[3 * i + 2] = data[4 * i + 2] * 257;
+      }
+      const P = modelUpscaleParams();
+      const grown = await aiUpscale(model, () => readModel(model), denoiseRgb16(rgb, rw, rh, P.denoise), rw, rh, () => {});
+      const big = finishModelEnlargement({ rgb: grown.rgb, width: grown.width, height: grown.height }, rgb, rw, rh, P);
+      const bigImage = new ImageData(big.width, big.height);
+      for (let i = 0; i < big.width * big.height; i++) {
+        bigImage.data[4 * i] = big.rgb[3 * i] >> 8;
+        bigImage.data[4 * i + 1] = big.rgb[3 * i + 1] >> 8;
+        bigImage.data[4 * i + 2] = big.rgb[3 * i + 2] >> 8;
+        bigImage.data[4 * i + 3] = 255;
+      }
+      const bigCanvas = Object.assign(document.createElement('canvas'), { width: big.width, height: big.height });
+      bigCanvas.getContext('2d').putImageData(bigImage, 0, 0);
+      // the enlarged part put where the frame's geometry puts it: source pixel (x0 + q / s) through the geometry, its scale k, the cut and the video's scale
+      const out = Object.assign(document.createElement('canvas'), { width: W, height: H });
+      const o = out.getContext('2d');
+      o.fillStyle = '#000';
+      o.fillRect(0, 0, W, H);
+      o.setTransform(...partTransform(m, k, cut, W, H, part, big.width / rw));
+      o.imageSmoothingEnabled = true;
+      o.imageSmoothingQuality = 'high';
+      o.drawImage(bigCanvas, 0, 0);
+      o.setTransform(1, 0, 0, 1, 0, 0);
+      return out;
+    } catch (err) {
+      modelFailed = true;
+      showNotice(tr('could_not_enlarge_with_the_model'), tr('value_the_picture_is_enlarged_with', { value: err && err.message ? err.message : err }));
+      return null;
+    }
+  }
+  let modelFailed = false;
+
   async function exportVideo() {
     if (videoRun) {
       cancelVideo();
@@ -657,6 +713,9 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
       const part = whole ? native : Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(cut.w)), height: Math.max(1, Math.round(cut.h)) });
       const opts = upscaleSettings();
       sharpenFailed = false;
+      // (an upscaling model chosen under Upscaling > Method enlarges the frames the video enlarges: modelFrame)
+      const model = methodModel($('upscale-method').value);
+      modelFailed = false;
       // The video is made by WebCodecs where the browser encodes the chosen codec (core/videoencode.js: standard video colors, every frame in, as fast as frames are
       // made); else by the browser's recorder, which records the canvas in real time.
       const bitrate = videoBitrate($('video-quality').value);
@@ -714,6 +773,9 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
           // (the picture follows the frame going into the video, as the preview shows it)
           showRenderedFrame(i, frames[i]);
           const g = frameGeometry(i, img.width, img.height);
+          // A frame the video enlarges (zoomed in, or smaller than the video) with an upscaling model chosen: the model enlarges the part on show.
+          const byModel = model && !modelFailed ? await modelFrame(img, g, native.width / (g ? g.width : img.width), cut, c.width, c.height) : null;
+          if (byModel) return { big: byModel, img };
           if (g) drawGeometry(nctx, img, g, native.width / g.width);
           else nctx.drawImage(img, 0, 0, native.width, native.height);
         }
