@@ -1001,7 +1001,7 @@
  "name_is_compressed_only_illuminator_album": "{name} is compressed; only Illuminator album archives can be imported",
  "name_is_missing_from_the_library": "{name} is missing from the library folder.",
  "name_is_missing_from_the_library_2": "{name} is missing from the library folder",
- "name_is_not_a_lytro_or": "{name} is not a light field photo. Drop an .LFR, .LFP, .LRI or .RAW file, or a light field data set's views.",
+ "name_is_not_a_lytro_or": "{name} is not a light field photo. Drop an .LFR, .LFP, .LRI or .RAW file.",
  "name_is_not_a_photo_illuminator": "{name} is not a photo Illuminator can open. Drop {dropHint}.",
  "name_is_not_downloaded_settings_depth": "{name} is not downloaded (Settings > Depth models).",
  "name_is_not_downloaded_settings_fill": "{name} is not downloaded (Settings > Fill model).",
@@ -1971,8 +1971,5 @@
  "add_subfolder": "Add subfolder…",
  "move_out_of_name": "Move out of “{name}”",
  "hide_the_albums_inside_it": "Hide the albums inside it",
- "show_the_albums_inside_it": "Show the albums inside it",
- "the_view_name_is_missing": "The view {name} is missing from this light field",
- "the_view_name_could_not_be": "The view {name} of this light field could not be read",
- "this_light_field_has_total_views": "This light field has {total} views; {kept} of them are used, to fit in memory."
+ "show_the_albums_inside_it": "Show the albums inside it"
 }

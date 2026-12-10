@@ -11,12 +11,10 @@
 // thumbnails and, when its depth map was edited, stack.userdepthmap.png with
 // stack.userdepthmap.txt (core/userdepth.js). stack.lfp also holds the depth
 // Lytro Desktop computed, kept as `stack` beside raw.lfp. Everywhere else photos are IMG_0001.LFR files, optionally with
-// an IMG_0001.LFP exported next to them. A light field kept as a set of views (the research data sets: one picture per viewpoint, named by its place,
-// viewset/viewset.js) is one photo, its views packed into one file.
+// an IMG_0001.LFP exported next to them.
 
 import { LIGHT_FIELD_FILE as LIGHT_FIELD } from '../core/photoformats.js';
 import { EXTRA } from '../extra.js';
-import { findViewSets, packViewSet, VIEWSET_FILE } from '../viewset/viewset.js';
 const VIEW = /(^|\.)view\.lfp$/i;
 const THUMB = /thumb.*\.(jpe?g|png)$/i;
 const DEPTH_MAP = /userdepthmap(\.(png|jpe?g|tiff?|bmp))?$/i;
@@ -67,25 +65,10 @@ export function groupPhotos(entries) {
       // An exported LFP is a photo too (it keeps its own pictures and depth).
       photos.push({ name: f.name, label: title(f.name), file: f.file, sidecar: null, thumb: null });
     }
-    const taken = new Set(photos.filter((p) => files.some((f) => f.file === p.file)).map((p) => stem(p.name)));
-    const named = (file, name) => {
-      let label = title(name);
-      for (let n = 2; taken.has(stem(label)); n++) label = `${title(name)} ${n}`;
-      taken.add(stem(label));
-      return { name, label, file, sidecar: null, thumb: null };
-    };
-    // (the light fields kept as sets of views: those packed before, a photo of the library or one copied out of it, and the sets of pictures found here, named
-    // after the folder)
-    for (const f of files) if (VIEWSET_FILE.test(f.name)) photos.push(named(f.file, f.name));
-    const { sets, used } = findViewSets(files.filter((f) => !THUMB.test(f.name) && !DEPTH_MAP.test(f.name)), { folder: baseName(dir) });
-    for (const set of sets) {
-      const file = packViewSet(set);
-      photos.push(named(file, file.name));
-    }
-    // (the photos app/js/extra.js opens, by the names the light fields have not taken, of the files the sets have not)
+    // (the photos app/js/extra.js opens, by the names the light fields have not taken)
     if (EXTRA) {
-      const rest = files.filter((f) => !used.has(f.file) && !VIEWSET_FILE.test(f.name));
-      photos.push(...EXTRA.groupFiles(rest, { taken, stem, title, isLightField: (n) => LIGHT_FIELD.test(n), skip: (n) => THUMB.test(n) || DEPTH_MAP.test(n) }));
+      const taken = new Set(photos.filter((p) => files.some((f) => f.file === p.file)).map((p) => stem(p.name)));
+      photos.push(...EXTRA.groupFiles(files, { taken, stem, title, isLightField: (n) => LIGHT_FIELD.test(n), skip: (n) => THUMB.test(n) || DEPTH_MAP.test(n), folder: baseName(dir) }));
     }
     // A lone edits file picked with a single photo belongs to it.
     const single = photos.filter((p) => files.some((f) => f.file === p.file));

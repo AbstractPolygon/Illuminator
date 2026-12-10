@@ -4465,8 +4465,6 @@ async function l16DepthMethod(id) {
 }
 
 async function buildProcessed(lf, onProgress = () => {}) {
-  // a light field kept as a set of views (viewset/viewsetopen.js): the views at their places and a depth measured from them, or the one the set brings
-  if (lf.photo && lf.photo.views) return import('./viewset/viewsetopen.js').then((m) => m.buildViewSetProcessed(lf, onProgress, { ProcessedPicture, halvePicture, post, APERTURE_RADIUS }));
   // a photo app/js/extra.js opens (its picture and a depth of its own making)
   if (lf.photo && EXTRA) return EXTRA.buildProcessed(lf, onProgress, { ProcessedPicture, halvePicture, runDepthModel, readDepthModel, DEPTH_MODELS, debugFlags, post, APERTURE_RADIUS });
   // a Light L16 photo: the developed picture and the depth map measured between its cameras

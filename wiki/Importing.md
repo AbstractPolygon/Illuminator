@@ -28,17 +28,6 @@ Importing the same library again replaces the photos already imported from it (m
 
 Lytro Desktop keeps its albums in a database Illuminator does not read, so they are not imported; the album named after the folder holds everything instead.
 
-## Light fields from research data sets
-
-Many light field data sets keep a light field as a set of pictures, one for each viewpoint. Illuminator adds such a set as one photo: pick or drop all its pictures together (PNG, JPEG, BMP or WebP), drop a zip that holds them, or import the folder with *+ Import existing library…*. The set is kept in the library as one `.lfviews` file. Sets are recognized by their file names:
-
-- the HCI and Konstanz 4D light field benchmark (`input_Cam000.png` to `input_Cam080.png`), with its true disparity (`gt_disp_lowres.pfm`) and `parameters.cfg` when they are picked too;
-- Stanford's light field archive (`out_00_00_-859.7_1022.9_.png`: the row, the column and the camera's place);
-- any grid named by row and column, such as `scene_03_07.png`, of at least 3 × 3;
-- numbered pictures (`0001.png`, `0002.png` …) in a zip, or beside a `.pfm` or `parameters.cfg`: a square number of them is a square grid, any other number a single row (as Disney's sets are).
-
-Changing the viewpoint shows the nearest real view, moved the rest of the way by the depth. The depth is the set's true disparity when it comes with one; otherwise it is measured from the views, as for a Lytro photo. Blur and the other Camera settings work as for any photo with a depth. Very large sets are thinned to fit in memory (every other row and column), and views over 9 megapixels are made smaller; a note says how many views are used.
-
 ## From another Illuminator library
 
 An album exported with *Export album…* (see [[Library and Albums]]) is a `.zip`. Drop it on the window: its photos join the library with their edits, and the album is made again (or joined, if one has its name). A photo already in the library is not copied twice, and its edits there are kept. This is how to move photos from the browser version to the desktop app.
