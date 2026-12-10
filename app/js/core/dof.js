@@ -708,6 +708,8 @@ export function applyDepthOfField(rgb, w, h, depth, dw, dh, focus, strength, pxP
   // The blur radius of every pixel, then smoothed over `feather` pixels.
   const maxRadius = 0.5 * Math.hypot(w, h);
   let radius = new Float32Array(w * h);
+  // (in front of the focus: what blurs over the pixels behind it, spreadFront)
+  const front = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) {
     const dy = Math.min(dh - 1, Math.floor((y + 0.5) * sy));
     const rowFocus = focus + tilt[1] * ((y + 0.5 + fy0) / FH - point[1]);
@@ -717,6 +719,7 @@ export function applyDepthOfField(rgb, w, h, depth, dw, dh, focus, strength, pxP
       // (a depth that is not a number, or a huge blur, must not stretch the stack of copies without end: no pixel blurs by more than half the picture's diagonal)
       const rr = strength * softEdge(Math.abs(d - f) - spread, smooth) * pxPerUnit;
       radius[y * w + x] = rr > maxRadius ? maxRadius : rr > 0 ? rr : 0;
+      if (d < f) front[y * w + x] = 1;
     }
   }
   if (feather > 0) radius = smoothMap(radius, w, h, feather);
@@ -737,14 +740,27 @@ export function applyDepthOfField(rgb, w, h, depth, dw, dh, focus, strength, pxP
     while (k < radii.length - 2 && radii[k + 1] < radius[i]) k++;
     bracket[i] = k;
   }
+  // Two stacks: the pixels in front of the focus blur the whole picture (at an object's edge what is behind it shows past its blurred outline), and those behind blur only
+  // what is not nearer than them (a sharp subject's color does not spread into the blurred background beside it: the subject's light reaches only its own outline;
+  // what nearer is out of focus spreads over them in spreadNear).
   let levels;
+  let levelsBehind;
   try {
-    levels = radii.map((r, L) => {
-      if (L === 0) return src;
+    const needOf = (L, side) => {
       const need = new Uint8Array(w * h);
       let any = false;
-      for (let i = 0; i < need.length; i++) if (bracket[i] === L || bracket[i] + 1 === L) any = need[i] = 1;
-      return any ? blur(src, w, h, r, kernel, need) : null;
+      for (let i = 0; i < need.length; i++) if (front[i] === side && (bracket[i] === L || bracket[i] + 1 === L)) any = need[i] = 1;
+      return any ? need : null;
+    };
+    levels = radii.map((r, L) => {
+      if (L === 0) return src;
+      const need = needOf(L, 1);
+      return need ? blur(src, w, h, r, kernel, need) : null;
+    });
+    levelsBehind = radii.map((r, L) => {
+      if (L === 0) return src;
+      const need = needOf(L, 0);
+      return need ? blurBehind(src, w, h, r, kernel, need, radius, front) : null;
     });
   } finally {
     sharedPrefix = null;
@@ -756,11 +772,121 @@ export function applyDepthOfField(rgb, w, h, depth, dw, dh, focus, strength, pxP
       const t = Math.max(0, Math.min(1, (r - radii[k]) / (radii[k + 1] - radii[k] || 1)));
       const p = (y * w + x) * 3;
       // In-focus pixels keep their original (unboosted) values.
-      const lo = k === 0 ? rgb : levels[k];
-      for (let c = 0; c < 3; c++) out[p + c] = lo[p + c] * (1 - t) + levels[k + 1][p + c] * t;
+      const stack = front[y * w + x] ? levels : levelsBehind;
+      const lo = k === 0 ? rgb : stack[k];
+      for (let c = 0; c < 3; c++) out[p + c] = lo[p + c] * (1 - t) + stack[k + 1][p + c] * t;
     }
   }
+  spreadNear(out, src, w, h, radius, front, radii, bracket, kernel);
   return out;
+}
+
+// The soft step between depth layers (the graphics card's smoothstep in DOF_GATHER): 0 below a, 1 above b.
+function layerStep(a, b, x) {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+// How far apart two signed radii must be to count as different layers (DOF_GATHER's tol: the step runs from tol to twice it).
+const layerTol = (r) => 0.5 + 0.25 * r;
+
+// A level of blur, radius r, for the pixels behind the focus: of the pixels not nearer than that level (the rest left out, and the blur divided by what is left of it).
+function blurBehind(src, w, h, r, kernel, need, radius, front) {
+  const n = w * h;
+  const tol = layerTol(r);
+  const lit = new Float32Array(3 * n);
+  const cover = new Float32Array(3 * n);
+  let all = true;
+  for (let i = 0; i < n; i++) {
+    const sq = front[i] ? -radius[i] : radius[i];
+    const m = 1 - layerStep(tol, 2 * tol, r - sq);
+    if (m < 1) all = false;
+    for (let c = 0; c < 3; c++) {
+      lit[3 * i + c] = src[3 * i + c] * m;
+      cover[3 * i + c] = m;
+    }
+  }
+  if (all) return blur(src, w, h, r, kernel, need);
+  const A = blur(lit, w, h, r, kernel, need);
+  const M = blur(cover, w, h, r, kernel, need);
+  const out = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) {
+    const m = M[3 * i];
+    for (let c = 0; c < 3; c++) out[3 * i + c] = m > 1e-4 ? A[3 * i + c] / m : src[3 * i + c];
+  }
+  return out;
+}
+
+// An out of focus object nearer than what is behind it spreads past its outline over it, as a lens shows it (DOF_GATHER does the same on the graphics card): each level of
+// blur takes its share of the pixels in front of the focus, and of those behind it, as two layers, blurred by that level (their color, and how much of them reaches each
+// pixel), and the layers are laid over every pixel they are nearer than (with the soft step between layers, so a surface sloping away does not break into bands).
+function spreadNear(out, src, w, h, radius, front, radii, bracket, kernel) {
+  const n = w * h;
+  // the farthest a pixel is behind the focus, less its step: a layer behind the focus counts only for pixels farther than it
+  let far = -Infinity;
+  for (let i = 0; i < n; i++) if (!front[i]) far = Math.max(far, radius[i] - layerTol(radius[i]));
+  const sumA = new Float32Array(3 * n);
+  const sumM = new Float32Array(n);
+  let any = false;
+  for (let L = 1; L < radii.length; L++) {
+    const R = radii[L];
+    if (R < 1) continue;
+    for (const side of [1, 0]) {
+      // (the layer's signed radius: in front of the focus below 0)
+      const sl = side ? -R : R;
+      if (!side && !(far > R)) continue;
+      const lit = new Float32Array(3 * n);
+      const cover = new Float32Array(3 * n);
+      const member = new Float32Array(n);
+      let used = false;
+      for (let i = 0; i < n; i++) {
+        if (front[i] !== side) continue;
+        const k = bracket[i];
+        if (k !== L && k + 1 !== L) continue;
+        const t = Math.max(0, Math.min(1, (radius[i] - radii[k]) / (radii[k + 1] - radii[k] || 1)));
+        const m = k === L ? 1 - t : t;
+        if (!(m > 0)) continue;
+        used = true;
+        member[i] = 1;
+        for (let c = 0; c < 3; c++) {
+          lit[3 * i + c] = src[3 * i + c] * m;
+          cover[3 * i + c] = m;
+        }
+      }
+      if (!used) continue;
+      // Only the pixels the layer reaches (within its blur of one of its pixels, a little past it for a soft edge) and is nearer than: the blur is made only there.
+      const reach = boxBlur(member, w, h, Math.ceil(R * (1.1 + kernel.soft / 2)) + 1);
+      const weight = new Float32Array(n);
+      const need = new Uint8Array(n);
+      let anyNeed = false;
+      for (let i = 0; i < n; i++) {
+        if (!(reach[i] > 0)) continue;
+        const sp = front[i] ? -radius[i] : radius[i];
+        const tol = layerTol(radius[i]);
+        const g = layerStep(tol, 2 * tol, sp - sl);
+        if (g > 0) anyNeed = need[i] = 1;
+        weight[i] = g;
+      }
+      if (!anyNeed) continue;
+      const A = blur(lit, w, h, R, kernel, need);
+      const M = blur(cover, w, h, R, kernel, need);
+      for (let i = 0; i < n; i++) {
+        if (!need[i]) continue;
+        const m = M[3 * i];
+        if (!(m > 1e-4)) continue;
+        const g = weight[i];
+        any = true;
+        sumM[i] += g * m;
+        for (let c = 0; c < 3; c++) sumA[3 * i + c] += g * A[3 * i + c];
+      }
+    }
+  }
+  if (!any) return;
+  for (let i = 0; i < n; i++) {
+    const m = sumM[i];
+    if (!(m > 1e-4)) continue;
+    const a = Math.min(1, m);
+    for (let c = 0; c < 3; c++) out[3 * i + c] += a * (sumA[3 * i + c] / m - out[3 * i + c]);
+  }
 }
 
 // One bokeh ball as the blur draws it (the GPU's weight, DOF_GATHER): a size x size picture of a ball of radius r pixels at its center, as three channels (R, G, B

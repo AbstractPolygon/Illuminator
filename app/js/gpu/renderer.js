@@ -713,6 +713,7 @@ uniform int uPass;     // 0 full size, 1 half size, 2 full size with half size
 uniform float uHalfFrom;
 uniform float uBoost;      // the highlight boost of the prepared picture (DOF_PREP): 2^(7 highlights) - 1
 uniform float uBoostClip;  // and its clip level
+uniform float uNorm;       // a ball's weights added up over the whole ball (weightAt): pi for most shapes, less for blades and the Gaussian; a nearer object's cover
 
 // The prepared value of a pixel without the highlight boost (DOF_PREP multiplies by 1 + uBoost t^2, t rising from 0.8 clip to clip; its inverse, by bisection on the
 // brightness): an in-focus pixel keeps the picture's own value, as on the processor (core/dof.js applyDepthOfField), not one up to 128 times brighter, which the
@@ -901,8 +902,17 @@ vec3 gather(vec2 pf, vec4 c, ivec2 size, bool snap, bool coarse) {
   float rc = abs(c.a);
   // (a custom shape can be dark at its center: the pixel still counts a little, so a ball of nothing but dark taps keeps its color)
   float w0 = max(weightAt(vec2(0.0), rc, c.a >= 0.0 ? 1.0 : -1.0, catAt(pf, size), -1.0), 1e-4 / max(rc * rc, 0.25));
+  // Three layers, put over each other as a lens shows them: what is nearer than this pixel (its blur laid over it, by how much of that blur reaches here: the out of
+  // focus object in front spreads past its outline), this pixel's own layer (at its depth), and what is behind it within its blur (seen past the edge of its layer).
   vec3 sum = c.rgb * w0 * gTint;
   float wsum = w0;
+  vec3 sumN = vec3(0.0);
+  float wN = 0.0;
+  vec3 sumB = vec3(0.0);
+  float wB = 0.0;
+  // (what the taps behind would weigh as part of this pixel's layer: the share of this pixel's own blur its layer does not cover)
+  float wGap = 0.0;
+  float tol = 0.5 + 0.25 * rc;
   ivec2 t = clamp(ivec2(pf) / ${DOF_TILE}, ivec2(0), textureSize(uTiles, 0) - 1);
   // How far taps can matter to this pixel: those in front of the focus that blur over it, and those behind that it can take (a tap behind this pixel counts only within
   // this pixel's own blur, a little past its radius): a sharp pixel beside strong background blur no longer visits taps that would all be turned away.
@@ -945,19 +955,39 @@ vec3 gather(vec2 pf, vec4 c, ivec2 size, bool snap, bool coarse) {
     // (a tap outside the picture adds nothing: clamped onto the border it counted the border pixels again and again)
     if (qf.x < 0.0 || qf.y < 0.0 || qf.x > float(size.x - 1) || qf.y > float(size.y - 1)) continue;
     vec4 s = textureLod(uPrep, (qf + 0.5) / vec2(size), lod);
+    // (the tap's blur and depth from the one pixel it falls on: the pre-averaged read mixes them at an object's edge into a smaller blur, whose ball, being smaller,
+    // weighed several times more and held the nearer object's color past its outline)
+    vec4 e = texelFetch(uPrep, clamp(ivec2(floor(qf + 0.5)), ivec2(0), size - 1), 0);
+    s.a = e.a;
     float rq = abs(s.a);
     // (the distance of the pixel really read, which after snapping is not where the tap was aimed)
     float dist = shapeDist(qf - pf);
     // Behind this pixel: only within this pixel's own blur.
     if (s.a > c.a + 0.5 && dist > rc + 0.5) continue;
-    float w = weightAt(qf - pf, rq, s.a >= 0.0 ? 1.0 : -1.0, catAt(qf, size), dist) * tapArea;
-    // (the last tap counts by the fraction of the taps it stands for)
-    if (!grid && i == taps - 1 && lastPart > 0.0) w *= lastPart;
-    sum += s.rgb * w * gTint;
-    wsum += w;
+    // (the layer: nearer, this pixel's, or behind, with a soft step between them so a surface that slopes away does not break into bands)
+    float near = smoothstep(tol, 2.0 * tol, c.a - s.a);
+    float behind = smoothstep(tol, 2.0 * tol, s.a - c.a);
+    float part = (!grid && i == taps - 1 && lastPart > 0.0) ? lastPart : 1.0;
+    float gap = behind > 0.0 ? weightAt(qf - pf, rc, c.a >= 0.0 ? 1.0 : -1.0, catAt(pf, size), dist) * tapArea * part : 0.0;
+    float w = weightAt(qf - pf, rq, s.a >= 0.0 ? 1.0 : -1.0, catAt(qf, size), dist) * tapArea * part;
+    vec3 lit = s.rgb * gTint;
+    sumN += lit * w * near;
+    wN += w * near;
+    float own = 1.0 - near - behind;
+    sum += lit * w * own;
+    wsum += w * own;
+    // (a sharp tap behind lights only itself: it still lends its color to what shows past this pixel's layer, its own pixel's, not one averaged with this layer's)
+    float wb = (w + tapArea * part * 1e-3 / max(rc * rc, 1.0)) * behind;
+    sumB += (rq > 1.5 ? lit : e.rgb * gTint) * wb;
+    wB += wb;
+    wGap += gap * behind;
   }
+  vec3 layer = sum / max(wsum, 1e-9);
+  // (this pixel's layer covers what its blur reaches of it; the rest shows what is behind)
+  if (wB > 0.0 && wGap > 0.0) layer = mix(sumB / wB, layer, clamp(wsum / (wsum + wGap), 0.0, 1.0));
   // (from the pixel's own value in focus to the blur over its first pixel of radius, as the processor's levels)
-  return mix(unboost(c.rgb), sum / max(wsum, 1e-9), clamp(rc, 0.0, 1.0));
+  vec3 here = mix(unboost(c.rgb), layer, clamp(rc, 0.0, 1.0));
+  return wN > 0.0 ? mix(here, sumN / wN, clamp(wN / uNorm, 0.0, 1.0)) : here;
 }
 
 void main() {
@@ -4659,6 +4689,8 @@ void main() {
     gl.uniform1i(P.u.uTaps, taps);
     gl.uniform1f(P.u.uBoost, highlights > 0 ? 2 ** (7 * highlights) - 1 : 0);
     gl.uniform1f(P.u.uBoostClip, clip);
+    // (a ball's weights over the whole ball: the shapes keep their light, pi, but for the Gaussian, half of it, and the blades' polygon, whose corners reach the circle)
+    gl.uniform1f(P.u.uNorm, kernel.kind === 0 ? Math.PI / 2 : kernel.kind === 2 ? (kernel.blades / 2) * Math.sin((2 * Math.PI) / kernel.blades) : Math.PI);
     gl.uniform1f(P.u.uMaxR, Math.max(1, maxR));
     gl.uniform1f(P.u.uReach, blurReach);
     gl.uniform1i(P.u.uShape, shapeId);
