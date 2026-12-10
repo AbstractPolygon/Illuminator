@@ -152,6 +152,9 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
     const n = selection.size;
     $('grid-sel-count').textContent = n ? tr('n_selected', { n }) : tr('click_photos_to_pick_them');
     $('grid-delete').disabled = n === 0;
+    // (with a photo open, the film strip's title row shows the count and the buttons, as the grid's bar does)
+    $('filmstrip-selection').hidden = n === 0;
+    $('filmstrip-sel-count').textContent = n ? tr('n_selected', { n }) : '';
     $('grid-select-all').disabled = state.gridOrder.length === 0 || n === state.gridOrder.length;
   }
 
@@ -167,6 +170,8 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
     showSelection();
   };
   $('grid-delete').onclick = () => deleteSelected();
+  $('filmstrip-delete').onclick = () => deleteSelected($('filmstrip-delete'));
+  $('filmstrip-clear').onclick = () => setSelectMode(false);
   document.addEventListener('keydown', (e) => {
     const t = e.target;
     // (the selection's keys work in the grid, and in the sidebar list and the film strip when one of them has the focus)
@@ -194,12 +199,12 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
   }
 
   // Asks, by the Delete button, before deleting the picked photos.
-  function deleteSelected() {
+  function deleteSelected(from = null) {
     const photos = state.lib.photos.filter((p) => selection.has(p.id));
     if (!photos.length) return;
     const n = photos.length;
     const label = state.lib.persistent ? tr('delete_n', { n }) : tr('remove_n', { n });
-    const anchorEl = !$('grid-view').hidden ? $('grid-delete') : document.activeElement && document.activeElement.closest && document.activeElement.closest('#library-list li, #filmstrip-list .film') || $('library-list');
+    const anchorEl = from || (!$('grid-view').hidden ? $('grid-delete') : document.activeElement && document.activeElement.closest && document.activeElement.closest('#library-list li, #filmstrip-list .film') || $('library-list'));
     showMenu(anchorEl, []);
     confirmInMenu(
       tr('value_n_photo_value2_from_the', { value: state.lib.persistent ? tr('delete_2') : tr('remove'), n, value2: n === 1 ? '' : 's', value3: state.lib.persistent ? deletionWhere() : tr('they_go_from_the_list_their') }),

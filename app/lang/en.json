@@ -1537,6 +1537,7 @@
  "steps": "Steps",
  "stop": "Stop",
  "stop_back_to_the_start": "Stop: back to the start",
+ "stop_picking_these_photos_esc": "Unpick these photos (Esc)",
  "stop_recording_and_discard_the_video": "Stop recording and discard the video",
  "stopped_at_ready_n": "Stopped at {ready} / {n}",
  "stopped_e": "stopped: {e}",

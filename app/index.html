@@ -210,9 +210,16 @@
         </div>
       </div>
       <div id="filmstrip" class="filmstrip" hidden>
-        <button id="filmstrip-toggle" type="button" class="filmstrip-toggle" aria-expanded="true" aria-controls="filmstrip-list" data-t-title="hide_the_film_strip">
-          <span data-t="film_strip"></span>
-        </button>
+        <div class="filmstrip-head">
+          <button id="filmstrip-toggle" type="button" class="filmstrip-toggle" aria-expanded="true" aria-controls="filmstrip-list" data-t-title="hide_the_film_strip">
+            <span data-t="film_strip"></span>
+          </button>
+          <span id="filmstrip-selection" class="filmstrip-selection" hidden>
+            <span id="filmstrip-sel-count"></span>
+            <button id="filmstrip-clear" type="button" data-t-title="stop_picking_these_photos_esc" data-t="clear"></button>
+            <button id="filmstrip-delete" type="button" class="danger" data-t-title="deletes_the_picked_photos_from_the" data-t="delete"></button>
+          </span>
+        </div>
         <div id="filmstrip-list" class="filmstrip-list" role="list" data-t-aria-label="photos"></div>
       </div>
       <div class="transport">

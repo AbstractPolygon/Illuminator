@@ -148,7 +148,11 @@ h2 { font-size: 13px; font-weight: 600; color: var(--heading); margin: 14px 0 8p
 .filmstrip { flex: none; border-top: 1px solid var(--line); background: var(--panel); }
 .grid-back { margin-right: 6px; }
 .grid-back[hidden] { display: none; }
-.filmstrip-toggle { display: flex; align-items: center; gap: 4px; width: 100%; padding: 3px 10px; background: none; border: 0; color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
+/* (its title row: the fold button and, with photos picked, their count and the buttons that act on them) */
+.filmstrip-head { display: flex; align-items: center; gap: 8px; padding-right: 10px; }
+.filmstrip-selection { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--muted); font-size: 12px; }
+.filmstrip-selection button { padding: 1px 8px; font-size: 12px; }
+.filmstrip-toggle { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; padding: 3px 10px; background: none; border: 0; color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
 .filmstrip-toggle:hover { color: var(--text); }
 /* The same chevron as the About popup's groups and the sections': down when open, right when folded. */
 .filmstrip-toggle::before { content: ''; flex: none; width: 7px; height: 7px; margin: 0 4px 0 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 0.12s; }
@@ -1009,7 +1013,7 @@ label.lut-amount { margin-top: 14px; }
 /* Library grid: picking several photos */
 .grid-bar #grid-select[aria-pressed="true"] { background: var(--accent-soft, rgba(75, 152, 229, 0.16)); border-color: var(--accent); }
 .grid-selection { display: inline-flex; align-items: center; gap: 8px; }
-.grid-bar button.danger { color: #ff8a80; border-color: #8a3a35; }
+.grid-bar button.danger, .filmstrip-selection button.danger { color: #ff8a80; border-color: #8a3a35; }
 .photo-grid .tile { user-select: none; -webkit-user-select: none; }
 .photo-grid .tile.selected { background: rgba(75, 152, 229, 0.16); border-color: var(--accent); }
 .photo-grid .tile.selected .name { color: var(--text, #e6e8eb); }
