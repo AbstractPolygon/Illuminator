@@ -15,9 +15,10 @@ import { openVideoEncoder } from '../core/videoencode.js';
 import { EXTRA } from '../extra.js';
 import { toImageData } from '../engine.js';
 import { frameEnlargement, shownPart, partTransform } from '../core/videozoom.js';
+import { fillBits16 } from '../core/fillmodel.js';
 import { tr } from '../i18n.js';
 
-export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame = () => {}, endRenderedFrames = () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag, pivotFor = () => null }) {
+export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame = () => {}, endRenderedFrames = () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag, pivotFor = () => null, fillBeforeRender = async () => false }) {
   function baseName() {
     return state.current ? state.current.name.replace(/\.[^.]+$/, '') : 'lytro';
   }
@@ -108,6 +109,7 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
   const isHdrFormat = (f) => f === 'jpeghdr' || f === 'tiffhdr';
 
   // Photo > File format: PNG, or JPEG at its quality.
+  let filledFor = false;
   function savePhoto(source, name) {
     // A Light L16 photo shows a smaller picture when zoomed out: what is saved is the full size one, made first.
     const levels = state.info && state.info.processed && state.info.processed.levelWidths;
@@ -120,6 +122,14 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     // 16-bit PNG, and enlarging or sharpening with a model, start from the picture made again at 16 bits (below).
     if ((($('photo-format').value === 'png16') || isHdrFormat($('photo-format').value) || (model && k > 1) || sharpenParams()) && source === canvas && showsCamera() && !stereoShown() && state.info) {
       savePhotoRendered(name, model, k);
+      return;
+    }
+    // (Fill with model: the picture on show is filled first, when it is not yet)
+    if (source === canvas && showsCamera() && !stereoShown() && !filledFor) {
+      filledFor = true;
+      fillBeforeRender().catch(() => false).then(() => savePhoto(canvas, name)).finally(() => {
+        filledFor = false;
+      });
       return;
     }
     // (3D images, depth and other views are sharpened as they are, then enlarged)
@@ -233,7 +243,8 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
         const { promise } = engine.job('superRes', 'superres', { ...cameraParams(), scale: +$('detail').value, passes, label: tr('processing'), bits16: true, hdr }, { onProgress: showProgress });
         msg = await promise;
       } else {
-        msg = await engine.request('view', { ...cameraParams(), final: true, bits16: true, hdr }, { onProgress: showProgress });
+        // (with Fill with model on, the parts no view saw come marked, for the model to paint below)
+        msg = await engine.request('view', { ...cameraParams(), final: true, bits16: true, hdr, holes: $('view-fill').checked && !$('view-fill').disabled }, { onProgress: showProgress });
       }
       hideProgress();
       if (!msg || !msg.pixels16) {
@@ -256,6 +267,16 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
       if (!fitsMemory('ram', exportRam(width, height, k))) {
         showNotice(tr('not_saved'), memoryProblem('ram', exportRam(width, height, k), tr('saving_w_h_at_16_bits', { W, H }), tr('lower_the_photo_size_or_raise')));
         return;
+      }
+      // Fill with model: what no view saw is painted first, at the picture's size (only those pixels change: the rest keeps its 16 bits)
+      if (msg.holes) {
+        try {
+          showProgress(tr('filling_with_ai'), 0);
+          rgb = await fillBits16(rgb, width, height, msg.holes);
+        } catch (err) {
+          showNotice(tr('could_not_fill_with_the_model'), tr('value_the_quick_fill_is_kept', { value: err && err.message ? err.message : err }));
+        }
+        hideProgress();
       }
       // a sharpening model works at the picture's size, before any enlargement (where the engine did not already run it, before the blur)
       const sharp = msg.sharpened ? null : sharpenParams();

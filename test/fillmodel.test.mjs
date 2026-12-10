@@ -130,3 +130,38 @@ test('depth-aware filling: the near object beside an area is hidden from the mod
   const out = await fillWithLama(hide.rgba, hide.mask, w, h, async () => new Float32Array(3 * 512 * 512).fill(99), fill);
   assert.deepEqual(Array.from({ length: w }, (_, x) => out[4 * x]), [10, 10, 10, 50, 50, 50, 99, 99, 99]);
 });
+
+// Save Image at 16 bits with Fill with model: only the pixels the model paints change (made 16-bit from its 8-bit colors); the rest keeps every level.
+test('fillBits16 changes only the painted pixels and keeps 16-bit levels elsewhere', async () => {
+  const { fillBits16, paintedArea } = await import('../app/js/core/fillmodel.js');
+  const w = 8;
+  const h = 6;
+  const rgb = new Uint16Array(w * h * 3);
+  for (let i = 0; i < rgb.length; i++) rgb[i] = 1000 + i * 7; // levels an 8-bit picture cannot hold
+  const holes = new Uint8Array(w * h);
+  holes[2 * w + 4] = 1; // one pixel no view saw
+  holes[2 * w + 6] = 2; // a near object beside it, kept as it is
+  let seen = null;
+  const fill = async (img, mask) => {
+    seen = { w: img.width, h: img.height, first: img.data[0], alpha: img.data[3], mask };
+    const out = new Uint8ClampedArray(img.data);
+    for (let i = 0; i < w * h; i++) out[4 * i] = 200; // the "model" paints everything red-ish; only the painted area may be taken
+    return { data: out, width: img.width, height: img.height };
+  };
+  const out = await fillBits16(rgb, w, h, holes, { fill });
+  assert.equal(seen.w, w);
+  assert.equal(seen.h, h);
+  assert.equal(seen.first, Math.round(1000 / 257));
+  assert.equal(seen.alpha, 255);
+  const painted = paintedArea(holes, w, h, 2);
+  assert.equal(painted[2 * w + 6], 0, 'the near object is not painted');
+  assert.equal(painted[2 * w + 4], 1);
+  for (let i = 0; i < w * h; i++) {
+    if (painted[i]) assert.equal(out[3 * i], 200 * 257);
+    else for (let c = 0; c < 3; c++) assert.equal(out[3 * i + c], rgb[3 * i + c]);
+  }
+  // nothing to fill: the same array back, and no model run
+  seen = null;
+  assert.equal(await fillBits16(rgb, w, h, new Uint8Array(w * h), { fill }), rgb);
+  assert.equal(seen, null);
+});

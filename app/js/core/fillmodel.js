@@ -392,6 +392,34 @@ export function hideNearSide(rgba, fill, holes, w, h) {
   return { rgba: out, mask };
 }
 
+// The pixels the model paints: the area no view saw (1), grown by `grow` pixels, but not into a near object beside it (2: hidden from the model and kept as it is,
+// hideNearSide), so the near object's edge stays its own.
+export function paintedArea(holes, w, h, grow = 2) {
+  const near = holes.some((v) => v === 2);
+  const mask = growMask(near ? Array.from(holes, (v) => (v === 1 ? 1 : 0)) : holes, w, h, grow);
+  if (near) for (let i = 0; i < w * h; i++) if (holes[i] === 2) mask[i] = 0;
+  return mask;
+}
+
+// A 16-bit picture's unseen parts painted by the fill model (Save Image at 16 bits): the model works on the 8-bit picture, and only the pixels it paints take its
+// colors (made 16-bit), so the rest keeps every level it had. `rgb`: 3 or 4 values a pixel. Returns a new array, or `rgb` itself when there is nothing to fill.
+// (`fill`: the 8-bit fill, fillPicture; tests pass their own)
+export async function fillBits16(rgb, w, h, holes, { grow = 2, fill = fillPicture } = {}) {
+  const n = w * h;
+  const ch = rgb.length / n;
+  if (!hasHoles(holes) || holes.length !== n || (ch !== 3 && ch !== 4)) return rgb;
+  const bytes = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < 3; c++) bytes[4 * i + c] = Math.round(rgb[ch * i + c] / 257);
+    bytes[4 * i + 3] = 255;
+  }
+  const filled = await fill(typeof ImageData !== 'undefined' ? new ImageData(bytes, w, h) : { data: bytes, width: w, height: h }, holes, { grow });
+  const painted = paintedArea(holes, w, h, grow);
+  const out = new Uint16Array(rgb);
+  for (let i = 0; i < n; i++) if (painted[i]) for (let c = 0; c < 3; c++) out[ch * i + c] = filled.data[4 * i + c] * 257;
+  return out;
+}
+
 // Fills the masked area of a picture (ImageData, or anything drawable with width and height, such as an ImageBitmap) with the model. Returns ImageData of the same size.
 export async function fillPicture(img, holes, { grow = 2, model = null } = {}) {
   const w = img.width;
@@ -405,11 +433,7 @@ export async function fillPicture(img, holes, { grow = 2, model = null } = {}) {
     data = g.getImageData(0, 0, w, h);
   }
   if (!hasHoles(holes) || holes.length !== w * h) return data;
-  // (1: the area to paint; 2: a near object beside it, hidden from the model and kept as it is: hideNearSide)
-  const near = holes.some((v) => v === 2);
-  const mask = growMask(near ? holes.map((v) => (v === 1 ? 1 : 0)) : holes, w, h, grow);
-  // (the grown border stops at the near object: its edge stays its own)
-  if (near) for (let i = 0; i < w * h; i++) if (holes[i] === 2) mask[i] = 0;
+  const mask = paintedArea(holes, w, h, grow);
   const hide = hideNearSide(data.data, mask, holes, w, h);
   const source = hide ? hide.rgba : data.data;
   const modelMask = hide ? hide.mask : mask;

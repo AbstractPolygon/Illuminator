@@ -1,6 +1,7 @@
 // animation: moved out of main.js. initAnimation() runs where the section used to, with what it uses from the rest of the page.
 import { valueAt, frameCount } from '../core/keyframes.js';
 import { toImageData } from '../engine.js';
+import { fillPicture, hasHoles } from '../core/fillmodel.js';
 import { tr } from '../i18n.js';
 import { videoFrame } from '../core/video-format.js';
 import { setHook } from '../core/debugflags.js';
@@ -159,6 +160,8 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     // (a processed photo's frames made from the copy of its picture that the preview's size needs)
     const share = state.info && state.info.processed ? fit / div : fit;
     if (share < 1) req.args = { ...req.args, fit: share };
+    // (Camera > Perspective > Fill with model: the frames come with the parts no view saw marked, painted by the model as they arrive: ensureAnimation)
+    if (req.type === 'frames' && $('view-fill').checked && !$('view-fill').disabled) req.args = { ...req.args, holes: true };
     return { req, pivots, views: frameViewsOf(req), target, key: JSON.stringify([req.type, req.args, div]) };
   }
 
@@ -210,30 +213,49 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     $('scrub').max = Math.max(0, state.frames.length - 1);
     // A raw photo's reduced preview: made by the preview worker at that share of the Resolution, when it runs (else by the main engine, and reduced here).
     const maker = div > 1 && state.info && state.info.hasRaw && !state.info.processed ? previewMirror.framesEngine(1 / div).then((e) => e || engine, () => engine) : Promise.resolve(engine);
+    // With Fill with model, the frames are filled one after the other as they arrive (the model runs one picture at a time), and the frames are done once the last is filled.
+    let fills = Promise.resolve();
+    const onFrame = async (msg) => {
+      hideProgress();
+      if (state.animKey !== key) return;
+      setHook('animFrameSize', msg.bitmap ? [msg.bitmap.width, msg.bitmap.height] : [msg.width, msg.height]); // for tests: the size the frames are made at
+      if (hasHoles(msg.holes)) {
+        try {
+          $('frame-label').textContent = tr('filling_with_ai');
+          const filled = await fillPicture(msg.bitmap || toImageData(msg), msg.holes);
+          if (msg.bitmap && msg.bitmap.close) msg.bitmap.close();
+          msg = { index: msg.index, bitmap: await createImageBitmap(filled) };
+        } catch (err) {
+          // (the frame keeps the quick fill)
+          console.warn('Fill with model failed on a frame', err);
+        }
+        if (state.animKey !== key) return;
+      }
+      const frame = await previewFrame(msg, target);
+      if (state.animKey !== key) return;
+      state.frames[msg.index] = frame;
+      if (!state.playing) {
+        // (rendering: each frame is shown as it is made, the playhead stays)
+        showRenderedFrame(msg.index, state.frames[msg.index]);
+        updateFrameLabel();
+      } else if (state.showingFrames && msg.index === state.index) {
+        showFrame(msg.index);
+      } else if (state.showingFrames && !state.frames[state.index]) {
+        // The frame at the playhead is still to come: show this one meanwhile, without moving the playhead to it.
+        if (!state.fullRes && !state.depthShown) draw(state.frames[msg.index], undefined, frameDrawn(msg.index));
+        updateFrameLabel();
+      } else {
+        updateFrameLabel();
+      }
+    };
     const promise = maker.then((eng) => (state.animKey !== key ? { cancelled: true } : eng.job(req.type, req.kind, req.args, {
       onProgress: showProgress,
-      onFrame: async (msg) => {
-        hideProgress();
-        if (state.animKey !== key) return;
-        setHook('animFrameSize', msg.bitmap ? [msg.bitmap.width, msg.bitmap.height] : [msg.width, msg.height]); // for tests: the size the frames are made at
-        const frame = await previewFrame(msg, target);
-        if (state.animKey !== key) return;
-        state.frames[msg.index] = frame;
-        if (!state.playing) {
-          // (rendering: each frame is shown as it is made, the playhead stays)
-          showRenderedFrame(msg.index, state.frames[msg.index]);
-          updateFrameLabel();
-        } else if (state.showingFrames && msg.index === state.index) {
-          showFrame(msg.index);
-        } else if (state.showingFrames && !state.frames[state.index]) {
-          // The frame at the playhead is still to come: show this one meanwhile, without moving the playhead to it.
-          if (!state.fullRes && !state.depthShown) draw(state.frames[msg.index], undefined, frameDrawn(msg.index));
-          updateFrameLabel();
-        } else {
-          updateFrameLabel();
-        }
-      },
-    }).promise));
+      onFrame: req.args.holes ? (msg) => {
+        const run = fills.then(() => onFrame(msg));
+        fills = run.catch(() => {});
+        return run;
+      } : onFrame,
+    }).promise)).then((r) => fills.then(() => r));
     state.animDone = promise.then(() => {
       hideProgress();
       endRenderedFrames();

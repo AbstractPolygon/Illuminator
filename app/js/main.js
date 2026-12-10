@@ -1069,7 +1069,8 @@ function sharpWanted() {
 // is made again with the parts no view saw marked, and the fill model paints them (core/fillmodel.js); while the picture is dragged or anything changes, the quick
 // stretch fill shows and a fill under way is dropped. Not while frames play or a still, the depth map or 3D is shown.
 const FILL_DELAY = 800;
-const viewFill = { timer: 0, token: 0 };
+// (`running`: the fill under way; `shown`: the picture on show it last finished: filled, or found to need nothing)
+const viewFill = { timer: 0, token: 0, running: null, shown: null };
 // (a raw photo's viewpoint past the lens's opening: there is something no view saw. A Light L16 photo fills what its reference camera did not see from its other
 // cameras, ui/l16zoom.js, and keeps that on the live picture)
 function pastOpening() {
@@ -1087,28 +1088,58 @@ function scheduleFill() {
 }
 async function runFill() {
   viewFill.timer = 0;
-  if (!fillWanted()) return;
+  if (!fillWanted()) return false;
   if (state.view.busy || state.view.pending || !seekSettled()) {
     viewFill.timer = setTimeout(runFill, FILL_DELAY);
-    return;
+    return false;
   }
+  const run = fillShown();
+  viewFill.running = run;
+  try {
+    return await run;
+  } finally {
+    if (viewFill.running === run) viewFill.running = null;
+  }
+}
+// Render (and Save Image) with Fill with model on: the picture on show is filled before it is used, when it is not yet (on its own the fill waits a moment after
+// the last change, and Render can come sooner). Never while the picture is dragged (fillWanted). True when a fill was drawn.
+async function fillBeforeRender() {
+  if (!fillWanted()) return false;
+  // (the picture for the viewpoint the person stopped at first)
+  for (let waited = 0; (state.view.busy || state.view.pending || !seekSettled()) && waited < 60000; waited += 100) await new Promise((r) => setTimeout(r, 100));
+  if (viewFill.running) await viewFill.running.catch(() => {});
+  if (!fillWanted() || (viewFill.shown && state.lastImage === viewFill.shown)) return false;
+  clearTimeout(viewFill.timer);
+  viewFill.timer = 0;
+  return runFill();
+}
+async function fillShown() {
   const token = ++viewFill.token;
+  const before = state.lastImage;
   const gen = openSeq.current();
   const current = () => token === viewFill.token && !openSeq.superseded(gen) && fillWanted();
   try {
     const params = cameraParams({ live: true });
     const view = liveView(params);
     const msg = await engine.request('view', { ...params, final: true, holes: true, ...(levelWidths() ? { maxWidth: wantedWidth() } : {}) }, { onProgress: () => {} });
-    if (!current() || !msg || !(msg.pixels || msg.bitmap) || !hasHoles(msg.holes)) return;
+    if (!current() || !msg || !(msg.pixels || msg.bitmap)) return false;
+    if (!hasHoles(msg.holes)) {
+      // (nothing unseen: the picture on show needs no fill)
+      if (state.lastImage === before) viewFill.shown = before;
+      return false;
+    }
     $('frame-label').textContent = tr('filling_with_ai');
     const img = toImageData(msg);
     const filled = await fillPicture(img, msg.holes);
     if (!(img instanceof ImageData) && img.close) img.close();
-    if (!current()) return;
+    if (!current()) return false;
     draw(filled, gen, { view });
+    viewFill.shown = filled;
+    return true;
   } catch (err) {
     // (the quick picture stays)
     console.warn('Fill with model failed', err);
+    return false;
   } finally {
     if (token === viewFill.token && $('frame-label').textContent === tr('filling_with_ai')) $('frame-label').textContent = '';
   }
@@ -1383,9 +1414,19 @@ function renderFullRes() {
 let renderingAtSize = false;
 async function renderAtPhotoSize() {
   if (renderingAtSize || !state.lastImage || state.lastImage.pair || state.mode !== 'camera') return;
+  // (Fill with model first: what no view saw is painted before the picture is enlarged or sharpened)
+  renderingAtSize = true;
+  let filledNow = false;
+  try {
+    filledNow = await fillBeforeRender();
+  } finally {
+    renderingAtSize = false;
+  }
+  if (!state.lastImage || state.lastImage.pair || state.mode !== 'camera') return;
   const k = +$('photo-size').value || 1;
   const sharp = sharpenParams();
   if (!(k > 1) && !sharp) {
+    if (filledNow) return;
     showNotice(tr('photo_size_is_native'), tr('choose_a_larger_photo_size_render'));
     return;
   }
@@ -2833,7 +2874,7 @@ initColorMixer({ $, applySettingsSoon: (...a) => applySettingsSoon(...a), schedu
 const { setPicking, pickWhiteBalance } = initWhiteBalancePicker({ state, canRender: (...a) => canRender(...a), $, canvas, viewPoint: (...a) => viewPoint(...a), engine, showSliderValue: (...a) => showSliderValue(...a), applySettings: (...a) => applySettings(...a), scheduleSave: (...a) => scheduleSave(...a), showError: (...a) => showError(...a) });
 
 // export: ui/export.js
-const { baseName, shownScale, showAtPhotoSize, savePhoto, showPhotoFormat, savePng, showVideoCodecs, readParams, showUpscaleControls, frameList, exportVideo } = initExport({ state, $, canvas, ctx, layoutCanvas: (...a) => layoutCanvas(...a), showsCamera: (...a) => showsCamera(...a), stereoShown, showNotice: (...a) => showNotice(...a), engine, cameraParams: (...a) => cameraParams(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), modelUpscaleParams: (...a) => modelUpscaleParams(...a), sharpenParams: (...a) => sharpenParams(...a), finishModelEnlargement: (...a) => finishModelEnlargement(...a), showError: (...a) => showError(...a), showSliderValue: (...a) => showSliderValue(...a), scheduleSave: (...a) => scheduleSave(...a), draw: (...a) => draw(...a), cropValues: (...a) => cropValues(...a), animationRequest: (...a) => animationRequest(...a), eyeOffset, eyeParams, ensureAnimation: (...a) => ensureAnimation(...a), showRenderedFrame: (...a) => showRenderedFrame(...a), endRenderedFrames: (...a) => endRenderedFrames(...a), drawGeometry: (...a) => drawGeometry(...a), stereoTag, ensureFullLevel: () => ensureFullLevel(), pivotFor: (...a) => pivotFor(...a) });
+const { baseName, shownScale, showAtPhotoSize, savePhoto, showPhotoFormat, savePng, showVideoCodecs, readParams, showUpscaleControls, frameList, exportVideo } = initExport({ state, $, canvas, ctx, layoutCanvas: (...a) => layoutCanvas(...a), showsCamera: (...a) => showsCamera(...a), stereoShown, showNotice: (...a) => showNotice(...a), engine, cameraParams: (...a) => cameraParams(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), modelUpscaleParams: (...a) => modelUpscaleParams(...a), sharpenParams: (...a) => sharpenParams(...a), finishModelEnlargement: (...a) => finishModelEnlargement(...a), showError: (...a) => showError(...a), showSliderValue: (...a) => showSliderValue(...a), scheduleSave: (...a) => scheduleSave(...a), draw: (...a) => draw(...a), cropValues: (...a) => cropValues(...a), animationRequest: (...a) => animationRequest(...a), eyeOffset, eyeParams, ensureAnimation: (...a) => ensureAnimation(...a), showRenderedFrame: (...a) => showRenderedFrame(...a), endRenderedFrames: (...a) => endRenderedFrames(...a), drawGeometry: (...a) => drawGeometry(...a), stereoTag, ensureFullLevel: () => ensureFullLevel(), pivotFor: (...a) => pivotFor(...a), fillBeforeRender: () => fillBeforeRender() });
 const lenticular = initLenticular({ $, state, engine, cameraParams: (...a) => cameraParams(...a), eyeParams, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), cropValues: (...a) => cropValues(...a), drawGeometry: (...a) => drawGeometry(...a), animationPlan: (...a) => animationPlan(...a), invalidateAnimation: (...a) => invalidateAnimation(...a), showNotice: (...a) => showNotice(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), showError: (...a) => showError(...a), baseName, showSliderValue: (...a) => showSliderValue(...a) , scheduleSave: (...a) => scheduleSave(...a) });
 
 // camera import: ui/cameraimport.js
