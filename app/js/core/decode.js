@@ -8,6 +8,7 @@ import { cameraInfo, guessRawLayout, packedSize, unpackRaw } from './raw.js';
 import { findRecipe } from './recipe.js';
 import { gridFromCamera, calibrateGrid, measureGrid, normalizeGrid } from './lenslet.js';
 import { hashBytes } from './keptpicture.js';
+import { isViewSet } from '../viewset/viewset.js';
 import { EXTRA } from '../extra.js';
 import { tr } from '../i18n.js';
 
@@ -20,6 +21,8 @@ export async function decodeLightField(bytes, { onProgress = () => {}, calibrate
     const l16 = await decodeL16Pooled(bytes, onProgress, { hot, cache: l16Cache, pool: l16Pool });
     return { metadata: null, privateMetadata: null, geometryRef: null, stacks: [], frameDepth: null, photoId: l16PhotoId(l16.header), thumbnails: [], recipe: null, readSection: async () => null, rayWarpBytes: null, geometryBytes: null, cam: null, raw: null, l16 };
   }
+  // A light field kept as a set of views (the research data sets' light fields, packed into one file: viewset/viewset.js).
+  if (isViewSet(bytes)) return import('../viewset/viewsetopen.js').then((m) => m.decodeViewSet(bytes, onProgress, hashBytes));
   let picture = null;
   let rawBytes = null;
   let layout = null;

@@ -4,6 +4,7 @@ import { EXTRA } from '../extra.js';
 import { LIGHT_FIELD_FILE } from '../core/photoformats.js';
 import { hashBytes } from '../core/keptpicture.js';
 import { readPhotoSummary, blobReader } from '../core/lfp.js';
+import { VIEWSET_FILE, readViewSetSummary } from '../viewset/viewset.js';
 import { Library } from '../library/library.js';
 import { openStorage, memoryStorage } from '../library/storage.js';
 import { CAMERA_IMPORT } from '../platform.js';
@@ -26,8 +27,9 @@ export function initLibrary({ state, renderLibraryHead, canvas, openSeq, virtual
     thumbs.clear();
     // (the pictures still waiting belong to the library being left)
     thumbWaiting.length = 0;
-    // (a photo app/js/extra.js opens: what it keeps of it)
-    const readSummary = (f) => (EXTRA && !LIGHT_FIELD_FILE.test(f.name) ? EXTRA.readSummary(f, hashBytes) : readPhotoSummary(blobReader(f)));
+    // (a light field kept as a set of views, viewset/viewset.js, and a photo app/js/extra.js opens: what is kept of each)
+    const readSummary = (f) => (VIEWSET_FILE.test(f.name) ? readViewSetSummary(f, hashBytes)
+      : EXTRA && !LIGHT_FIELD_FILE.test(f.name) ? EXTRA.readSummary(f, hashBytes) : readPhotoSummary(blobReader(f)));
     try {
       // (the hidden copy that makes the render queue's files keeps no library of its own)
       if (QUEUE_RUNNER) throw new Error('queue runner');

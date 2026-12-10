@@ -17,7 +17,7 @@ import { initMarks } from './ui/marks.js';
 import { initLooks } from './ui/looks.js';
 import { initQueue } from './ui/queue.js';
 import { blobReader, openContainer } from './core/lfp.js';
-import { PHOTO_ACCEPT } from './core/photoformats.js';
+import { PHOTO_ACCEPT, COMPANION_FILE, COMPANION_ACCEPT } from './core/photoformats.js';
 import { EXTRA } from './extra.js';
 import { findRecipe, recipeToEdits } from './core/recipe.js';
 import { decodePngGray, parseDepthRange, stackDepth } from './core/userdepth.js';
@@ -2928,23 +2928,30 @@ async function importAlbumArchive(file) {
   }
 }
 
+// The error for a file picked or dropped that is no photo.
+const notPhotoError = (name) => new Error(EXTRA ? tr('name_is_not_a_photo_illuminator', { name, dropHint: EXTRA.dropHint }) : tr('name_is_not_a_lytro_or', { name }));
+
 // Picked or dropped files are added to the library; Lytro Desktop edits
 // picked with a photo go with it (scan.js). Album archives are imported as
 // albums.
 async function openPicked(files) {
   const zipped = [];
   for (const f of files.filter((f) => /\.zip$/i.test(f.name))) {
-    // (a zip that is not an exported album: the photos app/js/extra.js finds in it)
-    const found = EXTRA && EXTRA.zipPhotos ? await EXTRA.zipPhotos(f).catch((err) => {
+    // (a zip that is not an exported album: the light fields kept in it as sets of views, viewset/viewsetzip.js)
+    const found = await import('./viewset/viewsetzip.js').then((m) => m.viewSetFromZip(f)).catch((err) => {
       console.warn('Could not read the zip', err);
       return null;
-    }) : null;
+    });
     if (found) zipped.push(...found);
     else await importAlbumArchive(f);
   }
-  // (and the files app/js/extra.js takes with its photos)
-  const companion = (name) => !!(EXTRA && EXTRA.companionFile && EXTRA.companionFile.test(name));
-  const entries = [...zipped, ...groupPhotos(files.filter((f) => isLightFieldName(f.name) || /\.xmp$/i.test(f.name) || companion(f.name)).map((f) => ({ path: f.name, file: f })))];
+  // (and the files that go with photos: a light field set's views, its disparity and its settings)
+  const entries = [...zipped, ...groupPhotos(files.filter((f) => isLightFieldName(f.name) || /\.xmp$/i.test(f.name) || COMPANION_FILE.test(f.name)).map((f) => ({ path: f.name, file: f })))];
+  // (pictures that are no light field set, where pictures are not photos)
+  if (!entries.length && files.some((f) => !/\.zip$/i.test(f.name))) {
+    showError(notPhotoError(files.find((f) => !/\.zip$/i.test(f.name)).name));
+    return;
+  }
   const added = await importPhotos(entries);
   if (added.length) openItem(added[0]);
 }
@@ -2958,8 +2965,8 @@ async function addPhotoFiles(files, { settingsFrom = null } = {}) {
   return added;
 }
 
-// (the file picker takes what app/js/extra.js opens too, with the .xmp files beside them)
-if (EXTRA) $('file-input').accept = `${PHOTO_ACCEPT},.xmp,.XMP,.zip,.pfm,.PFM,.cfg`;
+// (the file picker takes every photo the app opens, the .xmp files beside them, and the pictures and files of light fields kept as sets of views)
+$('file-input').accept = `${PHOTO_ACCEPT},.xmp,.XMP,.zip,.ZIP,${COMPANION_ACCEPT}`;
 $('open-btn').onclick = async () => openPicked(await openFiles());
 $('library-import').onclick = () => importFolder();
 // Commands from the desktop app's menu bar.
@@ -4049,8 +4056,8 @@ document.addEventListener('drop', (e) => {
   drop.classList.remove('dragover');
   const files = [...(e.dataTransfer ? e.dataTransfer.files : [])];
   if (!files.length) return;
-  if (!files.some((f) => isLightFieldName(f.name) || /\.zip$/i.test(f.name))) {
-    showError(new Error(EXTRA ? tr('name_is_not_a_photo_illuminator', { name: files[0].name, dropHint: EXTRA.dropHint }) : tr('name_is_not_a_lytro_or', { name: files[0].name })));
+  if (!files.some((f) => isLightFieldName(f.name) || /\.zip$/i.test(f.name) || COMPANION_FILE.test(f.name))) {
+    showError(notPhotoError(files[0].name));
     return;
   }
   openPicked(files);
