@@ -11,3 +11,5 @@ export const LIGHT_FIELD_FILE = re(LIGHT_FIELD_EXTENSIONS);
 export const PHOTO_FILE = re([...LIGHT_FIELD_EXTENSIONS, ...EXTRA_EXTENSIONS]);
 // For a file input's accept: every extension, in both cases (some systems match it exactly).
 export const PHOTO_ACCEPT = [...new Set([...LIGHT_FIELD_EXTENSIONS, ...EXTRA_EXTENSIONS])].flatMap((e) => [`.${e}`, `.${e.toUpperCase()}`]).join(',');
+// Files that go with photos when picked or found beside them (what app/js/extra.js takes: a light field set's disparity and settings); none otherwise.
+export const COMPANION_FILE = EXTRA && EXTRA.companionFile ? EXTRA.companionFile : /$^/;

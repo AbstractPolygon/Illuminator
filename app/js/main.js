@@ -2932,8 +2932,19 @@ async function importAlbumArchive(file) {
 // picked with a photo go with it (scan.js). Album archives are imported as
 // albums.
 async function openPicked(files) {
-  for (const f of files.filter((f) => /\.zip$/i.test(f.name))) await importAlbumArchive(f);
-  const entries = groupPhotos(files.filter((f) => isLightFieldName(f.name) || /\.xmp$/i.test(f.name)).map((f) => ({ path: f.name, file: f })));
+  const zipped = [];
+  for (const f of files.filter((f) => /\.zip$/i.test(f.name))) {
+    // (a zip that is not an exported album: the photos app/js/extra.js finds in it)
+    const found = EXTRA && EXTRA.zipPhotos ? await EXTRA.zipPhotos(f).catch((err) => {
+      console.warn('Could not read the zip', err);
+      return null;
+    }) : null;
+    if (found) zipped.push(...found);
+    else await importAlbumArchive(f);
+  }
+  // (and the files app/js/extra.js takes with its photos)
+  const companion = (name) => !!(EXTRA && EXTRA.companionFile && EXTRA.companionFile.test(name));
+  const entries = [...zipped, ...groupPhotos(files.filter((f) => isLightFieldName(f.name) || /\.xmp$/i.test(f.name) || companion(f.name)).map((f) => ({ path: f.name, file: f })))];
   const added = await importPhotos(entries);
   if (added.length) openItem(added[0]);
 }
@@ -2948,7 +2959,7 @@ async function addPhotoFiles(files, { settingsFrom = null } = {}) {
 }
 
 // (the file picker takes what app/js/extra.js opens too, with the .xmp files beside them)
-if (EXTRA) $('file-input').accept = `${PHOTO_ACCEPT},.xmp,.XMP,.zip`;
+if (EXTRA) $('file-input').accept = `${PHOTO_ACCEPT},.xmp,.XMP,.zip,.pfm,.PFM,.cfg`;
 $('open-btn').onclick = async () => openPicked(await openFiles());
 $('library-import').onclick = () => importFolder();
 // Commands from the desktop app's menu bar.
@@ -4038,7 +4049,7 @@ document.addEventListener('drop', (e) => {
   drop.classList.remove('dragover');
   const files = [...(e.dataTransfer ? e.dataTransfer.files : [])];
   if (!files.length) return;
-  if (!files.some((f) => isLightFieldName(f.name))) {
+  if (!files.some((f) => isLightFieldName(f.name) || /\.zip$/i.test(f.name))) {
     showError(new Error(EXTRA ? tr('name_is_not_a_photo_illuminator', { name: files[0].name, dropHint: EXTRA.dropHint }) : tr('name_is_not_a_lytro_or', { name: files[0].name })));
     return;
   }

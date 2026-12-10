@@ -5,4 +5,8 @@ const PLAIN_IMAGE_EXTENSIONS = [];
 const ALL = [...LIGHT_FIELD_EXTENSIONS];
 const PHOTO_FILE = new RegExp(`\\.(${ALL.join('|')})$`, 'i');
 
-module.exports = { LIGHT_FIELD_EXTENSIONS, CAMERA_RAW_EXTENSIONS, PLAIN_IMAGE_EXTENSIONS, PHOTO_EXTENSIONS: ALL, PHOTO_FILE };
+// (files that go with photos when picked or found beside them: none here)
+const COMPANION_EXTENSIONS = [];
+const COMPANION_FILE = /$^/;
+
+module.exports = { LIGHT_FIELD_EXTENSIONS, CAMERA_RAW_EXTENSIONS, PLAIN_IMAGE_EXTENSIONS, PHOTO_EXTENSIONS: ALL, PHOTO_FILE, COMPANION_EXTENSIONS, COMPANION_FILE };

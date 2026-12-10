@@ -324,7 +324,15 @@ export class ProcessedPicture {
   }
 
   linear(img) {
-    if (!img.linear) img.linear = toLinear(img.data, this.width * this.height);
+    if (!img.linear) {
+      img.linear = toLinear(img.data, this.width * this.height);
+      // (a picture of many views keeps the linear copies of the few used last: every one kept would take three times the views' memory)
+      if (this.images.length > 8) {
+        this.recent = (this.recent || []).filter((r) => r !== img);
+        this.recent.push(img);
+        while (this.recent.length > 4) this.recent.shift().linear = null;
+      }
+    }
     return img.linear;
   }
 
@@ -344,7 +352,9 @@ export class ProcessedPicture {
       for (let i = 0; i < A.length; i++) out[i] = A[i] + (B[i] - A[i]) * t;
       return out;
     }
-    if (this.kind === 'perspective' && images.length > 1) {
+    // (a set of views with a depth, source 'views': the nearest view moved the rest of the way by the depth, below, rather than three views blended, which doubles
+    // what is not at the focus)
+    if (this.kind === 'perspective' && images.length > 1 && !(this.source === 'views' && this.depth)) {
       // Inverse-distance blend of the three nearest viewpoints.
       const near = images
         .map((img) => ({ img, d: Math.hypot(img.u - u, img.v - v) }))

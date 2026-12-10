@@ -5,7 +5,7 @@
 // each with ipcMain.handle(name, (event, ...args) => handlers[name](...args)).
 
 const { isInside, resolveInside } = require('./paths.cjs');
-const { PHOTO_FILE, PHOTO_EXTENSIONS } = require('./photoformats.cjs');
+const { PHOTO_FILE, PHOTO_EXTENSIONS, COMPANION_FILE, COMPANION_EXTENSIONS } = require('./photoformats.cjs');
 const { tr } = require('./i18n.cjs');
 
 const notFound = (err) => err && (err.code === 'ENOENT' || err.code === 'ENOTDIR');
@@ -129,7 +129,7 @@ function createIpc(deps) {
       if (e.name.startsWith('.')) continue;
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) await walk(root, r, out, depth + 1);
-      else if (PHOTO_FILE.test(e.name) || /\.xmp$/i.test(e.name)) out.push(r);
+      else if (PHOTO_FILE.test(e.name) || /\.xmp$/i.test(e.name) || COMPANION_FILE.test(e.name)) out.push(r);
     }
     return out;
   }
@@ -199,7 +199,7 @@ function createIpc(deps) {
         properties: kind ? ['openFile'] : ['openFile', 'multiSelections'],
         filters: kind
           ? [{ name: tr('camera_calibration_backup'), extensions: ['tar', 'TAR'] }]
-          : [{ name: tr('photos_and_album_archives'), extensions: [...PHOTO_EXTENSIONS, 'xmp', 'zip'].flatMap((e) => [e, e.toUpperCase()]) }],
+          : [{ name: tr('photos_and_album_archives'), extensions: [...PHOTO_EXTENSIONS, 'xmp', 'zip', ...COMPANION_EXTENSIONS].flatMap((e) => [e, e.toUpperCase()]) }],
       }));
       if (res.canceled) return [];
       res.filePaths.forEach(allow);

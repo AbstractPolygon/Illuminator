@@ -68,7 +68,7 @@ export function groupPhotos(entries) {
     // (the photos app/js/extra.js opens, by the names the light fields have not taken)
     if (EXTRA) {
       const taken = new Set(photos.filter((p) => files.some((f) => f.file === p.file)).map((p) => stem(p.name)));
-      photos.push(...EXTRA.groupFiles(files, { taken, stem, title, isLightField: (n) => LIGHT_FIELD.test(n), skip: (n) => THUMB.test(n) || DEPTH_MAP.test(n) }));
+      photos.push(...EXTRA.groupFiles(files, { taken, stem, title, isLightField: (n) => LIGHT_FIELD.test(n), skip: (n) => THUMB.test(n) || DEPTH_MAP.test(n), folder: baseName(dir) }));
     }
     // A lone edits file picked with a single photo belongs to it.
     const single = photos.filter((p) => files.some((f) => f.file === p.file));

@@ -147,8 +147,24 @@ function entryFile(src, start, size, name) {
   };
 }
 
+// A deflated entry, unpacked when it is read (its whole length each time: slices are cut from that).
+function deflatedEntry(src, start, packed, size, name) {
+  const bytes = async () => {
+    const stream = new Blob([await src.slice(start, start + packed).arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    const out = new Uint8Array(await new Response(stream).arrayBuffer());
+    if (out.length !== size) throw new Error(tr('damaged_zip_file'));
+    return out;
+  };
+  return {
+    name,
+    size,
+    arrayBuffer: async () => (await bytes()).buffer,
+    slice: (a = 0, b = size) => ({ arrayBuffer: async () => (await bytes()).slice(Math.max(0, a), Math.min(size, b)).buffer }),
+  };
+}
+
 // The entries of a zip (`src`: a Blob or file-like with slice()): a map from
-// path to file. Only stored (uncompressed) entries, as writeZip makes.
+// path to file. Stored (uncompressed) entries, as writeZip makes, and deflated ones.
 export async function readZip(src) {
   const read = async (at, n) => new DataView(await src.slice(at, at + n).arrayBuffer());
   const tailLen = Math.min(src.size, 22 + 0xffff);
@@ -178,6 +194,7 @@ export async function readZip(src) {
   for (let at = 0, i = 0; i < count; i++) {
     if (cd.getUint32(at, true) !== 0x02014b50) throw new Error(tr('damaged_zip_file'));
     const method = cd.getUint16(at + 10, true);
+    let packed = cd.getUint32(at + 20, true);
     let size = cd.getUint32(at + 24, true);
     const nameLen = cd.getUint16(at + 28, true);
     const extraLen = cd.getUint16(at + 30, true);
@@ -192,7 +209,11 @@ export async function readZip(src) {
         let p = e + 4;
         if (size === U32) {
           size = Number(cd.getBigUint64(p, true));
-          p += 16;
+          p += 8;
+        }
+        if (packed === U32) {
+          packed = Number(cd.getBigUint64(p, true));
+          p += 8;
         }
         if (offset === U32) offset = Number(cd.getBigUint64(p, true));
       }
@@ -200,10 +221,11 @@ export async function readZip(src) {
     }
     at += 46 + nameLen + extraLen + commentLen;
     if (name.endsWith('/')) continue;
-    if (method !== 0) throw new Error(tr('name_is_compressed_only_illuminator_album', { name }));
+    // (stored, as writeZip makes, or deflated, as other programs' zips mostly are)
+    if (method !== 0 && method !== 8) throw new Error(tr('name_is_compressed_only_illuminator_album', { name }));
     const local = await read(offset, 30);
     const start = offset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
-    out.set(name, entryFile(src, start, size, name.split('/').pop()));
+    out.set(name, method === 8 ? deflatedEntry(src, start, packed, size, name.split('/').pop()) : entryFile(src, start, size, name.split('/').pop()));
   }
   return out;
 }

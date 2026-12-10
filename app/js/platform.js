@@ -2,7 +2,7 @@
 // provide `window.lytroNative` to replace these with native dialogs and USB
 // camera access.
 
-import { PHOTO_FILE as LF_FILE } from './core/photoformats.js';
+import { PHOTO_FILE as LF_FILE, COMPANION_FILE } from './core/photoformats.js';
 import { tr } from './i18n.js';
 
 
@@ -90,9 +90,9 @@ export async function openCalibrationFile() {
   return (await pickWithInput(document.getElementById('cal-input')))[0] || null;
 }
 
-// (a camera's card: its light fields; a folder: every photo, with the thumbnails and the .xmp settings beside them)
+// (a camera's card: its light fields; a folder: every photo, with the thumbnails, the .xmp settings and the other files that go with photos beside them)
 const PHOTO_FILE = /\.(lfr|lfp|lri)$/i;
-const FOLDER_FILE = new RegExp(`${LF_FILE.source}|\\.xmp$`, 'i');
+const FOLDER_FILE = new RegExp(`${LF_FILE.source}|\\.xmp$|${COMPANION_FILE.source}`, 'i');
 const CALIBRATION_FILE = /\.(json|bin|txt|gct|hst|raw)$/i;
 
 async function walkDirectory(handle, prefix, out, wanted = PHOTO_FILE) {

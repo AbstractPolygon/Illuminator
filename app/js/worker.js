@@ -4669,7 +4669,7 @@ async function processedGpu(params, message) {
       state.ppSrcTex = { img, tex: gpu.holdCopy(gpu.uploadSRGB8(img.data, w, h), w, h) };
     }
     tex = state.ppSrcTex.tex;
-  } else if ((pp.kind === 'focus' || pp.kind === 'perspective') && pp.images.length > 1 && !debugFlags().noGpuKeptPicture && (tex = blendViewsOnGpu(pp, u, v, lambda))) {
+  } else if ((pp.kind === 'focus' || (pp.kind === 'perspective' && !(pp.source === 'views' && pp.depth))) && pp.images.length > 1 && !debugFlags().noGpuKeptPicture && (tex = blendViewsOnGpu(pp, u, v, lambda))) {
     // (a focus stack or a set of viewpoints: the saved pictures kept on the card and mixed there, gpu/blendviews.js)
   } else {
     // (the picture for the viewpoint and focus, kept while only the blur or the colors change)
