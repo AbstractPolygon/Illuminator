@@ -918,8 +918,10 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
     $('tl-delete').disabled = !sel && !tlSel.size;
     $('tl-copy').disabled = !sel && !tlSel.size;
     $('tl-paste').disabled = !clipboard.length;
-    $('tl-ease').disabled = !sel;
-    if (sel) $('tl-ease').value = sel.ease.type;
+    // (the curve of every selected keyframe; "Mixed" when they differ, so choosing any curve changes them all)
+    const eases = new Set([...selectedKeys().map((i) => i.key.ease.type), ...(sel ? [sel.ease.type] : [])]);
+    $('tl-ease').disabled = !eases.size;
+    if (eases.size) $('tl-ease').value = eases.size === 1 ? [...eases][0] : '';
     // The Curves view shows the handles on the curve itself.
     const box = !!(sel && sel.ease.type === 'custom') && !tlCurves.on;
     $('tl-curve').hidden = !box;
@@ -1161,6 +1163,7 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
     const list = new Set([...selectedKeys().map((i) => i.key), ...(sel ? [sel] : [])]);
     if (!list.size) return;
     const type = $('tl-ease').value;
+    if (!type) return;
     for (const key of list) {
       // A custom curve starts from the one chosen before.
       if (type === 'custom' && key.ease.type !== 'custom' && PRESETS[key.ease.type]) key.ease.bezier = [...PRESETS[key.ease.type]];
