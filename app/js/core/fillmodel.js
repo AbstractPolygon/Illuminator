@@ -420,8 +420,67 @@ export async function fillBits16(rgb, w, h, holes, { grow = 2, fill = fillPictur
   return out;
 }
 
+// MI-GAN at the picture's edge: an area that touches a side of the picture (the strip a viewpoint past the lens brings in at the frame's edge) has nothing beyond it to
+// go on, and the model paints it as one flat smear. The picture is mirrored outward on those sides first, the area with it, so the area lies inside a picture that goes
+// on past it, and the model continues what is beside it; the result is cropped back. How far each side is mirrored: three times the deepest the area reaches in from
+// it, at least MIRROR_MIN pixels and at most the picture's size. { left, right, top, bottom }, all 0 when no area touches a side.
+export const MIRROR_MIN = 32;
+export function borderPads(holes, w, h) {
+  // (how far the area reaches in from a side, along the rows or columns where it touches that side; a row or column the area crosses whole is a strip along the other
+  // sides, as the strip down a left edge is in each of its columns, and does not count)
+  const run = (n, at) => {
+    let k = 0;
+    while (k < n && holes[at(k)]) k++;
+    return k < n ? k : 0;
+  };
+  let left = 0;
+  let right = 0;
+  let top = 0;
+  let bottom = 0;
+  for (let y = 0; y < h; y++) {
+    left = Math.max(left, run(w, (k) => y * w + k));
+    right = Math.max(right, run(w, (k) => y * w + w - 1 - k));
+  }
+  for (let x = 0; x < w; x++) {
+    top = Math.max(top, run(h, (k) => k * w + x));
+    bottom = Math.max(bottom, run(h, (k) => (h - 1 - k) * w + x));
+  }
+  const pad = (k, n) => (k ? Math.min(n, Math.max(MIRROR_MIN, 3 * k)) : 0);
+  return { left: pad(left, w), right: pad(right, w), top: pad(top, h), bottom: pad(bottom, h) };
+}
+
+// The picture (RGBA) and its mask mirrored outward by `pads` (borderPads): { rgba, holes, w, h } of the larger picture.
+export function mirrorPad(rgba, holes, w, h, pads) {
+  const pw = w + pads.left + pads.right;
+  const ph = h + pads.top + pads.bottom;
+  const out = new Uint8ClampedArray(pw * ph * 4);
+  const mask = new Uint8Array(pw * ph);
+  const mirror = (i, n) => {
+    let k = i;
+    while (k < 0 || k >= n) k = k < 0 ? -k - 1 : 2 * n - k - 1;
+    return k;
+  };
+  for (let y = 0; y < ph; y++) {
+    const sy = mirror(y - pads.top, h);
+    for (let x = 0; x < pw; x++) {
+      const si = sy * w + mirror(x - pads.left, w);
+      const di = y * pw + x;
+      for (let c = 0; c < 4; c++) out[4 * di + c] = rgba[4 * si + c];
+      mask[di] = holes[si];
+    }
+  }
+  return { rgba: out, holes: mask, w: pw, h: ph };
+}
+
+// The middle of a mirrored picture (mirrorPad) back at its size: RGBA, w x h.
+export function cropPad(rgba, pw, w, h, pads) {
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) out.set(rgba.subarray(4 * ((y + pads.top) * pw + pads.left), 4 * ((y + pads.top) * pw + pads.left + w)), 4 * y * w);
+  return out;
+}
+
 // Fills the masked area of a picture (ImageData, or anything drawable with width and height, such as an ImageBitmap) with the model. Returns ImageData of the same size.
-export async function fillPicture(img, holes, { grow = 2, model = null } = {}) {
+export async function fillPicture(img, holes, { grow = 2, model = null, noMirror = false } = {}) {
   const w = img.width;
   const h = img.height;
   let data;
@@ -433,11 +492,20 @@ export async function fillPicture(img, holes, { grow = 2, model = null } = {}) {
     data = g.getImageData(0, 0, w, h);
   }
   if (!hasHoles(holes) || holes.length !== w * h) return data;
+  const use = model || (await activeFillModel()) || FILL_MODEL;
+  if (use.kind !== 'lama' && !noMirror) {
+    // (MI-GAN, an area at the picture's edge: filled in the picture mirrored outward, borderPads; LaMa's crops already do well there)
+    const pads = borderPads(holes, w, h);
+    if (pads.left + pads.right + pads.top + pads.bottom) {
+      const big = mirrorPad(data.data, holes, w, h, pads);
+      const filled = await fillPicture(new ImageData(big.rgba, big.w, big.h), big.holes, { grow, model: use, noMirror: true });
+      return new ImageData(cropPad(filled.data, big.w, w, h, pads), w, h);
+    }
+  }
   const mask = paintedArea(holes, w, h, grow);
   const hide = hideNearSide(data.data, mask, holes, w, h);
   const source = hide ? hide.rgba : data.data;
   const modelMask = hide ? hide.mask : mask;
-  const use = model || (await activeFillModel()) || FILL_MODEL;
   if (use.kind === 'lama') {
     const { ort, session: s } = await session(use);
     const S = LAMA_SIZE;

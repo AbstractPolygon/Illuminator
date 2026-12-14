@@ -3,7 +3,7 @@
 // comes back the same size with the area painted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL, FILL_MODELS, LAMA_MODEL, lamaCrops, lamaInputs, fillWithLama, hideNearSide } from '../app/js/core/fillmodel.js';
+import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL, FILL_MODELS, LAMA_MODEL, lamaCrops, lamaInputs, fillWithLama, hideNearSide, borderPads, mirrorPad, cropPad, MIRROR_MIN } from '../app/js/core/fillmodel.js';
 
 test('the fill model is pinned to one revision, with its size and hash', () => {
   assert.match(FILL_MODEL.url, /^https:\/\/huggingface\.co\/andraniksargsyan\/migan\/resolve\/[0-9a-f]{40}\/migan_pipeline_v2\.onnx$/);
@@ -164,4 +164,37 @@ test('fillBits16 changes only the painted pixels and keeps 16-bit levels elsewhe
   seen = null;
   assert.equal(await fillBits16(rgb, w, h, new Uint8Array(w * h), { fill }), rgb);
   assert.equal(seen, null);
+});
+
+test('MI-GAN at the picture\'s edge: the sides an area touches are mirrored outward, the area with them, and cropped back exactly', () => {
+  const w = 6;
+  const h = 4;
+  // (a strip two pixels deep along the left side, and a spot in the middle that touches no side)
+  const holes = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) holes[y * w] = holes[y * w + 1] = 1;
+  holes[1 * w + 4] = 1;
+  const pads = borderPads(holes, w, h);
+  assert.deepEqual(pads, { left: w, right: 0, top: 0, bottom: 0 }, 'only the left side, by three times the strip (at least MIRROR_MIN, at most the width)');
+  assert.ok(MIRROR_MIN >= 3 * 2);
+  assert.deepEqual(borderPads(new Uint8Array(w * h), w, h), { left: 0, right: 0, top: 0, bottom: 0 });
+  // (a strip along the top, two deep, beside the left one: the top too, not the bottom)
+  const both = new Uint8Array(40 * 30);
+  for (let y = 0; y < 30; y++) both[y * 40] = both[y * 40 + 1] = 1;
+  for (let x = 0; x < 40; x++) both[x] = both[40 + x] = both[80 + x] = 1;
+  assert.deepEqual(borderPads(both, 40, 30), { left: MIRROR_MIN, right: 0, top: 30, bottom: 0 }, 'a column or row the area crosses whole does not count; at most the picture size');
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) rgba.set([i, 100 + i, 200, 255], 4 * i);
+  const big = mirrorPad(rgba, holes, w, h, pads);
+  assert.equal(big.w, 2 * w);
+  assert.equal(big.h, h);
+  for (let y = 0; y < h; y++) {
+    for (let k = 0; k < w; k++) {
+      // (the pixel k to the left of the edge is the one k to the right of it, mirrored, and so is the area)
+      assert.equal(big.rgba[4 * (y * big.w + w - 1 - k)], rgba[4 * (y * w + k)]);
+      assert.equal(big.holes[y * big.w + w - 1 - k], holes[y * w + k]);
+    }
+  }
+  // (the strip is now inside: two deep on each side of the old edge)
+  assert.equal(big.holes[w - 2] + big.holes[w - 1] + big.holes[w] + big.holes[w + 1], 4);
+  assert.deepEqual(cropPad(big.rgba, big.w, w, h, pads), rgba);
 });
