@@ -2,7 +2,7 @@
 // opening and moved on to the edge is about twice as close to the real edge view as the half view itself). Here, on a synthetic scene of known depth.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withExtension, reachProfile, reachToward, uncoveredMask, markNearSide, depthRange } from '../app/js/core/viewextend.js';
+import { withExtension, reachProfile, reachToward, uncoveredMask, markNearSide, depthRange, cellEdge, CROSSTALK } from '../app/js/core/viewextend.js';
 
 // A scene: a background with a gradient at depth 0 and a square nearer, at depth -1 (near is the smaller depth), seen from viewpoint u (k = 1 pixel per unit of depth per unit of u).
 function scene(w, h, u, k = 1) {
@@ -82,6 +82,23 @@ test('reach: as far as the lens images stay bright enough in each direction, les
   // A dimmer lens edge than the level counts as too dark; the floor is the base radius.
   const dim = reachProfile({ bins, rMax, gain: gain.map((g) => (g ? 4 : 0)) }, 2, 0);
   assert.equal(reachToward(dim, 1, 0), 2);
+});
+
+test('reach: a lens bright to its edge still stops CROSSTALK pixels inside its cell, closer toward a neighbor than toward a corner', () => {
+  const bins = 29;
+  const rMax = 7;
+  // (as bright as the center everywhere: only the cell limits the reach)
+  const gain = new Float32Array(bins * bins * 3).fill(1);
+  const p = reachProfile({ bins, rMax, gain }, 2, 0);
+  const toNeighbor = reachToward(p, 1, 0);
+  const toCorner = reachToward(p, Math.cos(Math.PI / 6), Math.sin(Math.PI / 6));
+  assert.ok(Math.abs(toNeighbor - (rMax - CROSSTALK)) < 1e-6, `toward a neighbor ${toNeighbor}`);
+  assert.ok(Math.abs(toCorner - (rMax / Math.cos(Math.PI / 6) - CROSSTALK)) < 1e-6, `toward a corner ${toCorner}`);
+  // (the neighbors every 60 degrees; turned with the grid in the sensor, not in the views' frame)
+  assert.ok(Math.abs(cellEdge(rMax, Math.PI / 3) - rMax) < 1e-9);
+  assert.ok(Math.abs(reachToward(reachProfile({ bins, rMax, gain }, 2, 0.3), 1, 0) - toNeighbor) < 1e-6);
+  // (never under the base radius)
+  assert.equal(reachToward(reachProfile({ bins, rMax, gain }, 6, 0), 1, 0), 6);
 });
 
 test('the uncovered mask: background no view saw beside a near object, and the scene brought in at the border', () => {

@@ -100,8 +100,17 @@ export function withExtension(rgb, w, h, depth, dw, dh, edge, total, ref, detail
 // each channel's gain over offsets within the lens, 0 where too dark), the farthest offset along each of `dirs` directions where every channel is still at least `level` of
 // the lens center's brightness, less `margin` sensor pixels for the sampling's footprint, and never less than `base` (the aperture radius the app has always used). The
 // views are in the lens grid's frame, the map in the sensor's: `rotation` is the grid's. Returns { dirs, radius: Float32Array } in sensor pixels.
+// Brightness alone is not enough near a neighboring lens: past about half the lens pitch toward it the samples take in that lens's image, which shows the scene from the
+// other side, and the view comes out doubled (a second, fainter copy of every detail beside it) while it is still bright. So the reach also stays CROSSTALK pixels inside
+// the lens's hexagonal cell (rows along the grid's x: the neighbors every 60 degrees from it at half the pitch, vg.rMax, the corners between them farther).
 export const REACH_LEVEL = 0.4;
-export function reachProfile(vg, base, rotation = 0, { level = REACH_LEVEL, margin = 0.5, dirs = 72 } = {}) {
+export const CROSSTALK = 2;
+export function cellEdge(rMax, angle) {
+  const sixth = Math.PI / 3;
+  const off = angle - Math.round(angle / sixth) * sixth;
+  return rMax / Math.cos(off);
+}
+export function reachProfile(vg, base, rotation = 0, { level = REACH_LEVEL, margin = 0.5, dirs = 72, crosstalk = CROSSTALK } = {}) {
   const { bins, rMax, gain } = vg;
   const tiles = (vg.tilesX || 1) * (vg.tilesY || 1);
   const mid = Math.floor((vg.tilesY || 1) / 2) * (vg.tilesX || 1) + Math.floor((vg.tilesX || 1) / 2);
@@ -131,7 +140,7 @@ export function reachProfile(vg, base, rotation = 0, { level = REACH_LEVEL, marg
       if (bright(cos * u - sin * v, sin * u + cos * v) < level) break;
       good = r;
     }
-    radius[k] = Math.max(base, good - margin);
+    radius[k] = Math.max(base, Math.min(good - margin, cellEdge(rMax, a) - crosstalk));
   }
   return { dirs, radius };
 }
