@@ -554,9 +554,10 @@ button.wide { display: block; width: 100%; }
    chevron, title and spacing, and a line between them. */
 :is(#about-dialog .credit-group, #settings-dialog .model-group) { padding: 8px 0; border-top: 1px solid var(--line); }
 #about-dialog .credit-group:first-of-type { margin-top: 12px; }
-/* (the settings' groups sit together: no gap between them, and a line under the last) */
-#settings-dialog .model-group:not([hidden]) + .model-group { margin-top: -10px; }
-#settings-dialog .model-group:not(:has(+ .model-group:not([hidden]))) { border-bottom: 1px solid var(--line); }
+/* (Settings: every shown section of a tab has one line under it and none above, the tabs' line being the first, so a hidden section in between leaves
+   no double line or gap; the sections sit right under the tabs, the same 8px below a line as each other) */
+#settings-dialog [role=tabpanel] > .setting { margin: 0; padding: 8px 0; border-top: 0; border-bottom: 1px solid var(--line); }
+#settings-general, #settings-models { margin-top: -20px; }
 :is(#about-dialog .credit-group, #settings-dialog .model-group) > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; border-radius: 4px; }
 :is(#about-dialog .credit-group, #settings-dialog .model-group) > summary::-webkit-details-marker { display: none; }
 :is(#about-dialog .credit-group, #settings-dialog .model-group) > summary::before { content: ''; flex: none; width: 6px; height: 6px; margin: 0 2px 0 1px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 0.12s; }
@@ -1093,7 +1094,7 @@ label.lut-amount { margin-top: 14px; }
 
 /* Settings: its tabs, and Interface (ui/interface.js): what the answer, the level and the sections hide */
 .iface-off { display: none !important; }
-.settings-tabs { display: flex; gap: 4px; border-bottom: 1px solid #2c3038; margin: 0 0 10px; }
+.settings-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 0 0 10px; }
 .settings-tabs [role=tab] { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 12px; color: var(--muted, #9aa0a6); }
 .settings-tabs [role=tab][aria-selected=true] { color: var(--text); border-bottom-color: var(--accent, #6aa9ff); }
 #settings-interface .interface-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; align-items: center; margin: 6px 0; }
