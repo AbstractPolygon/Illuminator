@@ -141,6 +141,11 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
 
   // The grid's selection as the page shows it: the tiles, the count and the buttons (the grid itself is not drawn again, so it keeps its scroll).
   function showSelection() {
+    // (the camera's photos have their own picks: ui/camerasection.js)
+    if (state.cameraView && state.cameraPick) return state.cameraPick.show();
+    $('grid-delete').hidden = false;
+    $('grid-import-selected').hidden = true;
+    $('grid-select').title = tr('pick_photos_to_delete_in_this');
     const grid = $('photo-grid');
     for (const tile of grid.children) tile.classList.toggle('selected', selection.has(tile.dataset.id));
     // (the sidebar list and the film strip show the same selection)
@@ -160,13 +165,17 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
 
   function setSelectMode(on) {
     state.selectMode = on;
-    if (!on) selection.clear();
+    if (!on) {
+      selection.clear();
+      if (state.cameraPick) state.cameraPick.clear();
+    }
     showSelection();
   }
 
   $('grid-select').onclick = () => setSelectMode(!state.selectMode);
   $('grid-select-all').onclick = () => {
-    selection.selectAll(state.gridOrder);
+    if (state.cameraView && state.cameraPick) state.cameraPick.selectAll();
+    else selection.selectAll(state.gridOrder);
     showSelection();
   };
   $('grid-delete').onclick = () => deleteSelected();
@@ -179,14 +188,16 @@ export function initGrid({ state, showPhotoNav, $, setPlaying, renderLibrary, la
     if (document.querySelector('dialog[open]') || ($('grid-view').hidden && !inList)) return;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     if (state.menuEl && !state.menuEl.hidden && state.menuEl.contains(document.activeElement)) return;
-    if ((e.key === 'Delete' || e.key === 'Backspace') && selection.size) {
+    const camera = state.cameraView && state.cameraPick && !inList;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && selection.size && !camera) {
       e.preventDefault();
       deleteSelected();
-    } else if (e.key === 'Escape' && (selection.size || state.selectMode)) {
+    } else if (e.key === 'Escape' && (selection.size || state.selectMode || (camera && state.cameraPick.size))) {
       setSelectMode(false);
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && t && t.closest && (t.closest('#photo-grid') || inList)) {
       e.preventDefault();
-      selection.selectAll(inList ? (state.listedPhotos || []).map((p) => p.id) : state.gridOrder);
+      if (camera) state.cameraPick.selectAll();
+      else selection.selectAll(inList ? (state.listedPhotos || []).map((p) => p.id) : state.gridOrder);
       showSelection();
     }
   });

@@ -63,6 +63,58 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
     }));
   }
 
+  // The photos picked on the camera (their keys) and the last one clicked, for a Shift-click range. Picked as the library's grid picks (ui/grid.js): Ctrl-click (Cmd
+  // on a Mac) or a click in Select mode adds or takes one, Shift-click a range, Ctrl+A all; Import selected brings them in.
+  const picked = new Set();
+  let anchor = null;
+  const fileKey = (f) => String(f.id || f.path || f.name);
+  const cameraFiles = () => (state.cameraSection.cam ? state.cameraSection.cam.files : []);
+
+  function showCameraSelection() {
+    const files = cameraFiles();
+    const keys = new Set(files.map(fileKey));
+    for (const k of [...picked]) if (!keys.has(k)) picked.delete(k);
+    for (const tile of $('photo-grid').children) tile.classList.toggle('selected', picked.has(tile.dataset.key));
+    const n = picked.size;
+    $('photo-grid').classList.toggle('selecting', state.selectMode || n > 0);
+    $('grid-select').setAttribute('aria-pressed', String(state.selectMode));
+    $('grid-select').title = tr('pick_photos_to_import_in_this');
+    $('grid-selection').hidden = !(state.selectMode || n > 0);
+    $('grid-sel-count').textContent = n ? tr('n_selected', { n }) : tr('click_photos_to_pick_them');
+    $('grid-select-all').disabled = files.length === 0 || n === files.length;
+    $('grid-delete').hidden = true;
+    $('grid-import-selected').hidden = false;
+    $('grid-import-selected').disabled = n === 0;
+  }
+
+  function pickCameraFile(e, f) {
+    const files = cameraFiles();
+    const key = fileKey(f);
+    if (e.shiftKey && anchor !== null) {
+      const a = files.findIndex((x) => fileKey(x) === anchor);
+      const b = files.indexOf(f);
+      if (a >= 0 && b >= 0) for (let i = Math.min(a, b); i <= Math.max(a, b); i++) picked.add(fileKey(files[i]));
+      else picked.add(key);
+    } else if (picked.has(key)) picked.delete(key);
+    else picked.add(key);
+    anchor = key;
+    showCameraSelection();
+  }
+
+  state.cameraPick = {
+    get size() {
+      return picked.size;
+    },
+    show: showCameraSelection,
+    clear() {
+      picked.clear();
+      anchor = null;
+    },
+    selectAll() {
+      for (const f of cameraFiles()) picked.add(fileKey(f));
+    },
+  };
+
   // The camera's photos as thumbnails in the grid: clicking one imports it
   // (once) and opens it; ✓ marks photos already in the library.
   function renderCameraGrid() {
@@ -75,7 +127,8 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
     $('photo-grid').replaceChildren(...files.map((f) => {
       const tile = document.createElement('div');
       const inLib = importedAs(f);
-      tile.className = inLib ? 'tile imported' : 'tile';
+      tile.className = (inLib ? 'tile imported' : 'tile') + (picked.has(fileKey(f)) ? ' selected' : '');
+      tile.dataset.key = fileKey(f);
       tile.tabIndex = 0;
       tile.setAttribute('role', 'button');
       tile.setAttribute('aria-label', inLib ? tr('open_name', { name: f.name }) : tr('import_and_open_name', { name: f.name }));
@@ -99,17 +152,27 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
         const photo = importedAs(f) || (await importCameraFiles(cam, [f]))[0];
         if (photo) openItem(photo);
       };
-      tile.onclick = open;
+      // (Ctrl/Cmd, Shift, or Select mode on: picked instead of opened)
+      const click = (e) => {
+        if (e.shiftKey || e.ctrlKey || e.metaKey || state.selectMode) return pickCameraFile(e, f);
+        if (picked.size) {
+          picked.clear();
+          showCameraSelection();
+        }
+        return open();
+      };
+      tile.onclick = click;
       tile.onkeydown = (e) => {
         if (e.target === tile && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
-          open();
+          click(e);
         }
       };
       return tile;
     }));
     // A browser reads the camera only from a drive the user chooses.
     $('grid-camera-choose-row').hidden = !!cam || native !== null;
+    showCameraSelection();
     $('grid-empty').hidden = files.length > 0;
     $('grid-empty').textContent = cam
       ? tr('no_photos_found_on_label', { label: cam.label })
@@ -232,6 +295,20 @@ export function initCameraSection({ state, cameraThumbs, renderLibrary, $, showG
     showCameraPhotos();
   };
   $('grid-camera-choose').onclick = showCameraPhotos;
+
+  $('grid-import-selected').onclick = async () => {
+    const { cam } = state.cameraSection;
+    if (!cam || !picked.size) return;
+    const chosen = cam.files.filter((f) => picked.has(fileKey(f)));
+    const fresh = chosen.filter((f) => !importedAs(f));
+    picked.clear();
+    anchor = null;
+    state.selectMode = false;
+    showCameraSelection();
+    const added = await importCameraFiles(cam, fresh);
+    const first = added[0] || importedAs(chosen[0]);
+    if (first) openItem(first);
+  };
 
   $('grid-import-all').onclick = async () => {
     const { cam } = state.cameraSection;

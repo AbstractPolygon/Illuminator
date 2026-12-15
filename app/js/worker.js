@@ -1015,7 +1015,7 @@ function summary() {
     return {
       ...base,
       cam,
-      processed: { kind: pp.kind, source: pp.source, count: pp.images.length, hasDepth: pp.hasDepth, canDrag: pp.canDrag, ...(pp.depth ? { lambdaRange: [...pp.lambdaRange], pxPerLambda: pp.pxPerLambda } : {}), ...(pp.source === 'l16' ? { hires: true, native: [pp.width * 2, pp.height * 2] } : {}), ...(pp.levels ? { levelWidths: pp.levels.map((l) => l.width) } : {}) },
+      processed: { kind: pp.kind, source: pp.source, count: pp.images.length, hasDepth: pp.hasDepth, canDrag: pp.canDrag, ...(pp.viewBox ? { viewBox: pp.viewBox } : {}), ...(pp.depth ? { lambdaRange: [...pp.lambdaRange], pxPerLambda: pp.pxPerLambda } : {}), ...(pp.source === 'l16' ? { hires: true, native: [pp.width * 2, pp.height * 2] } : {}), ...(pp.levels ? { levelWidths: pp.levels.map((l) => l.width) } : {}) },
       width: pp.width,
       height: pp.height,
       // (the Resolutions below 1 reduce the picture; above, it is shown at its size)
@@ -4641,8 +4641,7 @@ async function processedGpu(params, message) {
     sharp = null;
   }
   const { width: w, height: h } = pp;
-  const u = params.u || 0;
-  const v = params.v || 0;
+  const [u, v] = pp.inView(params.u || 0, params.v || 0);
   const alpha = params.alpha || 0;
   const lambda = pp.toLambda(alpha);
   let tex;

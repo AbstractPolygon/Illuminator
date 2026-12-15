@@ -872,6 +872,12 @@ function showDepthMethods() {
   showDepthModelControls();
 }
 
+// A viewpoint kept within what a set of views can show (one grid step past its outermost row and column, ProcessedPicture.inView); as it is for any other photo.
+function inViews(u, v) {
+  const b = state.info && state.info.processed && state.info.processed.viewBox;
+  return b > 0 ? [Math.max(-b, Math.min(b, u)), Math.max(-b, Math.min(b, v))] : [u, v];
+}
+
 function hasDepth() {
   return !!(state.info && (state.info.hasRaw || (state.info.processed && state.info.processed.hasDepth)));
 }
@@ -2016,6 +2022,7 @@ canvas.addEventListener('pointerdown', (event) => {
       u *= reach / len;
       v *= reach / len;
     }
+    [u, v] = inViews(u, v);
     state.camera.u = u;
     state.camera.v = v;
     showViewpoint();

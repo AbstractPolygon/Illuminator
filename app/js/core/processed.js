@@ -187,9 +187,13 @@ export class ProcessedPicture {
     }
     if (!(hi > lo)) hi = lo + 1;
     this.lambdaRange = [lo, hi];
-    const coords = this.images.map((i) => Math.hypot(i.u, i.v));
+    // (a set of views reaches its outermost row and column, extra/viewsetopen.js: the corners are past the radius, reached with Reach)
+    const coords = this.images.map((i) => (source === 'views' ? Math.max(Math.abs(i.u), Math.abs(i.v)) : Math.hypot(i.u, i.v)));
     this.radius = kind === 'perspective' ? Math.max(1e-3, ...coords)
       : depth && (kind === 'warp' || kind === 'single') ? APERTURE_RADIUS : 0;
+    // (a set of views is moved on by its depth at most one grid step past its outermost row and column: the depth measured between the views is too rough at the edges
+    // of things to go farther, inView)
+    this.viewBox = source === 'views' && kind === 'perspective' && images.length > 1 && pitchRatio ? this.radius + pitchRatio.x : 0;
   }
 
   // Edge-aware smoothing of the file's depth map (Depth > Smoothing), guided
@@ -280,7 +284,7 @@ export class ProcessedPicture {
     if (!r.copy || r.copy.depth !== this.depth) {
       const copy = new ProcessedPicture({ kind: this.kind, source: this.source, images: r.images });
       copy.pxPerLambda = this.pxPerLambda * (width / this.width);
-      for (const key of ['depth', 'depthOriginal', 'model', 'mixed', 'smoothing', 'lambdaRange', 'radius', 'veil']) if (this[key] !== undefined) copy[key] = this[key];
+      for (const key of ['depth', 'depthOriginal', 'model', 'mixed', 'smoothing', 'lambdaRange', 'radius', 'viewBox', 'veil']) if (this[key] !== undefined) copy[key] = this[key];
       r.copy = copy;
     }
     return r.copy;
@@ -337,7 +341,14 @@ export class ProcessedPicture {
   }
 
   // Base picture (linear RGB) for viewpoint (u, v) and focus lambda.
-  base(u, v, lambda) {
+  // The viewpoint (u, v) as far as the picture goes: within viewBox for a set of views, as it is otherwise.
+  inView(u, v) {
+    const b = this.viewBox;
+    return b > 0 ? [Math.max(-b, Math.min(b, u)), Math.max(-b, Math.min(b, v))] : [u, v];
+  }
+
+  base(atU, atV, lambda) {
+    const [u, v] = this.inView(atU, atV);
     const { images, width: w, height: h } = this;
     if (this.kind === 'focus' && images.length > 1) {
       let k = 0;
@@ -416,8 +427,9 @@ export class ProcessedPicture {
   }
 
   // Which pixels of the picture for viewpoint (u, v) show what no camera view held (for Fill with model): 1 = not seen. Null for a picture that is not moved this way.
-  holes(u, v) {
+  holes(atU, atV) {
     if (!this.movesByDepth()) return null;
+    const [u, v] = this.inView(atU, atV);
     const best = this.nearestImage(u, v);
     const du = u - best.u;
     const dv = v - best.v;
