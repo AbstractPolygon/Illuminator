@@ -8,7 +8,8 @@ import { unpack10, unpack12, cameraInfo } from '../app/js/core/raw.js';
 import { decodeLightField } from '../app/js/core/decode.js';
 import { makeSyntheticLfr } from '../app/js/core/synthetic.js';
 import { buildSampler, renderView, makeDevelopParams, apertureSamples, refocus, sharpness, sensorToOutput } from '../app/js/core/render.js';
-import { renderSuperRes, estimateVignetting, lensCandidates, lensTable, lensIndex, chooseLensOffsets, LENS_CAL, depthFilter } from '../app/js/core/superres.js';
+import { renderSuperRes, estimateVignetting, lensCandidates, lensTable, lensIndex, chooseLensOffsets, LENS_CAL, depthFilter, vignettingGainAt } from '../app/js/core/superres.js';
+import { lensCenter, toLocal } from '../app/js/core/lenslet.js';
 
 test('unpack10 reads four high bytes and a byte of low bits', () => {
   // Pixels 0x3ff, 0x001, 0x200, 0x155
@@ -236,6 +237,32 @@ test('all in focus full resolution with a depth map stays near the standard brig
   const ratio = mean(sr.rgb) / mean(base);
   assert.ok(sr.rgb.every(Number.isFinite));
   assert.ok(ratio > 0.85 && ratio < 1.15, `brightness ratio ${ratio}`);
+});
+
+// A lens pitch close to a whole number of pixels (the first generation camera's is 10.003) puts each spot of a lens on the same color of the color filter across wide parts
+// of the sensor: the vignetting measured from the picture must not take the colors of the scene there for the lenses' falloff.
+test('vignetting from the picture is the same in every color when the lens pitch is close to a whole number of pixels', () => {
+  const cam = { width: 1600, height: 1000 };
+  const g = { pitch: 10.02, rowStep: (10.02 * Math.sqrt(3)) / 2, rotation: 0.0005, ox: 0.37, oy: 0.21 };
+  const dev = { cfa: [[0, 1], [1, 2]], black: [0, 0, 0], scale: [1, 1, 1] };
+  const raw = new Float32Array(cam.width * cam.height);
+  // (the left half of the scene is red, the right half blue; each lens falls off the same in every color, to half at its rim)
+  for (let y = 0; y < cam.height; y++) {
+    for (let x = 0; x < cam.width; x++) {
+      const [lx, ly] = toLocal(g, x, y);
+      const r = Math.round(ly / g.rowStep);
+      const [cx, cy] = lensCenter(g, r, Math.round((lx - ((r & 1) * g.pitch) / 2) / g.pitch));
+      const color = x > cam.width / 2 ? [200, 500, 1000] : [1000, 500, 200];
+      raw[y * cam.width + x] = color[dev.cfa[y & 1][x & 1]] * Math.max(0, 1 - 0.5 * (((x - cx) ** 2 + (y - cy) ** 2) / 25));
+    }
+  }
+  const vg = estimateVignetting(raw, cam, dev, g);
+  for (const [u, v] of [[1, 0], [0, 1], [-1.5, 0.5], [2, -1], [1.2, 1.2], [3, 0]]) {
+    const gains = vignettingGainAt(vg, u, v);
+    const want = 1 / (1 - 0.5 * ((u * u + v * v) / 25));
+    assert.ok(Math.max(...gains) / Math.min(...gains) < 1.04, `${u},${v}: ${gains}`);
+    assert.ok(gains.every((x) => Math.abs(x / want - 1) < 0.04), `${u},${v}: ${gains} for ${want}`);
+  }
 });
 
 // Real camera files, if available: LYTRO_SAMPLES=/path/to/dir npm test

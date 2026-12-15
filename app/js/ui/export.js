@@ -119,8 +119,10 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     }
     const model = methodModel($('upscale-method').value);
     const k = +$('photo-size').value || 1;
-    // 16-bit PNG, and enlarging or sharpening with a model, start from the picture made again at 16 bits (below).
-    if ((($('photo-format').value === 'png16') || isHdrFormat($('photo-format').value) || (model && k > 1) || sharpenParams()) && source === canvas && showsCamera() && !stereoShown() && state.info) {
+    // 16-bit PNG, and enlarging or sharpening with a model, start from the picture made again at 16 bits (below). So does a Light L16 photo with its viewpoint moved and
+    // Fill with model on: the live picture is not filled by the model (its other cameras fill it, on a layer the saved picture does not have), the picture made again is.
+    const l16Fill = !!(state.info && state.info.processed && state.info.processed.source === 'l16' && (state.camera.u || state.camera.v) && $('view-fill').checked && !$('view-fill').disabled);
+    if ((($('photo-format').value === 'png16') || isHdrFormat($('photo-format').value) || (model && k > 1) || sharpenParams() || l16Fill) && source === canvas && showsCamera() && !stereoShown() && state.info) {
       savePhotoRendered(name, model, k);
       return;
     }

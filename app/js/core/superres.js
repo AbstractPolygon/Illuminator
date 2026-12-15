@@ -80,6 +80,13 @@ export const VIGNETTING = { floor: 0.3 };
 // From the picture itself use a single tile: the scene averages out over
 // ~200k lenses, but per-tile normalization would also flatten the scene.
 // From a white image use several tiles so main lens vignetting is corrected.
+// Each pixel counts against its own lens's mean in the same color (the sum of
+// the pixels over the sum of their lenses' means): what the scene puts in a
+// lens divides out. A plain mean of each bin is not enough where the lens
+// pitch is close to a whole number of pixels (the first generation camera's
+// is 10.003): a bin then falls on the same color of the color filter in every
+// lens across wide bands of the sensor, and each color's mean took the scene
+// of a different band, tinting the views away from the center.
 export function estimateVignetting(source, cam, dev, g, { tilesX = 1, tilesY = 1, lensStride, selfRef = false } = {}) {
   const rMax = g.pitch * 0.5;
   const tiles = tilesX * tilesY;
@@ -87,17 +94,53 @@ export function estimateVignetting(source, cam, dev, g, { tilesX = 1, tilesY = 1
   const sum = new Float64Array(size);
   const cnt = new Float64Array(size);
   const { width, height } = cam;
-  forEachLensPixel(g, cam, rMax, (i, x, y, u, v) => {
+  // (the lens being read: each pixel's bin, color and value, and its middle's sum and count in each color)
+  const most = Math.ceil(Math.PI * (rMax + 1) * (rMax + 1)) + 16;
+  const bufK = new Int32Array(most);
+  const bufV = new Float64Array(most);
+  const bufCh = new Uint8Array(most);
+  let n = 0;
+  const lensSum = [0, 0, 0];
+  const lensCnt = [0, 0, 0];
+  const mid2 = (0.6 * rMax) ** 2;
+  let atX = NaN;
+  let atY = NaN;
+  const flush = () => {
+    for (let j = 0; j < n; j++) {
+      const ch = bufCh[j];
+      if (!(lensCnt[ch] > 0)) continue;
+      const m = lensSum[ch] / lensCnt[ch];
+      if (!(m > 0)) continue;
+      sum[bufK[j]] += bufV[j];
+      cnt[bufK[j]] += m;
+    }
+    n = 0;
+    lensSum.fill(0);
+    lensCnt.fill(0);
+  };
+  forEachLensPixel(g, cam, rMax, (i, x, y, u, v, lensX, lensY) => {
+    if (lensX !== atX || lensY !== atY) {
+      flush();
+      atX = lensX;
+      atY = lensY;
+    }
     const bu = Math.floor(((u / rMax + 1) / 2) * BINS);
     const bv = Math.floor(((v / rMax + 1) / 2) * BINS);
-    if (bu < 0 || bv < 0 || bu >= BINS || bv >= BINS) return;
+    if (bu < 0 || bv < 0 || bu >= BINS || bv >= BINS || n >= most) return;
     const tx = Math.min(tilesX - 1, Math.floor((x / width) * tilesX));
     const ty = Math.min(tilesY - 1, Math.floor((y / height) * tilesY));
     const ch = dev.cfa[y & 1][x & 1];
-    const k = (((ty * tilesX + tx) * BINS + bv) * BINS + bu) * 3 + ch;
-    sum[k] += Math.max(0, source[i] - dev.black[ch]) * dev.scale[ch];
-    cnt[k]++;
+    const value = Math.max(0, source[i] - dev.black[ch]) * dev.scale[ch];
+    bufK[n] = (((ty * tilesX + tx) * BINS + bv) * BINS + bu) * 3 + ch;
+    bufV[n] = value;
+    bufCh[n] = ch;
+    n++;
+    if (u * u + v * v < mid2) {
+      lensSum[ch] += value;
+      lensCnt[ch]++;
+    }
   }, null, lensStride ?? (tiles > 1 ? 1 : 2));
+  flush();
   const mean = new Float32Array(size);
   for (let k = 0; k < size; k++) mean[k] = cnt[k] ? sum[k] / cnt[k] : 0;
   // Reference per channel: the lens center bin of the middle tile.
