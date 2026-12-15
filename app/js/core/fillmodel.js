@@ -480,6 +480,50 @@ export function cropPad(rgba, pw, w, h, pads) {
 }
 
 // Fills the masked area of a picture (ImageData, or anything drawable with width and height, such as an ImageBitmap) with the model. Returns ImageData of the same size.
+// MI-GAN's pipeline holds the whole picture it is given (and copies of it) in memory, which a camera raw's 24 megapixels do not fit in, and paints a 512 x 512 square
+// around the whole area, which for an area across such a picture is an eighth of its detail. A larger picture is painted a tile at a time (FILL_TILE square, with
+// FILL_CONTEXT pixels of the picture around it): the areas in each tile at close to their full detail, each tile seeing those before it filled.
+export const MIGAN_MAX = 2048 * 2048;
+export const FILL_TILE = 768;
+export const FILL_CONTEXT = 128;
+
+// A picture larger than MIGAN_MAX filled a tile at a time (`fill(imageData, holes)`: the fill of one tile and the picture around it). Only the painted pixels change.
+export async function fillInParts(rgba, holes, w, h, grow, fill) {
+  const out = new Uint8ClampedArray(rgba);
+  // (what is still to fill: a later tile sees the earlier ones filled, and the unfilled area around it marked, not taken as the picture)
+  const left = Uint8Array.from(holes);
+  for (let ty = 0; ty < h; ty += FILL_TILE) {
+    for (let tx = 0; tx < w; tx += FILL_TILE) {
+      const tw = Math.min(FILL_TILE, w - tx);
+      const th = Math.min(FILL_TILE, h - ty);
+      let any = false;
+      for (let y = ty; y < ty + th && !any; y++) for (let x = tx; x < tx + tw && !any; x++) any = left[y * w + x] !== 0;
+      if (!any) continue;
+      const x0 = Math.max(0, tx - FILL_CONTEXT);
+      const y0 = Math.max(0, ty - FILL_CONTEXT);
+      const pw = Math.min(w, tx + tw + FILL_CONTEXT) - x0;
+      const ph = Math.min(h, ty + th + FILL_CONTEXT) - y0;
+      const part = new Uint8ClampedArray(pw * ph * 4);
+      const marks = new Uint8Array(pw * ph);
+      for (let y = 0; y < ph; y++) {
+        part.set(out.subarray(4 * ((y0 + y) * w + x0), 4 * ((y0 + y) * w + x0 + pw)), 4 * y * pw);
+        marks.set(left.subarray((y0 + y) * w + x0, (y0 + y) * w + x0 + pw), y * pw);
+      }
+      const painted = paintedArea(marks, pw, ph, grow);
+      const filled = (await fill(new ImageData(part, pw, ph), marks)).data;
+      for (let y = ty - y0; y < ty - y0 + th; y++) {
+        for (let x = tx - x0; x < tx - x0 + tw; x++) {
+          const i = y * pw + x;
+          const o = (y0 + y) * w + x0 + x;
+          if (painted[i]) for (let c = 0; c < 4; c++) out[4 * o + c] = filled[4 * i + c];
+          left[o] = 0;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export async function fillPicture(img, holes, { grow = 2, model = null, noMirror = false } = {}) {
   const w = img.width;
   const h = img.height;
@@ -501,6 +545,10 @@ export async function fillPicture(img, holes, { grow = 2, model = null, noMirror
       const filled = await fillPicture(new ImageData(big.rgba, big.w, big.h), big.holes, { grow, model: use, noMirror: true });
       return new ImageData(cropPad(filled.data, big.w, w, h, pads), w, h);
     }
+  }
+  if (use.kind !== 'lama' && w * h > MIGAN_MAX) {
+    const holeArr = holes instanceof Uint8Array ? holes : Uint8Array.from(holes);
+    return new ImageData(await fillInParts(data.data, holeArr, w, h, grow, (part, ph) => fillPicture(part, ph, { grow, model: use, noMirror: true })), w, h);
   }
   const mask = paintedArea(holes, w, h, grow);
   const hide = hideNearSide(data.data, mask, holes, w, h);

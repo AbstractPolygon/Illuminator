@@ -3,7 +3,7 @@
 // comes back the same size with the area painted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL, FILL_MODELS, LAMA_MODEL, lamaCrops, lamaInputs, fillWithLama, hideNearSide, borderPads, mirrorPad, cropPad, MIRROR_MIN } from '../app/js/core/fillmodel.js';
+import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL, FILL_MODELS, LAMA_MODEL, lamaCrops, lamaInputs, fillWithLama, hideNearSide, borderPads, mirrorPad, cropPad, MIRROR_MIN, MIGAN_MAX, FILL_TILE, FILL_CONTEXT, fillInParts } from '../app/js/core/fillmodel.js';
 
 test('the fill model is pinned to one revision, with its size and hash', () => {
   assert.match(FILL_MODEL.url, /^https:\/\/huggingface\.co\/andraniksargsyan\/migan\/resolve\/[0-9a-f]{40}\/migan_pipeline_v2\.onnx$/);
@@ -197,4 +197,33 @@ test('MI-GAN at the picture\'s edge: the sides an area touches are mirrored outw
   // (the strip is now inside: two deep on each side of the old edge)
   assert.equal(big.holes[w - 2] + big.holes[w - 1] + big.holes[w] + big.holes[w + 1], 4);
   assert.deepEqual(cropPad(big.rgba, big.w, w, h, pads), rgba);
+});
+
+test('MI-GAN on a large picture: filled a tile at a time with the picture around it, and only the painted pixels change', async () => {
+  if (typeof globalThis.ImageData === 'undefined') {
+    globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
+  }
+  // A picture larger than MIGAN_MAX, gray, with a 40-pixel strip unseen on the right: the fill gets tiles no larger than a tile and its context, and paints them red.
+  const w = 2600;
+  const h = 1800;
+  assert.ok(w * h > MIGAN_MAX);
+  const rgba = new Uint8ClampedArray(w * h * 4).fill(128);
+  const holes = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = w - 40; x < w; x++) holes[y * w + x] = 1;
+  const seen = [];
+  const out = await fillInParts(rgba, holes, w, h, 2, async (img, ph) => {
+    seen.push([img.width, img.height]);
+    assert.equal(ph.length, img.width * img.height);
+    const d = new Uint8ClampedArray(img.data);
+    for (let i = 0; i < ph.length; i++) if (ph[i]) d.set([255, 0, 0, 255], 4 * i);
+    return new ImageData(d, img.width, img.height);
+  });
+  // (only the tiles down the right side, each at most a tile and its context)
+  assert.equal(seen.length, Math.ceil(h / FILL_TILE));
+  assert.ok(seen.every(([a, b]) => a <= FILL_TILE + 2 * FILL_CONTEXT && b <= FILL_TILE + 2 * FILL_CONTEXT));
+  const at = (x, y) => [...out.subarray(4 * (y * w + x), 4 * (y * w + x) + 3)];
+  assert.deepEqual(at(w - 20, 900), [255, 0, 0]);
+  assert.deepEqual(at(w - 20, FILL_TILE), [255, 0, 0]);
+  assert.deepEqual(at(w - 100, 900), [128, 128, 128]);
+  assert.deepEqual(at(10, 10), [128, 128, 128]);
 });

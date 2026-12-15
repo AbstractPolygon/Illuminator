@@ -2,7 +2,7 @@
 // opening and moved on to the edge is about twice as close to the real edge view as the half view itself). Here, on a synthetic scene of known depth.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withExtension, reachProfile, reachToward, uncoveredMask, markNearSide, depthRange, cellEdge, CROSSTALK } from '../app/js/core/viewextend.js';
+import { withExtension, reachProfile, reachToward, uncoveredMask, markNearSide, depthRange, cellEdge, CROSSTALK, smoothMask } from '../app/js/core/viewextend.js';
 
 // A scene: a background with a gradient at depth 0 and a square nearer, at depth -1 (near is the smaller depth), seen from viewpoint u (k = 1 pixel per unit of depth per unit of u).
 function scene(w, h, u, k = 1) {
@@ -164,4 +164,19 @@ test('depth-aware filling: the near object beside an uncovered area is marked 2,
   const moved = [edge.depth, w, h, [3, 0], [8, 0], -1, 1, depthRange(edge.depth)];
   const border = uncoveredMask(w, h, ...moved);
   assert.ok(!markNearSide(border, w, h, ...moved, 6).slice(0, 5 * w).some((v) => v === 2));
+});
+
+test('smoothMask drops cracks, fills narrow gaps and keeps a thick area\'s inside', () => {
+  const w = 40;
+  const h = 30;
+  const m = new Uint8Array(w * h);
+  for (let y = 5; y < 25; y++) for (let x = 20; x < 32; x++) m[y * w + x] = 2; // (a band 12 wide)
+  for (let y = 0; y < h; y++) m[y * w + 8] = 1; // (a crack 1 wide)
+  for (let y = 0; y < h; y++) m[y * w + 12] = m[y * w + 13] = 1; // (a crack 2 wide)
+  for (let y = 5; y < 25; y++) m[y * w + 25] = 0; // (a gap 1 wide in the band)
+  const o = smoothMask(m, w, h, 3);
+  for (let y = 0; y < h; y++) assert.equal(o[y * w + 8] + o[y * w + 12] + o[y * w + 13], 0);
+  for (let y = 9; y < 21; y++) for (let x = 22; x < 30; x++) assert.equal(o[y * w + x], x === 25 ? 1 : 2, `${x},${y}`);
+  assert.equal(o[15 * w + 35], 0);
+  assert.equal(smoothMask(m, w, h, 0), m);
 });

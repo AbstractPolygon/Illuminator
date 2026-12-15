@@ -234,6 +234,39 @@ function search(w, h, depth, dw, dh, edge, total, ref, detail, range) {
   return { find, stretched, ex, ey, jumpSize, job: { t: [tx, ty], e: [ex, ey], ref, t0, t1, n } };
 }
 
+// A mask (w x h, 0 = kept) with a smooth outline: each pixel set when at least half of the (2r + 1) square around it is (a majority filter). A depth map coarser than the
+// picture opens thin cracks across a surface wherever it steps, and gives what a near thing uncovers an edge of square steps and loose pieces: the filter drops what is
+// thinner than about r (the quick fill closes those cracks as well as any model), fills gaps narrower than that, and rounds the steps, so the model paints one whole area
+// with a clean edge. Kept pixels keep their values, added ones are 1.
+export function smoothMask(mask, w, h, r) {
+  if (!mask || !(r >= 1)) return mask;
+  // (the count of set pixels in each window: along rows, then those counts along columns, a running sum each)
+  const rows = new Uint16Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let sum = 0;
+    const o = y * w;
+    for (let i = 0; i < Math.min(w, r); i++) sum += mask[o + i] ? 1 : 0;
+    for (let x = 0; x < w; x++) {
+      if (x + r < w) sum += mask[o + x + r] ? 1 : 0;
+      if (x - r - 1 >= 0) sum -= mask[o + x - r - 1] ? 1 : 0;
+      rows[o + x] = sum;
+    }
+  }
+  const out = new Uint8Array(w * h);
+  for (let x = 0; x < w; x++) {
+    const cols = Math.min(w - 1, x + r) - Math.max(0, x - r) + 1;
+    let sum = 0;
+    for (let j = 0; j < Math.min(h, r); j++) sum += rows[j * w + x];
+    for (let y = 0; y < h; y++) {
+      if (y + r < h) sum += rows[(y + r) * w + x];
+      if (y - r - 1 >= 0) sum -= rows[(y - r - 1) * w + x];
+      const area = cols * (Math.min(h - 1, y + r) - Math.max(0, y - r) + 1);
+      if (2 * sum >= area) out[y * w + x] = mask[y * w + x] || 1;
+    }
+  }
+  return out;
+}
+
 export function uncoveredMask(w, h, depth, dw, dh, edge, total, ref, detail, range = depthRange(depth)) {
   const { find, stretched, ex, ey, job } = search(w, h, depth, dw, dh, edge, total, ref, detail, range);
   if (maskOnCard) {
