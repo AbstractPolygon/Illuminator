@@ -295,5 +295,16 @@ export function initL16Zoom({ $, state, showsCamera, canvas, engine, hideProgres
   $('zoom-out').onclick = () => (lenslets() ? lensZoomBy(1 / 1.5) : zoomBy(1 / 1.5));
   $('zoom-label').onclick = () => (lenslets() ? lensZoomBy(lensMinZoom() / lensView.z) : zoomFit());
   $('zoom-1').onclick = () => (lenslets() ? lensZoomBy(1 / lensView.z) : zoomActual());
-  return { scheduleDetail, scheduleHoles, layoutCanvas, startPan };
+  // For Save Image: the picture of the holes layer for the camera as it is now (ImageData, opaque where it fills the uncovered places), the one on show or made for the
+  // save when it is not on show yet. Null where the layer is not used (holesWanted) or there is nothing to fill.
+  async function holesPicture() {
+    if (!holesWanted()) return null;
+    for (let waited = 0; holesRunning && waited < 120000; waited += 100) await new Promise((r) => setTimeout(r, 100));
+    if (!holesLayer.hidden && holesLayer.width) return holesLayer.getContext('2d').getImageData(0, 0, holesLayer.width, holesLayer.height);
+    const { promise } = engine.job('l16Holes', 'holes', { ...cameraParams({ live: true }) });
+    const msg = await promise;
+    return msg && (msg.pixels || msg.bitmap) ? toImageData(msg) : null;
+  }
+
+  return { scheduleDetail, scheduleHoles, layoutCanvas, startPan, holesPicture, holesWanted };
 }

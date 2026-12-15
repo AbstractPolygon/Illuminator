@@ -18,7 +18,7 @@ import { frameEnlargement, shownPart, partTransform } from '../core/videozoom.js
 import { fillBits16 } from '../core/fillmodel.js';
 import { tr } from '../i18n.js';
 
-export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame = () => {}, endRenderedFrames = () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag, pivotFor = () => null, fillBeforeRender = async () => false }) {
+export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame = () => {}, endRenderedFrames = () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag, pivotFor = () => null, fillBeforeRender = async () => false, l16Layer = async () => null, l16LayerShown = () => false }) {
   function baseName() {
     return state.current ? state.current.name.replace(/\.[^.]+$/, '') : 'lytro';
   }
@@ -108,6 +108,8 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
   // The formats that keep the highlights above white (they need the highlight map from the graphics card).
   const isHdrFormat = (f) => f === 'jpeghdr' || f === 'tiffhdr';
 
+  const l16Moved = () => !!(state.info && state.info.processed && state.info.processed.source === 'l16' && (state.camera.u || state.camera.v));
+
   // Photo > File format: PNG, or JPEG at its quality.
   let filledFor = false;
   function savePhoto(source, name) {
@@ -119,9 +121,9 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     }
     const model = methodModel($('upscale-method').value);
     const k = +$('photo-size').value || 1;
-    // 16-bit PNG, and enlarging or sharpening with a model, start from the picture made again at 16 bits (below). So does a Light L16 photo with its viewpoint moved and
-    // Fill with model on: the live picture is not filled by the model (its other cameras fill it, on a layer the saved picture does not have), the picture made again is.
-    const l16Fill = !!(state.info && state.info.processed && state.info.processed.source === 'l16' && (state.camera.u || state.camera.v) && $('view-fill').checked && !$('view-fill').disabled);
+    // 16-bit PNG, and enlarging or sharpening with a model, start from the picture made again at 16 bits (below). So does a Light L16 photo with its viewpoint moved, with
+    // Fill with model on or the other cameras' layer on show: what that layer shows (ui/l16zoom.js) is not on the canvas, and the picture made again takes it, and the model's fill.
+    const l16Fill = l16Moved() && (($('view-fill').checked && !$('view-fill').disabled) || l16LayerShown());
     if ((($('photo-format').value === 'png16') || isHdrFormat($('photo-format').value) || (model && k > 1) || sharpenParams() || l16Fill) && source === canvas && showsCamera() && !stereoShown() && state.info) {
       savePhotoRendered(name, model, k);
       return;
@@ -270,11 +272,36 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
         showNotice(tr('not_saved'), memoryProblem('ram', exportRam(width, height, k), tr('saving_w_h_at_16_bits', { W, H }), tr('lower_the_photo_size_or_raise')));
         return;
       }
+      // A Light L16 photo with its viewpoint moved: the uncovered places as the screen shows them, filled from the other cameras' pictures (ui/l16zoom.js, worker.js
+      // l16Holes), and the model paints only what that leaves
+      let holes = msg.holes || null;
+      if (l16Moved()) {
+        let layer = null;
+        try {
+          showProgress(tr('filling_holes'), 0);
+          layer = await l16Layer();
+        } catch (err) {
+          console.warn('Filling from the other cameras failed', err);
+        }
+        hideProgress();
+        if (layer && layer.width === width && layer.height === height) {
+          const ch = rgb.length / (width * height);
+          const d = layer.data;
+          let left = 0;
+          for (let i = 0; i < width * height; i++) {
+            if (d[4 * i + 3] > 0) {
+              for (let c = 0; c < 3; c++) rgb[ch * i + c] = d[4 * i + c] * 257;
+              if (holes) holes[i] = 0;
+            } else if (holes && holes[i] === 1) left++;
+          }
+          if (holes && !left) holes = null;
+        }
+      }
       // Fill with model: what no view saw is painted first, at the picture's size (only those pixels change: the rest keeps its 16 bits)
-      if (msg.holes) {
+      if (holes) {
         try {
           showProgress(tr('filling_with_ai'), 0);
-          rgb = await fillBits16(rgb, width, height, msg.holes);
+          rgb = await fillBits16(rgb, width, height, holes);
         } catch (err) {
           showNotice(tr('could_not_fill_with_the_model'), tr('value_the_quick_fill_is_kept', { value: err && err.message ? err.message : err }));
         }
