@@ -1678,7 +1678,7 @@
  "the_start_settings_are_not_known": "The start settings are not known",
  "the_transfer_could_not_be_set": "The transfer could not be set (IOKit error 0x{value})",
  "the_value_run_stopped_e": "  The {value} run stopped: {e}",
- "the_video_file_s_format_webm": "The video file's format: WebM plays in browsers and most players; MP4 plays nearly everywhere",
+ "the_video_file_s_format_webm": "WebM plays in browsers, MP4 nearly everywhere; GIF and WebP are pictures that loop",
  "the_video_s_bitrate_higher_keeps": "The video's bitrate: higher keeps more detail and makes bigger files",
  "the_video_was_not_made": "The video was not made",
  "the_viewfiltereffect_filter": "the {effect} filter",
@@ -1974,5 +1974,17 @@
  "show_the_albums_inside_it": "Show the albums inside it",
  "mixed_curves": "Mixed",
  "imports_the_picked_photos_from_the": "Imports the picked photos from the camera into the library",
- "pick_photos_to_import_in_this": "Pick photos to import. Click picks a photo, Shift-click a range; Ctrl-click (Cmd on a Mac) any time"
+ "pick_photos_to_import_in_this": "Pick photos to import. Click picks a photo, Shift-click a range; Ctrl-click (Cmd on a Mac) any time",
+ "360p": "360p",
+ "480p": "480p",
+ "gif_loop": "GIF (loops)",
+ "webp_loop": "WebP (loops)",
+ "gif_256_colors_dithered": "256 colors, dithered",
+ "gif_256_colors_not_dithered": "256 colors, not dithered",
+ "gif_has_no_bitrate": "A GIF has no bitrate: its 256 colors set its quality",
+ "webp_has_no_bitrate": "WebP uses Constant quality, not a bitrate",
+ "making_the_gif": "Making the GIF",
+ "making_the_webp": "Making the WebP",
+ "this_browser_cannot_write_webp": "This browser cannot write WebP pictures",
+ "webp": "WebP"
 }

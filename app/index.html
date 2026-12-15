@@ -1537,6 +1537,8 @@
           <label data-t-title="size_of_the_short_side_social"><span data-t="size"></span>
             <select id="video-size">
               <option value="rendered" data-t="as_rendered"></option>
+              <option value="360" data-t="360p"></option>
+              <option value="480" data-t="480p"></option>
               <option value="720" data-t="720p"></option>
               <option value="1080" selected data-t="1080p"></option>
               <option value="1440" data-t="1440p"></option>
@@ -1562,12 +1564,17 @@
               <option value="h264" selected data-t="h_264"></option>
               <option value="h265" data-t="h_265_hevc"></option>
               <option value="av1" data-t="av1"></option>
+              <option value="gif" data-t="gif_256_colors_dithered"></option>
+              <option value="gif_flat" data-t="gif_256_colors_not_dithered"></option>
+              <option value="webp" data-t="webp"></option>
             </select>
           </label>
           <label data-t-title="the_video_file_s_format_webm"><span data-t="file_format"></span>
             <select id="video-format">
               <option value="webm" data-t="webm"></option>
               <option value="mp4" selected data-t="mp4"></option>
+              <option value="gif" data-t="gif_loop"></option>
+              <option value="webp" data-t="webp_loop"></option>
             </select>
           </label>
           <label data-t-title="the_video_s_bitrate_higher_keeps"><span data-t="quality"></span> <output data-for="video-quality" for="video-quality">16 Mbit/s</output>

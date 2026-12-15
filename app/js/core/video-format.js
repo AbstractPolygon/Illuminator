@@ -4,10 +4,25 @@
 // may add formats it writes itself (addVideoFormats): their codecs are always
 // there (`always`) and never a fallback for another choice; such a format has
 // `open(options)` for its writer and may have no bitrate (`noBitrate`).
+import { tr } from '../i18n.js';
+import { canWriteWebp, openGifWriter, openWebpWriter } from './loopimage.js';
 
+// GIF and WebP are looping pictures the app writes (core/loopimage.js): they play over and over, with no bitrate (WebP takes Constant quality).
 export const VIDEO_FORMATS = {
   webm: { name: 'WebM', ext: 'webm', codecs: ['vp9', 'av1', 'vp8'] },
   mp4: { name: 'MP4', ext: 'mp4', codecs: ['h264', 'h265', 'av1'] },
+  gif: {
+    get name() { return tr('gif_loop'); },
+    ext: 'gif',
+    codecs: ['gif', 'gif_flat'],
+    open: ({ codec, width, height, fps }) => openGifWriter({ width, height, fps, dither: codec !== 'gif_flat' }),
+  },
+  webp: {
+    get name() { return tr('webp_loop'); },
+    ext: 'webp',
+    codecs: ['webp'],
+    open: ({ width, height, fps, settings = {} }) => openWebpWriter({ width, height, fps, quality: settings.quality }),
+  },
 };
 
 export const VIDEO_CODECS = {
@@ -16,6 +31,11 @@ export const VIDEO_CODECS = {
   av1: { name: 'AV1', types: { webm: ['video/webm;codecs=av01', 'video/webm;codecs=av1', 'video/webm;codecs=av01.0.08M.08'], mp4: ['video/mp4;codecs=av01.0.08M.08', 'video/mp4;codecs=av01'] } },
   h264: { name: 'H.264', types: { mp4: ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.4d0033', 'video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4'] } },
   h265: { name: 'H.265 (HEVC)', types: { mp4: ['video/mp4;codecs=hvc1.1.6.L153.B0', 'video/mp4;codecs=hev1.1.6.L153.B0', 'video/mp4;codecs=hvc1'] } },
+  // (getters: the words are read when shown, after the language file is loaded)
+  gif: { get name() { return tr('gif_256_colors_dithered'); }, types: { gif: ['image/gif'] }, always: true, get noBitrate() { return tr('gif_has_no_bitrate'); }, get progressText() { return tr('making_the_gif'); } },
+  gif_flat: { get name() { return tr('gif_256_colors_not_dithered'); }, types: { gif: ['image/gif'] }, always: true, get noBitrate() { return tr('gif_has_no_bitrate'); }, get progressText() { return tr('making_the_gif'); } },
+  // (only where the browser writes WebP pictures: not Safari)
+  webp: { name: 'WebP', types: { webp: ['image/webp'] }, get always() { return canWriteWebp(); }, quality: true, get noBitrate() { return tr('webp_has_no_bitrate'); }, get progressText() { return tr('making_the_webp'); } },
 };
 
 // Formats a build writes itself (app/js/extra.js videoFormats): { formats: { id: format }, codecs: { id: codec } }, added to the lists above.

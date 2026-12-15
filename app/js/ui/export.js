@@ -469,7 +469,8 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     $('video-quality').disabled = !!noBitrate || cq;
     $('video-quality').title = noBitrate || '';
     for (const id of ['video-rate-row', 'video-keyframes-row', 'video-encoder-row']) $(id).hidden = !encoded;
-    $('video-cq-row').hidden = !cq;
+    // (a looping WebP: Constant quality is its quality)
+    $('video-cq-row').hidden = !cq && !codec.quality;
     $('video-profile-row').hidden = encoded !== 'h264';
   }
   $('video-format').addEventListener('change', showVideoCodecs);
