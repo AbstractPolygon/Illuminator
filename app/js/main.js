@@ -1071,11 +1071,14 @@ function sharpWanted() {
 const FILL_DELAY = 800;
 // (`running`: the fill under way; `shown`: the picture on show it last finished: filled, or found to need nothing)
 const viewFill = { timer: 0, token: 0, running: null, shown: null };
-// (a raw photo's viewpoint past the lens's opening: there is something no view saw. A Light L16 photo fills what its reference camera did not see from its other
-// cameras, ui/l16zoom.js, and keeps that on the live picture)
+// (a raw photo's viewpoint past the lens's opening, or any move of a photo with a depth that is moved by it, a camera raw or picture or a set of views: there is something
+// no view saw. A Light L16 photo fills what its reference camera did not see from its other cameras, ui/l16zoom.js, and keeps that on the live picture)
 function pastOpening() {
   const info = state.info;
-  if (!info || !info.hasRaw || !(state.camera.u || state.camera.v)) return false;
+  if (!info || !(state.camera.u || state.camera.v)) return false;
+  const p = info.processed;
+  if (p) return !!(p.hasDepth && p.source !== 'l16' && p.kind !== 'focus' && !(p.kind === 'perspective' && p.count > 1 && p.source !== 'views'));
+  if (!info.hasRaw) return false;
   return Math.hypot(state.camera.u, state.camera.v) > (info.radius || Infinity) * 1.001;
 }
 function fillWanted() {

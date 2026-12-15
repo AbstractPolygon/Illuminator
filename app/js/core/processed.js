@@ -372,16 +372,29 @@ export class ProcessedPicture {
       return out;
     }
     // Nearest image, shifted by depth for the viewpoint change.
-    let best = images[0];
-    for (const img of images) if (Math.hypot(img.u - u, img.v - v) < Math.hypot(best.u - u, best.v - v)) best = img;
+    const best = this.nearestImage(u, v);
     const src = this.linear(best);
     const du = u - best.u;
     const dv = v - best.v;
     if (!this.depth || (Math.abs(du) < 1e-6 && Math.abs(dv) < 1e-6)) return Float32Array.from(src);
-    // A Light L16 photo: the viewpoint is moved on from the one picture the way a Lytro photo is moved past its lens edge, nearest surface first, with the background stretched over
-    // what a near thing uncovers (core/viewextend.js).
-    if (this.source === 'l16') return this.extend(src, du, dv);
-    return this.warp(src, du, dv);
+    // The viewpoint is moved on from the picture the way a Lytro photo is moved past its lens edge, nearest surface first, with the background stretched over what a near
+    // thing uncovers (core/viewextend.js), so Fill with model can paint what that is (holes): a Light L16 photo, a camera raw or picture with a depth, a set of views past
+    // its nearest view.
+    return this.extend(src, du, dv);
+  }
+
+  // The image a viewpoint is moved on from: the nearest of a set of views, else the one picture.
+  nearestImage(u, v) {
+    let best = this.images[0];
+    for (const img of this.images) if (Math.hypot(img.u - u, img.v - v) < Math.hypot(best.u - u, best.v - v)) best = img;
+    return best;
+  }
+
+  // Whether the picture for a viewpoint is the nearest image moved on by the depth (base, extend), the way holes() marks what it uncovers: not a focus stack, nor a set
+  // of viewpoints mixed without a depth.
+  movesByDepth() {
+    if (!this.depth || this.kind === 'focus') return false;
+    return !(this.kind === 'perspective' && this.images.length > 1 && !(this.source === 'views' && this.depth));
   }
 
   // The depth as viewextend.js wants it for this picture: a point at lambda l shows at c - l * du * pxPerLambda, so the value there is -l with no reference, and `detail` turns its
@@ -404,41 +417,14 @@ export class ProcessedPicture {
 
   // Which pixels of the picture for viewpoint (u, v) show what no camera view held (for Fill with model): 1 = not seen. Null for a picture that is not moved this way.
   holes(u, v) {
-    if (this.source !== 'l16' || !this.depth || (Math.abs(u) < 1e-6 && Math.abs(v) < 1e-6)) return null;
+    if (!this.movesByDepth()) return null;
+    const best = this.nearestImage(u, v);
+    const du = u - best.u;
+    const dv = v - best.v;
+    if (Math.abs(du) < 1e-6 && Math.abs(dv) < 1e-6) return null;
     const e = this.extension();
     const d = this.depth;
-    return uncoveredMask(this.width, this.height, e.neg, d.width, d.height, [0, 0], [u, v], 0, e.detail, e.range);
-  }
-
-  // Backward warp: the pixel at p comes from p + lambda(source) * d * k.
-  // Lambda is looked up at p, then once more at the found source point.
-  warp(src, du, dv) {
-    const { width: w, height: h } = this;
-    const k = this.pxPerLambda;
-    const out = new Float32Array(w * h * 3);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        let l = this.lambdaAt(x, y);
-        let sx = x + l * du * k;
-        let sy = y + l * dv * k;
-        l = this.lambdaAt(Math.min(w - 1, Math.max(0, sx)), Math.min(h - 1, Math.max(0, sy)));
-        sx = Math.min(w - 1, Math.max(0, x + l * du * k));
-        sy = Math.min(h - 1, Math.max(0, y + l * dv * k));
-        const x0 = Math.floor(sx);
-        const y0 = Math.floor(sy);
-        const x1 = Math.min(w - 1, x0 + 1);
-        const y1 = Math.min(h - 1, y0 + 1);
-        const fx = sx - x0;
-        const fy = sy - y0;
-        const o = 3 * (y * w + x);
-        for (let c = 0; c < 3; c++) {
-          const a = src[3 * (y0 * w + x0) + c] * (1 - fx) + src[3 * (y0 * w + x1) + c] * fx;
-          const b = src[3 * (y1 * w + x0) + c] * (1 - fx) + src[3 * (y1 * w + x1) + c] * fx;
-          out[o + c] = a * (1 - fy) + b * fy;
-        }
-      }
-    }
-    return out;
+    return uncoveredMask(this.width, this.height, e.neg, d.width, d.height, [0, 0], [du, dv], 0, e.detail, e.range);
   }
 
   // The picture for the camera controls: { u, v, alpha (focus), blur (0 = no

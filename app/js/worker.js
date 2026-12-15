@@ -4646,11 +4646,13 @@ async function processedGpu(params, message) {
   const alpha = params.alpha || 0;
   const lambda = pp.toLambda(alpha);
   let tex;
-  // A Light L16 photo with its viewpoint moved: the picture moved on by the depth on the card (EXTEND, gpu/renderer.js extendView; the processor's is core/viewextend.js
-  // withExtension, which it matches), from the unmoved picture kept on the card.
-  const moved = Math.abs(u) > 1e-6 || Math.abs(v) > 1e-6;
-  if (pp.source === 'l16' && pp.depth && pp.kind !== 'focus' && pp.images.length === 1 && moved && !debugFlags().noGpuExtend) {
-    const img = pp.images[0];
+  // A photo with a depth and its viewpoint moved (a Light L16 photo, a camera raw or picture, a set of views past its nearest view): the picture moved on by the depth on
+  // the card (EXTEND, gpu/renderer.js extendView; the processor's is core/viewextend.js withExtension, ProcessedPicture.base, which it matches), from the nearest
+  // picture kept on the card.
+  const near = pp.movesByDepth() ? pp.nearestImage(u, v) : null;
+  const moved = near ? Math.abs(u - near.u) > 1e-6 || Math.abs(v - near.v) > 1e-6 : Math.abs(u) > 1e-6 || Math.abs(v) > 1e-6;
+  if (near && moved && !debugFlags().noGpuExtend) {
+    const img = near;
     if (!state.ppSrcTex || state.ppSrcTex.img !== img) {
       if (state.ppSrcTex) gpu.gl.deleteTexture(state.ppSrcTex.tex);
       state.ppSrcTex = { img, tex: gpu.holdCopy(gpu.uploadSRGB8(img.data, w, h), w, h) };
