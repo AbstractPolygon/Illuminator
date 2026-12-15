@@ -86,3 +86,45 @@ test('smoothing a picture without depth does nothing, and 0 puts the original de
   pic.setSmoothing(0);
   assert.equal(pic.depth, original);
 });
+
+test('a row of mixed viewpoints with a depth (a raw with two half pictures): mixed along the row as before, moved on by the depth off it, marking what that uncovers', () => {
+  // (a gray square near the camera on a dark background, seen from the middle and from the two ends of the row)
+  const w = 40;
+  const h = 30;
+  const scene = (shift) => {
+    const img = flat(w, h, [20, 20, 20]);
+    for (let y = 10; y < 20; y++) for (let x = 15 + shift; x < 25 + shift; x++) img.data.set([200, 200, 200, 255], 4 * (y * w + x));
+    return img;
+  };
+  const lambda = new Float32Array(w * h);
+  for (let y = 10; y < 20; y++) for (let x = 15; x < 25; x++) lambda[y * w + x] = 6;
+  const images = [{ ...scene(0), u: 0, v: 0 }, { ...scene(-3), u: -0.5, v: 0 }, { ...scene(3), u: 0.5, v: 0 }];
+  const pic = new ProcessedPicture({ kind: 'perspective', source: 'photo', images, depth: { width: w, height: h, lambda }, pitchRatio: { x: 1, y: 1 } });
+  assert.ok(pic.blendsViews() && pic.movesByDepth());
+  // (on the row: the mix, nothing unseen)
+  assert.deepEqual([...pic.base(0.25, 0, 0)], [...pic.mixViews(0.25, 0)]);
+  assert.equal(pic.holes(0.25, 0), null);
+  assert.deepEqual(pic.anchorOf(0.25, 0.4), { u: 0.25, v: 0, img: null });
+  assert.deepEqual(pic.anchorOf(0.9, -0.2), { u: 0.5, v: 0, img: null });
+  // (above it: the square moved by the depth, and what it uncovers marked)
+  const up = pic.base(0, 0.5, 0);
+  assert.notDeepEqual([...up], [...pic.mixViews(0, 0)]);
+  const holes = pic.holes(0, 0.5);
+  assert.ok(holes && holes.some((x) => x), 'some pixels are not seen from above the row');
+});
+
+test('moveFilter: the viewpoint moves by the depth median filtered, without its small wrong patches', () => {
+  const w = 40;
+  const h = 30;
+  const lambda = new Float32Array(w * h);
+  lambda[12 * w + 12] = 9; // (one wrong pixel)
+  for (let y = 5; y < 25; y++) for (let x = 22; x < 36; x++) lambda[y * w + x] = 6; // (a near area)
+  const pic = new ProcessedPicture({ kind: 'single', source: 'photo', images: [flat(w, h, [50, 50, 50])], depth: { width: w, height: h, lambda } });
+  assert.equal(pic.extension().neg[12 * w + 12], -9);
+  pic.moveFilter = 3;
+  pic.ext = null;
+  const { neg } = pic.extension();
+  assert.ok(Math.abs(neg[12 * w + 12]) < 0.05);
+  assert.ok(Math.abs(neg[15 * w + 30] + 6) < 0.05);
+  assert.equal(pic.scaledTo(0.5).moveFilter, 3);
+});

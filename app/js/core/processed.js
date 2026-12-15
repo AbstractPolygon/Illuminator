@@ -22,7 +22,7 @@ export function setProcessedSmoother(f) {
   smoother = f || null;
 }
 import { nthSmallest } from './typed.js';
-import { withExtension, uncoveredMask, depthRange, smoothMask } from './viewextend.js';
+import { withExtension, uncoveredMask, depthRange, smoothMask, medianFilter } from './viewextend.js';
 
 const SRGB_TO_LINEAR = new Float32Array(256);
 for (let i = 0; i < 256; i++) {
@@ -284,7 +284,7 @@ export class ProcessedPicture {
     if (!r.copy || r.copy.depth !== this.depth) {
       const copy = new ProcessedPicture({ kind: this.kind, source: this.source, images: r.images });
       copy.pxPerLambda = this.pxPerLambda * (width / this.width);
-      for (const key of ['depth', 'depthOriginal', 'model', 'mixed', 'smoothing', 'lambdaRange', 'radius', 'viewBox', 'veil']) if (this[key] !== undefined) copy[key] = this[key];
+      for (const key of ['depth', 'depthOriginal', 'model', 'mixed', 'smoothing', 'lambdaRange', 'radius', 'viewBox', 'moveFilter', 'veil']) if (this[key] !== undefined) copy[key] = this[key];
       r.copy = copy;
     }
     return r.copy;
@@ -349,7 +349,7 @@ export class ProcessedPicture {
 
   base(atU, atV, lambda) {
     const [u, v] = this.inView(atU, atV);
-    const { images, width: w, height: h } = this;
+    const { images } = this;
     if (this.kind === 'focus' && images.length > 1) {
       let k = 0;
       while (k < images.length - 2 && (images[k + 1].lambda ?? 0) < lambda) k++;
@@ -365,22 +365,15 @@ export class ProcessedPicture {
     }
     // (a set of views with a depth, source 'views': the nearest view moved the rest of the way by the depth, below, rather than three views blended, which doubles
     // what is not at the focus)
-    if (this.kind === 'perspective' && images.length > 1 && !(this.source === 'views' && this.depth)) {
-      // Inverse-distance blend of the three nearest viewpoints.
-      const near = images
-        .map((img) => ({ img, d: Math.hypot(img.u - u, img.v - v) }))
-        .sort((p, q) => p.d - q.d)
-        .slice(0, 3);
-      if (near[0].d < 1e-6) return Float32Array.from(this.linear(near[0].img));
-      const ws = near.map((p) => 1 / (p.d * p.d));
-      const total = ws.reduce((s, x) => s + x, 0);
-      const out = new Float32Array(w * h * 3);
-      near.forEach((p, j) => {
-        const L = this.linear(p.img);
-        const f = ws[j] / total;
-        for (let i = 0; i < L.length; i++) out[i] += L[i] * f;
-      });
-      return out;
+    if (this.blendsViews()) {
+      // (with a depth, the viewpoints past the saved ones (a row of three, a raw's two half pictures and the whole one: above or below it, or beyond its ends) are the mix at the nearest point
+      // among them, moved the rest of the way by the depth, as the nearest view is below)
+      const at = this.depth ? this.anchorOf(u, v) : { u, v };
+      const mixed = this.mixViews(at.u, at.v);
+      const du = u - at.u;
+      const dv = v - at.v;
+      if (!this.depth || (Math.abs(du) < 1e-6 && Math.abs(dv) < 1e-6)) return mixed;
+      return this.extend(mixed, du, dv);
     }
     // Nearest image, shifted by depth for the viewpoint change.
     const best = this.nearestImage(u, v);
@@ -394,6 +387,43 @@ export class ProcessedPicture {
     return this.extend(src, du, dv);
   }
 
+  // Inverse-distance blend of the three saved viewpoints nearest (u, v).
+  mixViews(u, v) {
+    const { images, width: w, height: h } = this;
+    const near = images
+      .map((img) => ({ img, d: Math.hypot(img.u - u, img.v - v) }))
+      .sort((p, q) => p.d - q.d)
+      .slice(0, 3);
+    if (near[0].d < 1e-6) return Float32Array.from(this.linear(near[0].img));
+    const ws = near.map((p) => 1 / (p.d * p.d));
+    const total = ws.reduce((s, x) => s + x, 0);
+    const out = new Float32Array(w * h * 3);
+    near.forEach((p, j) => {
+      const L = this.linear(p.img);
+      const f = ws[j] / total;
+      for (let i = 0; i < L.length; i++) out[i] += L[i] * f;
+    });
+    return out;
+  }
+
+  // Whether the picture for a viewpoint among the saved ones is their mix (mixViews): a set of viewpoints other than a set of views with a depth (a raw's two half
+  // pictures and the whole one).
+  blendsViews() {
+    return this.kind === 'perspective' && this.images.length > 1 && !(this.source === 'views' && this.depth);
+  }
+
+  // Where the picture for (u, v) comes from before the depth moves it the rest of the way: { u, v, img }. The nearest image (img); for mixed viewpoints, the nearest
+  // point within them (their bounding box: a row of viewpoints is a line), mixed there (img null).
+  anchorOf(u, v) {
+    if (this.blendsViews()) {
+      const us = this.images.map((i) => i.u);
+      const vs = this.images.map((i) => i.v);
+      return { u: Math.max(Math.min(...us), Math.min(Math.max(...us), u)), v: Math.max(Math.min(...vs), Math.min(Math.max(...vs), v)), img: null };
+    }
+    const img = this.nearestImage(u, v);
+    return { u: img.u, v: img.v, img };
+  }
+
   // The image a viewpoint is moved on from: the nearest of a set of views, else the one picture.
   nearestImage(u, v) {
     let best = this.images[0];
@@ -401,11 +431,10 @@ export class ProcessedPicture {
     return best;
   }
 
-  // Whether the picture for a viewpoint is the nearest image moved on by the depth (base, extend), the way holes() marks what it uncovers: not a focus stack, nor a set
-  // of viewpoints mixed without a depth.
+  // Whether the picture for a viewpoint is moved on by the depth (base, extend) from where anchorOf puts it, the way holes() marks what that uncovers: any picture with a
+  // depth but a focus stack.
   movesByDepth() {
-    if (!this.depth || this.kind === 'focus') return false;
-    return !(this.kind === 'perspective' && this.images.length > 1 && !(this.source === 'views' && this.depth));
+    return !!this.depth && this.kind !== 'focus';
   }
 
   // The depth as viewextend.js wants it for this picture: a point at lambda l shows at c - l * du * pxPerLambda, so the value there is -l with no reference, and `detail` turns its
@@ -413,8 +442,10 @@ export class ProcessedPicture {
   extension() {
     const d = this.depth;
     if (!this.ext || this.ext.of !== d.lambda) {
-      const neg = new Float32Array(d.lambda.length);
-      for (let i = 0; i < neg.length; i++) neg[i] = -d.lambda[i];
+      // (moveFilter: a radius in depth pixels, set by the builder for a measured depth with small sure-looking errors: the depth the viewpoint moves by, median filtered)
+      const by = this.moveFilter > 0 ? medianFilter(d.lambda, d.width, d.height, this.moveFilter) : d.lambda;
+      const neg = new Float32Array(by.length);
+      for (let i = 0; i < neg.length; i++) neg[i] = -by[i];
       this.ext = { of: d.lambda, neg, range: depthRange(neg), detail: (this.pxPerLambda * d.width) / this.width };
     }
     return this.ext;
@@ -430,9 +461,9 @@ export class ProcessedPicture {
   holes(atU, atV) {
     if (!this.movesByDepth()) return null;
     const [u, v] = this.inView(atU, atV);
-    const best = this.nearestImage(u, v);
-    const du = u - best.u;
-    const dv = v - best.v;
+    const at = this.anchorOf(u, v);
+    const du = u - at.u;
+    const dv = v - at.v;
     if (Math.abs(du) < 1e-6 && Math.abs(dv) < 1e-6) return null;
     const e = this.extension();
     const d = this.depth;

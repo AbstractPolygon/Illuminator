@@ -4645,23 +4645,32 @@ async function processedGpu(params, message) {
   const alpha = params.alpha || 0;
   const lambda = pp.toLambda(alpha);
   let tex;
-  // A photo with a depth and its viewpoint moved (a Light L16 photo, a camera raw or picture, a set of views past its nearest view): the picture moved on by the depth on
-  // the card (EXTEND, gpu/renderer.js extendView; the processor's is core/viewextend.js withExtension, ProcessedPicture.base, which it matches), from the nearest
-  // picture kept on the card.
-  const near = pp.movesByDepth() ? pp.nearestImage(u, v) : null;
-  const moved = near ? Math.abs(u - near.u) > 1e-6 || Math.abs(v - near.v) > 1e-6 : Math.abs(u) > 1e-6 || Math.abs(v) > 1e-6;
-  if (near && moved && !debugFlags().noGpuExtend) {
-    const img = near;
-    if (!state.ppSrcTex || state.ppSrcTex.img !== img) {
-      if (state.ppSrcTex) gpu.gl.deleteTexture(state.ppSrcTex.tex);
-      state.ppSrcTex = { img, tex: gpu.holdCopy(gpu.uploadSRGB8(img.data, w, h), w, h) };
+  // A photo with a depth and its viewpoint moved (a Light L16 photo, a camera raw or picture, a set of views past its nearest view, a row of saved viewpoints off the row):
+  // the picture moved on by the depth on the card (EXTEND, gpu/renderer.js extendView; the processor's is core/viewextend.js withExtension, ProcessedPicture.base, which
+  // it matches), from the nearest picture kept on the card, or the saved viewpoints mixed on the card at the nearest point among them (ProcessedPicture.anchorOf).
+  const from = pp.movesByDepth() ? pp.anchorOf(u, v) : null;
+  const moved = from ? Math.abs(u - from.u) > 1e-6 || Math.abs(v - from.v) > 1e-6 : Math.abs(u) > 1e-6 || Math.abs(v) > 1e-6;
+  if (from && moved && !debugFlags().noGpuExtend) {
+    let src = null;
+    if (from.img) {
+      const img = from.img;
+      if (!state.ppSrcTex || state.ppSrcTex.img !== img) {
+        if (state.ppSrcTex) gpu.gl.deleteTexture(state.ppSrcTex.tex);
+        state.ppSrcTex = { img, tex: gpu.holdCopy(gpu.uploadSRGB8(img.data, w, h), w, h) };
+      }
+      src = state.ppSrcTex.tex;
+    } else src = blendViewsOnGpu(pp, from.u, from.v, lambda);
+    if (src) {
+      const e = pp.extension();
+      const du = u - from.u;
+      const dv = v - from.v;
+      gpu.setDepth(e.neg, pp.depth.width, pp.depth.height);
+      state.ppDepthOnGpu = null;
+      tex = gpu.extendView(src, w, h, [0, 0], [du, dv], 0, e.detail, e.range, searchSteps(e.range, 0, [du, dv], e.detail));
     }
-    const e = pp.extension();
-    const du = u - img.u;
-    const dv = v - img.v;
-    gpu.setDepth(e.neg, pp.depth.width, pp.depth.height);
-    state.ppDepthOnGpu = null;
-    tex = gpu.extendView(state.ppSrcTex.tex, w, h, [0, 0], [du, dv], 0, e.detail, e.range, searchSteps(e.range, 0, [du, dv], e.detail));
+  }
+  if (tex) {
+    // (moved on by the depth, above)
   } else if (pp.kind === 'single' && pp.images.length === 1 && !moved && !debugFlags().noGpuKeptPicture) {
     // (one picture, the viewpoint where it was taken: the picture itself, kept on the card, whatever the focus; it was copied and sent to the card again at each focus change)
     const img = pp.images[0];

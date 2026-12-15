@@ -1083,7 +1083,7 @@ function pastOpening() {
   const info = state.info;
   if (!info || !(state.camera.u || state.camera.v)) return false;
   const p = info.processed;
-  if (p) return !!(p.hasDepth && p.source !== 'l16' && p.kind !== 'focus' && !(p.kind === 'perspective' && p.count > 1 && p.source !== 'views'));
+  if (p) return !!(p.hasDepth && p.source !== 'l16' && p.kind !== 'focus');
   if (!info.hasRaw) return false;
   return Math.hypot(state.camera.u, state.camera.v) > (info.radius || Infinity) * 1.001;
 }

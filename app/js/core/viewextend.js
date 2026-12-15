@@ -234,6 +234,64 @@ function search(w, h, depth, dw, dh, edge, total, ref, detail, range) {
   return { find, stretched, ex, ey, jumpSize, job: { t: [tx, ty], e: [ex, ey], ref, t0, t1, n } };
 }
 
+// The median of each (2r + 1) square of `values` (w x h; clipped at the edges), on 1024 steps between the smallest and the largest value. A depth measured between two
+// views can hold small patches that look sure but are wrong, where the picture is far out of focus: moving the viewpoint by them tears the picture into spikes. The
+// median takes out what is smaller than about half the square and keeps the edges of what is bigger. A running count along each row: quick for any r.
+export function medianFilter(values, w, h, r) {
+  const BINS = 1024;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const x of values) {
+    if (x < lo) lo = x;
+    if (x > hi) hi = x;
+  }
+  const out = new Float32Array(w * h);
+  if (!(hi > lo) || !(r > 0)) {
+    out.set(values);
+    return out;
+  }
+  const k = (BINS - 1) / (hi - lo);
+  const bin = new Uint16Array(w * h);
+  for (let i = 0; i < bin.length; i++) bin[i] = Math.round((values[i] - lo) * k) || 0;
+  const hist = new Int32Array(BINS);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(h - 1, y + r);
+    const rows = y1 - y0 + 1;
+    hist.fill(0);
+    let count = 0;
+    // (m: the median's step; below: how many values lie under it)
+    let m = 0;
+    let below = 0;
+    const column = (x, add) => {
+      for (let yy = y0; yy <= y1; yy++) {
+        const b = bin[yy * w + x];
+        hist[b] += add;
+        if (b < m) below += add;
+      }
+      count += add * rows;
+    };
+    for (let x = 0; x <= Math.min(w - 1, r); x++) column(x, 1);
+    for (let x = 0; x < w; x++) {
+      if (x > 0) {
+        if (x - r - 1 >= 0) column(x - r - 1, -1);
+        if (x + r < w) column(x + r, 1);
+      }
+      const half = count >> 1;
+      while (m > 0 && below > half) {
+        m--;
+        below -= hist[m];
+      }
+      while (below + hist[m] <= half) {
+        below += hist[m];
+        m++;
+      }
+      out[y * w + x] = lo + m / k;
+    }
+  }
+  return out;
+}
+
 // A mask (w x h, 0 = kept) with a smooth outline: each pixel set when at least half of the (2r + 1) square around it is (a majority filter). A depth map coarser than the
 // picture opens thin cracks across a surface wherever it steps, and gives what a near thing uncovers an edge of square steps and loose pieces: the filter drops what is
 // thinner than about r (the quick fill closes those cracks as well as any model), fills gaps narrower than that, and rounds the steps, so the model paints one whole area

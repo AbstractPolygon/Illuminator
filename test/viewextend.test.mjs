@@ -2,7 +2,7 @@
 // opening and moved on to the edge is about twice as close to the real edge view as the half view itself). Here, on a synthetic scene of known depth.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withExtension, reachProfile, reachToward, uncoveredMask, markNearSide, depthRange, cellEdge, CROSSTALK, smoothMask } from '../app/js/core/viewextend.js';
+import { withExtension, reachProfile, reachToward, uncoveredMask, markNearSide, depthRange, cellEdge, CROSSTALK, smoothMask, medianFilter } from '../app/js/core/viewextend.js';
 
 // A scene: a background with a gradient at depth 0 and a square nearer, at depth -1 (near is the smaller depth), seen from viewpoint u (k = 1 pixel per unit of depth per unit of u).
 function scene(w, h, u, k = 1) {
@@ -179,4 +179,24 @@ test('smoothMask drops cracks, fills narrow gaps and keeps a thick area\'s insid
   for (let y = 9; y < 21; y++) for (let x = 22; x < 30; x++) assert.equal(o[y * w + x], x === 25 ? 1 : 2, `${x},${y}`);
   assert.equal(o[15 * w + 35], 0);
   assert.equal(smoothMask(m, w, h, 0), m);
+});
+
+test('medianFilter takes out small wrong patches and keeps the edge of a big area', () => {
+  const w = 60;
+  const h = 40;
+  const d = new Float32Array(w * h).fill(-50);
+  for (let y = 10; y < 34; y++) for (let x = 30; x < 56; x++) d[y * w + x] = 40; // (a near area)
+  for (let y = 5; y < 8; y++) for (let x = 6; x < 9; x++) d[y * w + x] = -200; // (a small wrong patch, 3 x 3)
+  d[20 * w + 12] = 150; // (one wrong pixel)
+  const m = medianFilter(d, w, h, 4);
+  const near = (a, b) => Math.abs(a - b) < 0.5;
+  for (const [x, y] of [[7, 6], [12, 20], [3, 3]]) assert.ok(near(m[y * w + x], -50), `${x},${y}: ${m[y * w + x]}`);
+  // (the edge of the near area stays where it was: inside near, outside far)
+  for (let y = 14; y < 30; y++) {
+    assert.ok(near(m[y * w + 30], 40) && near(m[y * w + 29], -50), `edge at row ${y}`);
+  }
+  assert.ok(near(m[20 * w + 45], 40));
+  // (nothing to filter: a copy)
+  assert.deepEqual(medianFilter(d, w, h, 0), d);
+  assert.deepEqual(medianFilter(new Float32Array(12).fill(3), 4, 3, 2), new Float32Array(12).fill(3));
 });
