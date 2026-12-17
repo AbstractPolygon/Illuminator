@@ -3,7 +3,7 @@
 // comes back the same size with the area painted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL, FILL_MODELS, LAMA_MODEL, lamaCrops, lamaInputs, fillWithLama, hideNearSide, borderPads, mirrorPad, cropPad, MIRROR_MIN, MIGAN_MAX, FILL_TILE, FILL_CONTEXT, fillInParts, fillReduced, FillCancelled, isFillCancelled } from '../app/js/core/fillmodel.js';
+import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL, FILL_MODELS, LAMA_MODEL, lamaCrops, lamaInputs, fillWithLama, hideNearSide, borderPads, mirrorPad, cropPad, MIRROR_MIN, MIGAN_MAX, FILL_TILE, FILL_CONTEXT, fillInParts, fillReduced, FillCancelled, isFillCancelled, fillArea, rectCovers, fillPicture } from '../app/js/core/fillmodel.js';
 
 test('the fill model is pinned to one revision, with its size and hash', () => {
   assert.match(FILL_MODEL.url, /^https:\/\/huggingface\.co\/andraniksargsyan\/migan\/resolve\/[0-9a-f]{40}\/migan_pipeline_v2\.onnx$/);
@@ -277,4 +277,27 @@ test('a fill a tile at a time stops between tiles once it is no longer wanted', 
   };
   await assert.rejects(fillInParts(rgba, holes, w, h, 2, fill, () => stop), (err) => isFillCancelled(err) && err instanceof FillCancelled);
   assert.equal(runs, 1);
+});
+
+// Fill with model only inside the crop: the crop's pixels with FILL_CONTEXT around them, inside the picture; a wider crop is not covered by a fill made for a narrower one.
+test('fill inside the crop: the area it fills, and which crops a fill covers', async () => {
+  assert.deepEqual(fillArea([0, 0, 1, 1], 1000, 800), { x: 0, y: 0, w: 1000, h: 800 });
+  assert.deepEqual(fillArea([0.25, 0.5, 0.75, 0.75], 1000, 800), { x: 250 - FILL_CONTEXT, y: 400 - FILL_CONTEXT, w: 500 + 2 * FILL_CONTEXT, h: 200 + 2 * FILL_CONTEXT });
+  assert.equal(rectCovers(null, [0.1, 0.1, 0.9, 0.9]), true);
+  assert.equal(rectCovers([0.1, 0.1, 0.9, 0.9], null), false);
+  assert.equal(rectCovers([0.1, 0.1, 0.9, 0.9], [0.2, 0.2, 0.8, 0.9]), true);
+  assert.equal(rectCovers([0.1, 0.1, 0.9, 0.9], [0.05, 0.2, 0.8, 0.9]), false);
+  if (typeof globalThis.ImageData === 'undefined') {
+    globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
+  }
+  // (the unseen area only outside the crop and its context: nothing to fill, the picture as it was, no model run)
+  const w = 1000;
+  const h = 800;
+  const img = new ImageData(new Uint8ClampedArray(w * h * 4).fill(90), w, h);
+  const holes = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < 20; x++) holes[y * w + x] = 1;
+  const out = await fillPicture(img, holes, { rect: [0.4, 0.1, 0.9, 0.9], model: FILL_MODEL });
+  assert.equal(out, img);
+  // (an unseen area inside the crop is filled: here stopped before the model, which shows it got that far)
+  await assert.rejects(fillPicture(img, holes, { rect: [0.1, 0.1, 0.9, 0.9], model: FILL_MODEL, cancelled: () => true }), (err) => isFillCancelled(err));
 });

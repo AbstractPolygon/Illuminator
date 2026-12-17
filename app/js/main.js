@@ -12,7 +12,7 @@ import { initColorMixer } from './ui/colormixer.js';
 import { initHistogramEditing } from './ui/histedit.js';
 import { initScriptingApi } from './ui/api.js';
 import { tiltPreset } from './core/tiltpresets.js';
-import { fillPicture, hasHoles, isFillCancelled } from './core/fillmodel.js';
+import { fillPicture, hasHoles, isFillCancelled, rectCovers } from './core/fillmodel.js';
 import { initMarks } from './ui/marks.js';
 import { initLooks } from './ui/looks.js';
 import { initQueue } from './ui/queue.js';
@@ -579,12 +579,13 @@ function sharpenRequest() {
   return sharp && sharp.amount > 0 ? { id: sharp.model.id, amount: sharp.amount, rect: cropRect() } : null;
 }
 
-// The part of the rendered picture the crop (and the straightening, the perspective pivot) keeps, as fractions [x0, y0, x1, y1] of it; null for all of it.
-function cropRect() {
+// The part of the rendered picture the crop (and the straightening, the perspective pivot) keeps, as fractions [x0, y0, x1, y1] of it; null for all of it. `pivot`: an
+// animation frame's pivot instead of the picture on show's.
+function cropRect(pivot = undefined) {
   const img = state.lastImage && !state.lastImage.pair ? state.lastImage : null;
   const W = (img && img.width) || (state.info && state.info.width) || 1200;
   const H = (img && img.height) || (state.info && state.info.height) || 800;
-  const g = geometryFor(W, H);
+  const g = geometryFor(W, H, pivot);
   if (!g) return null;
   const inv = invert(g.matrix);
   let x0 = Infinity;
@@ -1076,8 +1077,8 @@ function sharpWanted() {
 // stretch fill shows and a fill under way is dropped. Not while frames play or a still, the depth map or 3D is shown.
 const FILL_DELAY = 800;
 // (`running`: the fill under way; `shown`: the picture on show it last finished: filled, or found to need nothing; `quick`: that fill was the quick one, made smaller,
-// which Render and Save Image make again at full detail)
-const viewFill = { timer: 0, token: 0, running: null, shown: null, quick: false };
+// which Render and Save Image make again at full detail; `rect`: the crop it filled inside, null for the whole picture: a wider crop fills again)
+const viewFill = { timer: 0, token: 0, running: null, shown: null, quick: false, rect: null };
 // (a raw photo's viewpoint past the lens's opening, or any move of a photo with a depth that is moved by it, a camera raw or picture or a set of views: there is something
 // no view saw. A Light L16 photo fills what its reference camera did not see from its other cameras, ui/l16zoom.js, and keeps that on the live picture)
 function pastOpening() {
@@ -1120,7 +1121,7 @@ async function fillBeforeRender() {
   // (the picture for the viewpoint the person stopped at first)
   for (let waited = 0; (state.view.busy || state.view.pending || !seekSettled()) && waited < 60000; waited += 100) await new Promise((r) => setTimeout(r, 100));
   if (viewFill.running) await viewFill.running.catch(() => {});
-  if (!fillWanted() || (viewFill.shown && state.lastImage === viewFill.shown && !viewFill.quick)) return false;
+  if (!fillWanted() || (viewFill.shown && state.lastImage === viewFill.shown && !viewFill.quick && rectCovers(viewFill.rect, cropRect()))) return false;
   clearTimeout(viewFill.timer);
   viewFill.timer = 0;
   return runFill(true);
@@ -1140,19 +1141,22 @@ async function fillShown(full = false) {
       if (state.lastImage === before) {
         viewFill.shown = before;
         viewFill.quick = false;
+        viewFill.rect = null;
       }
       return false;
     }
     $('frame-label').textContent = tr('filling_with_ai');
     const img = toImageData(msg);
-    // (stopped between model runs once the picture is no longer wanted: Play, Stop, a drag or another change)
+    // (stopped between model runs once the picture is no longer wanted: Play, Stop, a drag or another change; only inside the crop, the rest is cut away)
     const info = {};
-    const filled = await fillPicture(img, msg.holes, { quick: !full, cancelled: () => !current(), info });
+    const rect = cropRect();
+    const filled = await fillPicture(img, msg.holes, { quick: !full, cancelled: () => !current(), info, rect });
     if (!(img instanceof ImageData) && img.close) img.close();
     if (!current()) return false;
     draw(filled, gen, { view });
     viewFill.shown = filled;
     viewFill.quick = !!info.reduced;
+    viewFill.rect = rect;
     return true;
   } catch (err) {
     // (the quick picture stays)
@@ -1229,7 +1233,7 @@ function refresh() {
 }
 
 // animation: ui/animation.js
-const { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, stopFrames, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame, startScrub, endScrub } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a), afterLivePlay: () => afterLivePlay() });
+const { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, stopFrames, renderSingleFrame, invalidateAnimation, framesFillCover, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame, startScrub, endScrub } = initAnimation({ shownSize, cameraParams: (...a) => cameraParams(...a), $: (...a) => $(...a), keyframeFrames: (...a) => keyframeFrames(...a), liveFraming: (...a) => liveFraming(...a), state, viewReach: (...a) => viewReach(...a), engine, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), combineMotion: (...a) => combineMotion(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), draw: (...a) => draw(...a), showError: (...a) => showError(...a), cancelSharp: (...a) => cancelSharp(...a), setFullRes: (...a) => setFullRes(...a), updatePreviewStatus: (...a) => updatePreviewStatus(...a), canRender: (...a) => canRender(...a), previewMirror, updatePlayhead: (...a) => updatePlayhead(...a), setDepthShown: (...a) => setDepthShown(...a), showPlayIcon: (...a) => showPlayIcon(...a), previewAt: (...a) => previewAt(...a), afterLivePlay: () => afterLivePlay(), cropRect: (...a) => cropRect(...a) });
 
 // ---------------------------------------------------------------- full resolution, depth
 
@@ -2498,9 +2502,10 @@ function shownView() {
   return liveView();
 }
 
-function geometrySettings() {
+// (`pivot`: another pivot than the picture on show's, an animation frame's: ui/animation.js)
+function geometrySettings(pivot = undefined) {
   return {
-    ...(state.mode === 'camera' ? currentPivot() : null),
+    ...(state.mode === 'camera' ? (pivot === undefined ? currentPivot() : pivot) : null),
     orientation: +$('orientation').value || 1,
     angle: +$('straighten').value,
     crop: cropState.editing ? FULL_CROP : cropValues(),
@@ -2508,9 +2513,9 @@ function geometrySettings() {
 }
 
 // Geometry for an image of this size, or null when there is none to apply.
-function geometryFor(w, h) {
+function geometryFor(w, h, pivot = undefined) {
   if (state.mode !== 'camera') return null;
-  const s = geometrySettings();
+  const s = geometrySettings(pivot);
   return isIdentity(s) ? null : geometry(w, h, s);
 }
 
@@ -2555,6 +2560,9 @@ function sourceFraction(event) {
 
 function geometryChanged() {
   if (state.lastImage) draw(state.lastImage);
+  // (Fill with model filled only inside the crop: a wider crop, or one moved, fills again; preview frames filled that way are made again)
+  if (viewFill.shown && state.lastImage === viewFill.shown && !rectCovers(viewFill.rect, cropRect())) scheduleFill();
+  if (!framesFillCover()) invalidateAnimation();
   updateSpreadOverlay();
   scheduleSave();
 }

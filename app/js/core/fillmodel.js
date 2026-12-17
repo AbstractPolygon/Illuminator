@@ -535,6 +535,17 @@ export async function fillInParts(rgba, holes, w, h, grow, fill, cancelled = nul
   return out;
 }
 
+// The pixels `rect` (fractions [x0, y0, x1, y1] of a w x h picture: the crop) covers, with FILL_CONTEXT pixels of picture around them for the model to fill from.
+export function fillArea(rect, w, h) {
+  const x0 = Math.max(0, Math.floor(rect[0] * w) - FILL_CONTEXT);
+  const y0 = Math.max(0, Math.floor(rect[1] * h) - FILL_CONTEXT);
+  const x1 = Math.min(w, Math.ceil(rect[2] * w) + FILL_CONTEXT);
+  const y1 = Math.min(h, Math.ceil(rect[3] * h) + FILL_CONTEXT);
+  return { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
+}
+// Whether the crop `inner` lies within `outer` (null: the whole picture).
+export const rectCovers = (outer, inner) => !outer || (!!inner && outer[0] <= inner[0] && outer[1] <= inner[1] && outer[2] >= inner[2] && outer[3] >= inner[3]);
+
 // A picture larger than MIGAN_MAX filled quickly (`quick`): made smaller to fit MIGAN_MAX, filled in one run, and the painted pixels enlarged back into the picture. A tile at a
 // time at full detail (fillInParts) takes a model run per tile, about ten times as long on a 150% or 200% Resolution picture; that is for what is saved (Render, Save Image,
 // Export video), while the live picture after a change and the preview's frames, which are seen on the screen, use this. `fill(small, smallHoles)` fills the smaller picture
@@ -600,7 +611,8 @@ export async function fillReduced(rgba, holes, w, h, grow, fill) {
 
 // `quick`: a picture larger than MIGAN_MAX is filled made smaller (fillReduced), for what is seen on the screen; otherwise a tile at a time at full detail. `cancelled()`: checked
 // between model runs, stops the fill (FillCancelled) when the picture is no longer wanted (Play, Stop, another change). `info.reduced` is set when it was made smaller.
-export async function fillPicture(img, holes, { grow = 2, model = null, noMirror = false, quick = false, cancelled = null, info = null } = {}) {
+// `rect` ([x0, y0, x1, y1], fractions of the picture: the crop): only the part inside it, with FILL_CONTEXT pixels around it, is filled; the rest keeps the quick stretch fill.
+export async function fillPicture(img, holes, { grow = 2, model = null, noMirror = false, quick = false, cancelled = null, info = null, rect = null } = {}) {
   const w = img.width;
   const h = img.height;
   let data;
@@ -612,6 +624,21 @@ export async function fillPicture(img, holes, { grow = 2, model = null, noMirror
     data = g.getImageData(0, 0, w, h);
   }
   if (!hasHoles(holes) || holes.length !== w * h) return data;
+  const part = rect && fillArea(rect, w, h);
+  if (part && (part.w < w || part.h < h)) {
+    const { x: px, y: py, w: pw, h: ph } = part;
+    const sub = new Uint8ClampedArray(pw * ph * 4);
+    const subHoles = new Uint8Array(pw * ph);
+    for (let y = 0; y < ph; y++) {
+      sub.set(data.data.subarray(((py + y) * w + px) * 4, ((py + y) * w + px + pw) * 4), y * pw * 4);
+      for (let x = 0; x < pw; x++) subHoles[y * pw + x] = holes[(py + y) * w + px + x] ? 1 : 0;
+    }
+    if (!hasHoles(subHoles)) return data;
+    const filled = await fillPicture(new ImageData(sub, pw, ph), subHoles, { grow, model, noMirror, quick, cancelled, info });
+    const out = new Uint8ClampedArray(data.data);
+    for (let y = 0; y < ph; y++) out.set(filled.data.subarray(y * pw * 4, (y + 1) * pw * 4), ((py + y) * w + px) * 4);
+    return new ImageData(out, w, h);
+  }
   if (cancelled && cancelled()) throw new FillCancelled();
   const use = model || (await activeFillModel()) || FILL_MODEL;
   if (quick && use.kind !== 'lama' && w * h > MIGAN_MAX) {

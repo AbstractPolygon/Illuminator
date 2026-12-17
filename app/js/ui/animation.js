@@ -1,13 +1,13 @@
 // animation: moved out of main.js. initAnimation() runs where the section used to, with what it uses from the rest of the page.
 import { valueAt, frameCount } from '../core/keyframes.js';
 import { toImageData } from '../engine.js';
-import { fillPicture, hasHoles, isFillCancelled } from '../core/fillmodel.js';
+import { fillPicture, hasHoles, isFillCancelled, rectCovers } from '../core/fillmodel.js';
 import { tr } from '../i18n.js';
 import { videoFrame } from '../core/video-format.js';
 import { setHook } from '../core/debugflags.js';
 import { resolutionSize } from '../core/resolution.js';
 
-export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, keyframeFrames, liveFraming, state, viewReach, engine, withPivotZoom, pivotFor, combineMotion, showProgress, hideProgress, draw, showError, cancelSharp, setFullRes, updatePreviewStatus, canRender, previewMirror, updatePlayhead, setDepthShown, showPlayIcon, previewAt, afterLivePlay = () => {} }) {
+export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, keyframeFrames, liveFraming, state, viewReach, engine, withPivotZoom, pivotFor, combineMotion, showProgress, hideProgress, draw, showError, cancelSharp, setFullRes, updatePreviewStatus, canRender, previewMirror, updatePlayhead, setDepthShown, showPlayIcon, previewAt, afterLivePlay = () => {}, cropRect = () => null }) {
 
   function pathPoint(kind, t) {
     const a = 2 * Math.PI * t;
@@ -197,7 +197,9 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     cancelFrames(req.kind === 'frames' ? 'refocus' : 'frames');
     const count = req.type === 'frames' ? req.args.path.length : req.args.alphas.length;
     // (Render preview again after a stopped render: the frames already made stay on show until they are made again)
-    state.frames = key === state.keptKey && state.frames.length === count ? state.frames : new Array(count);
+    const kept = key === state.keptKey && state.frames.length === count;
+    state.frames = kept ? state.frames : new Array(count);
+    state.frameFillRects = kept && state.frameFillRects ? state.frameFillRects : new Array(count);
     state.animKey = key;
     state.keptKey = null;
     state.framePivots = pivots;
@@ -224,7 +226,10 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
           $('frame-label').textContent = tr('filling_with_ai');
           // (the preview's frames are for the screen: the quick fill, made smaller on a 150% or 200% Resolution frame; Export video's frames at full detail. Stopped
           // between model runs once these frames are no longer wanted)
-          const filled = await fillPicture(msg.bitmap || toImageData(msg), msg.holes, { quick: !full, cancelled: () => state.animKey !== key });
+          // (only inside the crop, as the frame is drawn with its pivot: framesFillCover)
+          const rect = frameCrop(msg.index);
+          const filled = await fillPicture(msg.bitmap || toImageData(msg), msg.holes, { quick: !full, cancelled: () => state.animKey !== key, rect });
+          if (state.animKey === key && state.frameFillRects) state.frameFillRects[msg.index] = rect;
           if (msg.bitmap && msg.bitmap.close) msg.bitmap.close();
           msg = { index: msg.index, bitmap: await createImageBitmap(filled) };
         } catch (err) {
@@ -371,6 +376,14 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
   }
 
   // A camera or animation setting changed: the frames are stale.
+  // The crop of frame `i` as it is drawn (with its pivot), for Fill with model; and whether every frame filled so far was filled inside it (main.js: a wider crop makes the
+  // frames again).
+  const frameCrop = (i) => cropRect(state.framePivots ? state.framePivots[i] || null : undefined);
+  function framesFillCover() {
+    if (!state.animKey || !state.frameFillRects) return true;
+    return state.frameFillRects.every((r, i) => rectCovers(r, frameCrop(i)));
+  }
+
   function invalidateAnimation() {
     // The playhead stays on the frame that was showing (while frames play, only
     // their index moves, not the playhead's time).
@@ -608,5 +621,5 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
     state.showingFrames = false;
     updateFrameLabel();
   }
-  return { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, stopFrames, renderSingleFrame, invalidateAnimation, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame, startScrub, endScrub };
+  return { animationReach, refreshFramePivots, showRenderedFrame, endRenderedFrames, animationRequest, resetAnimation, animationPlan, ensureAnimation, framesMissing, seekSettled, seekWait, stopProcessing, stopFrames, renderSingleFrame, invalidateAnimation, framesFillCover, updateFrameLabel, showFrame, live, stopLivePlay, setPlaying, backToCamera, frameTarget, previewFrame, startScrub, endScrub };
 }
