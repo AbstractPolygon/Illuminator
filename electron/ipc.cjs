@@ -18,6 +18,7 @@ const notFound = (err) => err && (err.code === 'ENOENT' || err.code === 'ENOTDIR
 //  getCameras()           the detected cameras; summary(); pollCameras(); scanSoon()
 //  withWin(options)       argument list for dialog.* (the window as parent when there is one)
 //  videoMemory(), lfpModule(), memoryReserve { ram, vram }
+//  setWorking(webContents, on)  electron/working.cjs (optional)
 function createIpc(deps) {
   const { fs, fsp, path, os, dialog, shell, app, camera, getSettings, saveSettings, getCameras, summary, pollCameras, scanSoon, withWin, videoMemory, lfpModule } = deps;
   // Joining the camera's Wi-Fi network (a stand-in in tests), and how long to keep trying the camera after joining.
@@ -26,6 +27,7 @@ function createIpc(deps) {
   const platform = deps.platform || process.platform;
   const reserve = deps.memoryReserve || { ram: 0, vram: 0 };
   const settings = () => getSettings();
+  const setWorking = deps.setWorking || (() => {});
 
   // The renderer may only read files the user chose (dialogs), files on a detected camera and files in the library.
   const allowed = new Set();
@@ -253,6 +255,10 @@ function createIpc(deps) {
 
     // The page saw a Lytro plugged in over USB (app/js/main.js, WebUSB).
     'camera-usb-connected': () => scanSoon(),
+
+    // The page is working (a render, an export, the Render Queue) or done: it keeps full speed while another app is in front (electron/working.cjs).
+    // main.cjs passes the window that sent it.
+    'set-working': (contents, on) => setWorking(contents, !!on),
 
     // The first generation camera over Wi-Fi (electron/lytro-wifi.cjs). The nearby Wi-Fi networks, to choose the camera's (electron/wifijoin.cjs).
     'camera-wifi-networks': async () => wifiJoin.listNetworks(),

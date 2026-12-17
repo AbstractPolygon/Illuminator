@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('lytroNative', {
     open: (rel) => ipcRenderer.invoke('lib-open', rel),
   },
   cameraUsbConnected: () => ipcRenderer.send('camera-usb-connected'),
+  // The page is working (true) or done (false): the app keeps full speed while another app is in front (electron/working.cjs).
+  setWorking: (on) => ipcRenderer.send('set-working', !!on),
   onCamerasChanged: (callback) => subscribe('cameras-changed', callback),
   onImportProgress: (callback) => subscribe('import-progress', callback),
   // Files the system hands to the app (file association, second launch): [{ path, name, size }].

@@ -3,7 +3,7 @@
 // served through a private app:// scheme so module workers and WebGL run as
 // they do on the web.
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, net, session, shell, screen } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, net, session, shell, screen, powerSaveBlocker } = require('electron');
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
@@ -20,6 +20,7 @@ const { readSettings, writeSettings } = require('./settingsfile.cjs');
 const { createScanner } = require('./scanner.cjs');
 const { tr, setLanguage } = require('./i18n.cjs');
 const { isFullHdKey, sizeToFullHd } = require('./windowsize.cjs');
+const { createWorking } = require('./working.cjs');
 
 // The app was called ILLUMinator: the settings and library state kept under that name stay in use (a case-sensitive file system, as on Linux, tells the two names apart).
 if (app.getName() === 'Illuminator') {
@@ -259,6 +260,9 @@ function summary() {
   return cameras.map((c) => ({ id: c.id, kind: c.kind, label: c.label, files: c.files.map(({ id, name, size, folder }) => ({ id, name, size, folder })) }));
 }
 
+// Full speed while the page works, with another app in front (electron/working.cjs).
+const working = createWorking({ powerSaveBlocker });
+
 // The page's calls (electron/ipc.cjs holds the checks and is tested without Electron).
 const { handlers, allow, describe } = createIpc({
   fs, fsp, path, os, dialog, shell, app, camera,
@@ -272,12 +276,15 @@ const { handlers, allow, describe } = createIpc({
   videoMemory,
   lfpModule: () => lfpModule(),
   memoryReserve: { ram: RAM_RESERVE, vram: VRAM_RESERVE },
+  setWorking: (contents, on) => working.set(contents, on),
 });
 
 function registerIpc() {
   for (const [name, fn] of Object.entries(handlers)) {
     // One-way: the page does not wait for an answer.
     if (name === 'camera-usb-connected') ipcMain.on(name, () => fn());
+    // (one-way too, and about the window that sent it)
+    else if (name === 'set-working') ipcMain.on(name, (e, on) => fn(e.sender, on));
     // The progress events go back to the window that asked.
     else if (name === 'import-from-camera') ipcMain.handle(name, (e, cameraId, fileIds) => fn(cameraId, fileIds, (p) => e.sender.send('import-progress', p)));
     else ipcMain.handle(name, (_e, ...args) => fn(...args));

@@ -1,6 +1,7 @@
 // progress: moved out of main.js. initProgress() runs where the section used to, with what it uses from the rest of the page.
 import { createOpenSequencer } from '../core/openseq.js';
 import { tr } from '../i18n.js';
+import { setWorking } from './working.js';
 
 export function initProgress({ $, state, canvas, showNotice, startNoticeTimer }) {
 
@@ -73,6 +74,8 @@ export function initProgress({ $, state, canvas, showNotice, startNoticeTimer })
   function showProgress(stage, p) {
     state.emitEvent('progress', { stage, progress: p ?? 0 });
     $('progress').hidden = false;
+    // (the desktop app keeps full speed while the bar is up, with another app in front too)
+    setWorking('progress', true);
     // No known amount (opening): a moving bar rather than an empty one.
     $('progress').classList.toggle('indeterminate', p == null);
     $('progress-text').textContent = stage;
@@ -105,6 +108,7 @@ export function initProgress({ $, state, canvas, showNotice, startNoticeTimer })
       return;
     }
     $('progress').hidden = true;
+    setWorking('progress', false);
   }
 
   // Every open (a library photo, a dropped file, a script) takes the next number; a request, render or save that belongs to an earlier number is stale and must not

@@ -9,6 +9,7 @@ import { saveRender, outputInit, outputFolderName, chooseOutputFolder, outputCho
 import { applyLookToEdits } from '../core/looks.js';
 import { syncCards, pruneCards } from './queuecards.js';
 import { tr } from '../i18n.js';
+import { setWorking } from './working.js';
 
 // The most photos one Add puts in the list.
 const MAX_AT_ONCE = 512;
@@ -21,7 +22,8 @@ export function initQueue({ $, state, native, currentEdits, showNotice, showErro
   let picked = []; // the photos chosen in the library while the view is open (ids)
   let anchor = null;
   const cards = new Map(); // job id -> its card (ui/queuecards.js)
-  const queue = new RenderQueue({ onChange: () => scheduleRender() });
+  // (while a job runs the desktop app keeps full speed, with another app in front too)
+  const queue = new RenderQueue({ onChange: () => { setWorking('queue', !!queue.running); scheduleRender(); } });
   queue.paused = true;
 
   // ---------------------------------------------------------------- what a job is
