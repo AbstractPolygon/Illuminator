@@ -22,7 +22,7 @@ export function setProcessedSmoother(f) {
   smoother = f || null;
 }
 import { nthSmallest } from './typed.js';
-import { withExtension, uncoveredMask, depthRange, smoothMask, medianFilter } from './viewextend.js';
+import { withExtension, uncoveredMask, depthRange, smoothMask, medianFilter, markNearSide } from './viewextend.js';
 
 const SRGB_TO_LINEAR = new Float32Array(256);
 for (let i = 0; i < 256; i++) {
@@ -467,8 +467,11 @@ export class ProcessedPicture {
     if (Math.abs(du) < 1e-6 && Math.abs(dv) < 1e-6) return null;
     const e = this.extension();
     const d = this.depth;
-    // (its outline smoothed over about two pixels of the depth, smoothMask: without the cracks and steps a coarser depth makes)
-    return smoothMask(uncoveredMask(this.width, this.height, e.neg, d.width, d.height, [0, 0], [du, dv], 0, e.detail, e.range), this.width, this.height, Math.round((2 * this.width) / d.width));
+    // (its outline smoothed over about two pixels of the depth, smoothMask: without the cracks and steps a coarser depth makes; the near object beside each area marked 2,
+    // markNearSide, so the fill model paints the area from the background, not from the object's edge, which would smear into it)
+    const args = [e.neg, d.width, d.height, [0, 0], [du, dv], 0, e.detail, e.range];
+    const mask = smoothMask(uncoveredMask(this.width, this.height, ...args), this.width, this.height, Math.round((2 * this.width) / d.width));
+    return markNearSide(mask, this.width, this.height, ...args);
   }
 
   // The picture for the camera controls: { u, v, alpha (focus), blur (0 = no

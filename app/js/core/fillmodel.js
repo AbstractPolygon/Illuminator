@@ -392,12 +392,42 @@ export function hideNearSide(rgba, fill, holes, w, h) {
   return { rgba: out, mask };
 }
 
-// The pixels the model paints: the area no view saw (1), grown by `grow` pixels, but not into a near object beside it (2: hidden from the model and kept as it is,
-// hideNearSide), so the near object's edge stays its own.
+// The pixels the model paints: the area no view saw (1), grown by `grow` pixels, with the gaps of a few pixels inside it closed (the specks the quick stretch fill leaves
+// between its streaks, which would stay dark in the painted area), but not into a near object beside it (2: hidden from the model and kept as it is, hideNearSide), so the
+// near object's edge stays its own; only its splinters (pieces wholly inside the painted area) are painted over.
+export const PAINT_CLOSE = 3;
 export function paintedArea(holes, w, h, grow = 2) {
+  const n = w * h;
   const near = holes.some((v) => v === 2);
-  const mask = growMask(near ? Array.from(holes, (v) => (v === 1 ? 1 : 0)) : holes, w, h, grow);
-  if (near) for (let i = 0; i < w * h; i++) if (holes[i] === 2) mask[i] = 0;
+  const grown = growMask(near ? Array.from(holes, (v) => (v === 1 ? 1 : 0)) : holes, w, h, grow + PAINT_CLOSE);
+  // (closing: grown by PAINT_CLOSE more, then shrunk by it again)
+  const outside = growMask(Uint8Array.from(grown, (v) => (v ? 0 : 1)), w, h, PAINT_CLOSE);
+  const mask = Uint8Array.from(outside, (v) => (v ? 0 : 1));
+  if (!near) return mask;
+  const seen = new Uint8Array(n);
+  const stack = [];
+  const part = [];
+  for (let i = 0; i < n; i++) {
+    if (holes[i] !== 2 || seen[i]) continue;
+    // (each piece of the near object: kept unless it is a splinter inside the painted area)
+    part.length = 0;
+    let inside = true;
+    seen[i] = 1;
+    stack.push(i);
+    while (stack.length) {
+      const j = stack.pop();
+      part.push(j);
+      if (!mask[j]) inside = false;
+      const x = j % w;
+      for (const k of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j >= w ? j - w : -1, j + w < n ? j + w : -1]) {
+        if (k >= 0 && !seen[k] && holes[k] === 2) {
+          seen[k] = 1;
+          stack.push(k);
+        }
+      }
+    }
+    if (!inside) for (const j of part) mask[j] = 0;
+  }
   return mask;
 }
 
@@ -554,9 +584,12 @@ export async function fillReduced(rgba, holes, w, h, grow, fill) {
   const s = Math.sqrt(MIGAN_MAX / (w * h));
   const sw = Math.max(1, Math.floor(w * s));
   const sh = Math.max(1, Math.floor(h * s));
-  // (each small pixel: the average of the seen pixels it covers; unseen when any pixel it covers is)
+  // (each small pixel: the average of the seen pixels it covers; unseen (1) when any pixel it covers is; a near object beside an area (2, hideNearSide) when it covers
+  // one and nothing unseen, so the model still leaves it out)
   const sum = new Float64Array(sw * sh * 3);
   const count = new Uint32Array(sw * sh);
+  const nearSum = new Float64Array(sw * sh * 3);
+  const nearCount = new Uint32Array(sw * sh);
   const small = new Uint8ClampedArray(sw * sh * 4);
   const smallHoles = new Uint8Array(sw * sh);
   for (let y = 0; y < h; y++) {
@@ -565,21 +598,27 @@ export async function fillReduced(rgba, holes, w, h, grow, fill) {
       const sx = Math.min(sw - 1, Math.floor((x * sw) / w));
       const j = sy * sw + sx;
       const i = y * w + x;
-      if (holes[i]) {
+      const v = holes[i];
+      if (v === 1) {
         smallHoles[j] = 1;
         continue;
       }
-      sum[3 * j] += rgba[4 * i];
-      sum[3 * j + 1] += rgba[4 * i + 1];
-      sum[3 * j + 2] += rgba[4 * i + 2];
-      count[j]++;
+      const s = v === 2 ? nearSum : sum;
+      s[3 * j] += rgba[4 * i];
+      s[3 * j + 1] += rgba[4 * i + 1];
+      s[3 * j + 2] += rgba[4 * i + 2];
+      if (v === 2) nearCount[j]++;
+      else count[j]++;
     }
   }
   for (let j = 0; j < sw * sh; j++) {
-    const n = count[j] || 1;
-    small[4 * j] = sum[3 * j] / n;
-    small[4 * j + 1] = sum[3 * j + 1] / n;
-    small[4 * j + 2] = sum[3 * j + 2] / n;
+    if (nearCount[j] && smallHoles[j] !== 1) smallHoles[j] = 2;
+    const near = !count[j] && nearCount[j];
+    const s = near ? nearSum : sum;
+    const n = (near ? nearCount[j] : count[j]) || 1;
+    small[4 * j] = s[3 * j] / n;
+    small[4 * j + 1] = s[3 * j + 1] / n;
+    small[4 * j + 2] = s[3 * j + 2] / n;
     small[4 * j + 3] = 255;
   }
   const filled = (await fill(new ImageData(small, sw, sh), smallHoles)).data;
@@ -631,7 +670,7 @@ export async function fillPicture(img, holes, { grow = 2, model = null, noMirror
     const subHoles = new Uint8Array(pw * ph);
     for (let y = 0; y < ph; y++) {
       sub.set(data.data.subarray(((py + y) * w + px) * 4, ((py + y) * w + px + pw) * 4), y * pw * 4);
-      for (let x = 0; x < pw; x++) subHoles[y * pw + x] = holes[(py + y) * w + px + x] ? 1 : 0;
+      for (let x = 0; x < pw; x++) subHoles[y * pw + x] = holes[(py + y) * w + px + x];
     }
     if (!hasHoles(subHoles)) return data;
     const filled = await fillPicture(new ImageData(sub, pw, ph), subHoles, { grow, model, noMirror, quick, cancelled, info });

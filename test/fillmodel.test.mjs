@@ -134,13 +134,13 @@ test('depth-aware filling: the near object beside an area is hidden from the mod
 // Save Image at 16 bits with Fill with model: only the pixels the model paints change (made 16-bit from its 8-bit colors); the rest keeps every level.
 test('fillBits16 changes only the painted pixels and keeps 16-bit levels elsewhere', async () => {
   const { fillBits16, paintedArea } = await import('../app/js/core/fillmodel.js');
-  const w = 8;
+  const w = 24;
   const h = 6;
   const rgb = new Uint16Array(w * h * 3);
   for (let i = 0; i < rgb.length; i++) rgb[i] = 1000 + i * 7; // levels an 8-bit picture cannot hold
   const holes = new Uint8Array(w * h);
   holes[2 * w + 4] = 1; // one pixel no view saw
-  holes[2 * w + 6] = 2; // a near object beside it, kept as it is
+  for (let y = 0; y < h; y++) for (let x = 6; x < 16; x++) holes[y * w + x] = 2; // a near object beside it, kept as it is
   let seen = null;
   const fill = async (img, mask) => {
     seen = { w: img.width, h: img.height, first: img.data[0], alpha: img.data[3], mask };
@@ -155,6 +155,11 @@ test('fillBits16 changes only the painted pixels and keeps 16-bit levels elsewhe
   assert.equal(seen.alpha, 255);
   const painted = paintedArea(holes, w, h, 2);
   assert.equal(painted[2 * w + 6], 0, 'the near object is not painted');
+  // (a splinter of it, a pixel inside the painted area, is painted over)
+  const splinter = Uint8Array.from(holes);
+  splinter[3 * w + 3] = 2;
+  splinter[3 * w + 4] = 1;
+  assert.equal(paintedArea(splinter, w, h, 2)[3 * w + 3], 1);
   assert.equal(painted[2 * w + 4], 1);
   for (let i = 0; i < w * h; i++) {
     if (painted[i]) assert.equal(out[3 * i], 200 * 257);
