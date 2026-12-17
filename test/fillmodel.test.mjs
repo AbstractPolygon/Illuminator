@@ -3,7 +3,7 @@
 // comes back the same size with the area painted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL, FILL_MODELS, LAMA_MODEL, lamaCrops, lamaInputs, fillWithLama, hideNearSide, borderPads, mirrorPad, cropPad, MIRROR_MIN, MIGAN_MAX, FILL_TILE, FILL_CONTEXT, fillInParts } from '../app/js/core/fillmodel.js';
+import { growMask, fillInputs, fillOutput, hasHoles, FILL_MODEL, FILL_MODELS, LAMA_MODEL, lamaCrops, lamaInputs, fillWithLama, hideNearSide, borderPads, mirrorPad, cropPad, MIRROR_MIN, MIGAN_MAX, FILL_TILE, FILL_CONTEXT, fillInParts, fillReduced, FillCancelled, isFillCancelled } from '../app/js/core/fillmodel.js';
 
 test('the fill model is pinned to one revision, with its size and hash', () => {
   assert.match(FILL_MODEL.url, /^https:\/\/huggingface\.co\/andraniksargsyan\/migan\/resolve\/[0-9a-f]{40}\/migan_pipeline_v2\.onnx$/);
@@ -226,4 +226,55 @@ test('MI-GAN on a large picture: filled a tile at a time with the picture around
   assert.deepEqual(at(w - 20, FILL_TILE), [255, 0, 0]);
   assert.deepEqual(at(w - 100, 900), [128, 128, 128]);
   assert.deepEqual(at(10, 10), [128, 128, 128]);
+});
+
+test('MI-GAN on a large picture, quick (the live picture, the preview frames): one run on a picture made to fit, only the painted pixels change', async () => {
+  if (typeof globalThis.ImageData === 'undefined') {
+    globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
+  }
+  // A 200% Resolution ILLUM picture with a strip unseen on the left: one model run, on a picture no larger than MIGAN_MAX, the strip painted red, the rest as it was.
+  const w = 4044;
+  const h = 2808;
+  const rgba = new Uint8ClampedArray(w * h * 4).fill(128);
+  const holes = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < 200; x++) holes[y * w + x] = 1;
+  // (the unseen strip holds garbage, which must not leak into the small picture's colors)
+  for (let y = 0; y < h; y++) for (let x = 0; x < 200; x++) rgba.set([0, 255, 0, 255], 4 * (y * w + x));
+  const runs = [];
+  const out = await fillReduced(rgba, holes, w, h, 2, async (img, ph) => {
+    runs.push([img.width, img.height]);
+    const d = new Uint8ClampedArray(img.data);
+    for (let i = 0; i < ph.length; i++) {
+      if (ph[i]) d.set([255, 0, 0, 255], 4 * i);
+      else assert.deepEqual([...d.subarray(4 * i, 4 * i + 3)], [128, 128, 128]);
+    }
+    return new ImageData(d, img.width, img.height);
+  });
+  assert.equal(runs.length, 1);
+  assert.ok(runs[0][0] * runs[0][1] <= MIGAN_MAX);
+  const at = (x, y) => [...out.subarray(4 * (y * w + x), 4 * (y * w + x) + 3)];
+  assert.deepEqual(at(50, 1400), [255, 0, 0]);
+  assert.deepEqual(at(10, 10), [255, 0, 0]);
+  assert.deepEqual(at(400, 1400), [128, 128, 128]);
+  assert.deepEqual(at(w - 1, h - 1), [128, 128, 128]);
+});
+
+test('a fill a tile at a time stops between tiles once it is no longer wanted', async () => {
+  if (typeof globalThis.ImageData === 'undefined') {
+    globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
+  }
+  const w = 2600;
+  const h = 1800;
+  const rgba = new Uint8ClampedArray(w * h * 4).fill(128);
+  const holes = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = w - 40; x < w; x++) holes[y * w + x] = 1;
+  let runs = 0;
+  let stop = false;
+  const fill = async (img) => {
+    runs++;
+    if (runs === 1) stop = true; // (Play pressed while the first tile was painted)
+    return img;
+  };
+  await assert.rejects(fillInParts(rgba, holes, w, h, 2, fill, () => stop), (err) => isFillCancelled(err) && err instanceof FillCancelled);
+  assert.equal(runs, 1);
 });

@@ -12,7 +12,7 @@ import { initColorMixer } from './ui/colormixer.js';
 import { initHistogramEditing } from './ui/histedit.js';
 import { initScriptingApi } from './ui/api.js';
 import { tiltPreset } from './core/tiltpresets.js';
-import { fillPicture, hasHoles } from './core/fillmodel.js';
+import { fillPicture, hasHoles, isFillCancelled } from './core/fillmodel.js';
 import { initMarks } from './ui/marks.js';
 import { initLooks } from './ui/looks.js';
 import { initQueue } from './ui/queue.js';
@@ -1075,8 +1075,9 @@ function sharpWanted() {
 // is made again with the parts no view saw marked, and the fill model paints them (core/fillmodel.js); while the picture is dragged or anything changes, the quick
 // stretch fill shows and a fill under way is dropped. Not while frames play or a still, the depth map or 3D is shown.
 const FILL_DELAY = 800;
-// (`running`: the fill under way; `shown`: the picture on show it last finished: filled, or found to need nothing)
-const viewFill = { timer: 0, token: 0, running: null, shown: null };
+// (`running`: the fill under way; `shown`: the picture on show it last finished: filled, or found to need nothing; `quick`: that fill was the quick one, made smaller,
+// which Render and Save Image make again at full detail)
+const viewFill = { timer: 0, token: 0, running: null, shown: null, quick: false };
 // (a raw photo's viewpoint past the lens's opening, or any move of a photo with a depth that is moved by it, a camera raw or picture or a set of views: there is something
 // no view saw. A Light L16 photo fills what its reference camera did not see from its other cameras, ui/l16zoom.js, and keeps that on the live picture)
 function pastOpening() {
@@ -1095,14 +1096,16 @@ function scheduleFill() {
   clearTimeout(viewFill.timer);
   viewFill.timer = fillWanted() ? setTimeout(runFill, FILL_DELAY) : 0;
 }
-async function runFill() {
+// `full`: at full detail (Render, Save Image); otherwise the quick fill for the screen (core/fillmodel.js fillReduced), which a 150% or 200% Resolution picture needs to
+// be ready in moments rather than tens of seconds.
+async function runFill(full = false) {
   viewFill.timer = 0;
   if (!fillWanted()) return false;
   if (state.view.busy || state.view.pending || !seekSettled()) {
     viewFill.timer = setTimeout(runFill, FILL_DELAY);
     return false;
   }
-  const run = fillShown();
+  const run = fillShown(full === true);
   viewFill.running = run;
   try {
     return await run;
@@ -1117,12 +1120,12 @@ async function fillBeforeRender() {
   // (the picture for the viewpoint the person stopped at first)
   for (let waited = 0; (state.view.busy || state.view.pending || !seekSettled()) && waited < 60000; waited += 100) await new Promise((r) => setTimeout(r, 100));
   if (viewFill.running) await viewFill.running.catch(() => {});
-  if (!fillWanted() || (viewFill.shown && state.lastImage === viewFill.shown)) return false;
+  if (!fillWanted() || (viewFill.shown && state.lastImage === viewFill.shown && !viewFill.quick)) return false;
   clearTimeout(viewFill.timer);
   viewFill.timer = 0;
-  return runFill();
+  return runFill(true);
 }
-async function fillShown() {
+async function fillShown(full = false) {
   const token = ++viewFill.token;
   const before = state.lastImage;
   const gen = openSeq.current();
@@ -1134,20 +1137,26 @@ async function fillShown() {
     if (!current() || !msg || !(msg.pixels || msg.bitmap)) return false;
     if (!hasHoles(msg.holes)) {
       // (nothing unseen: the picture on show needs no fill)
-      if (state.lastImage === before) viewFill.shown = before;
+      if (state.lastImage === before) {
+        viewFill.shown = before;
+        viewFill.quick = false;
+      }
       return false;
     }
     $('frame-label').textContent = tr('filling_with_ai');
     const img = toImageData(msg);
-    const filled = await fillPicture(img, msg.holes);
+    // (stopped between model runs once the picture is no longer wanted: Play, Stop, a drag or another change)
+    const info = {};
+    const filled = await fillPicture(img, msg.holes, { quick: !full, cancelled: () => !current(), info });
     if (!(img instanceof ImageData) && img.close) img.close();
     if (!current()) return false;
     draw(filled, gen, { view });
     viewFill.shown = filled;
+    viewFill.quick = !!info.reduced;
     return true;
   } catch (err) {
     // (the quick picture stays)
-    console.warn('Fill with model failed', err);
+    if (!isFillCancelled(err)) console.warn('Fill with model failed', err);
     return false;
   } finally {
     if (token === viewFill.token && $('frame-label').textContent === tr('filling_with_ai')) $('frame-label').textContent = '';

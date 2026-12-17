@@ -1,7 +1,7 @@
 // animation: moved out of main.js. initAnimation() runs where the section used to, with what it uses from the rest of the page.
 import { valueAt, frameCount } from '../core/keyframes.js';
 import { toImageData } from '../engine.js';
-import { fillPicture, hasHoles } from '../core/fillmodel.js';
+import { fillPicture, hasHoles, isFillCancelled } from '../core/fillmodel.js';
 import { tr } from '../i18n.js';
 import { videoFrame } from '../core/video-format.js';
 import { setHook } from '../core/debugflags.js';
@@ -222,12 +222,14 @@ export function initAnimation({ shownSize = (w, h) => [w, h], cameraParams, $, k
       if (hasHoles(msg.holes)) {
         try {
           $('frame-label').textContent = tr('filling_with_ai');
-          const filled = await fillPicture(msg.bitmap || toImageData(msg), msg.holes);
+          // (the preview's frames are for the screen: the quick fill, made smaller on a 150% or 200% Resolution frame; Export video's frames at full detail. Stopped
+          // between model runs once these frames are no longer wanted)
+          const filled = await fillPicture(msg.bitmap || toImageData(msg), msg.holes, { quick: !full, cancelled: () => state.animKey !== key });
           if (msg.bitmap && msg.bitmap.close) msg.bitmap.close();
           msg = { index: msg.index, bitmap: await createImageBitmap(filled) };
         } catch (err) {
           // (the frame keeps the quick fill)
-          console.warn('Fill with model failed on a frame', err);
+          if (!isFillCancelled(err)) console.warn('Fill with model failed on a frame', err);
         }
         if (state.animKey !== key) return;
       }

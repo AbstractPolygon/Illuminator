@@ -487,8 +487,18 @@ export const MIGAN_MAX = 2048 * 2048;
 export const FILL_TILE = 768;
 export const FILL_CONTEXT = 128;
 
+// What a fill stopped part way throws (`cancelled` said so between tiles): the picture it was for is no longer wanted.
+export class FillCancelled extends Error {
+  constructor() {
+    super('fill cancelled');
+    this.name = 'FillCancelled';
+  }
+}
+export const isFillCancelled = (err) => err instanceof FillCancelled;
+
 // A picture larger than MIGAN_MAX filled a tile at a time (`fill(imageData, holes)`: the fill of one tile and the picture around it). Only the painted pixels change.
-export async function fillInParts(rgba, holes, w, h, grow, fill) {
+// `cancelled()`, checked before each tile, stops it (FillCancelled).
+export async function fillInParts(rgba, holes, w, h, grow, fill, cancelled = null) {
   const out = new Uint8ClampedArray(rgba);
   // (what is still to fill: a later tile sees the earlier ones filled, and the unfilled area around it marked, not taken as the picture)
   const left = Uint8Array.from(holes);
@@ -499,6 +509,7 @@ export async function fillInParts(rgba, holes, w, h, grow, fill) {
       let any = false;
       for (let y = ty; y < ty + th && !any; y++) for (let x = tx; x < tx + tw && !any; x++) any = left[y * w + x] !== 0;
       if (!any) continue;
+      if (cancelled && cancelled()) throw new FillCancelled();
       const x0 = Math.max(0, tx - FILL_CONTEXT);
       const y0 = Math.max(0, ty - FILL_CONTEXT);
       const pw = Math.min(w, tx + tw + FILL_CONTEXT) - x0;
@@ -524,7 +535,72 @@ export async function fillInParts(rgba, holes, w, h, grow, fill) {
   return out;
 }
 
-export async function fillPicture(img, holes, { grow = 2, model = null, noMirror = false } = {}) {
+// A picture larger than MIGAN_MAX filled quickly (`quick`): made smaller to fit MIGAN_MAX, filled in one run, and the painted pixels enlarged back into the picture. A tile at a
+// time at full detail (fillInParts) takes a model run per tile, about ten times as long on a 150% or 200% Resolution picture; that is for what is saved (Render, Save Image,
+// Export video), while the live picture after a change and the preview's frames, which are seen on the screen, use this. `fill(small, smallHoles)` fills the smaller picture
+// (still quick: the picture mirrored outward at its edges, borderPads, can be larger again, and is then made smaller once more rather than filled in tiles).
+export async function fillReduced(rgba, holes, w, h, grow, fill) {
+  const s = Math.sqrt(MIGAN_MAX / (w * h));
+  const sw = Math.max(1, Math.floor(w * s));
+  const sh = Math.max(1, Math.floor(h * s));
+  // (each small pixel: the average of the seen pixels it covers; unseen when any pixel it covers is)
+  const sum = new Float64Array(sw * sh * 3);
+  const count = new Uint32Array(sw * sh);
+  const small = new Uint8ClampedArray(sw * sh * 4);
+  const smallHoles = new Uint8Array(sw * sh);
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(sh - 1, Math.floor((y * sh) / h));
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(sw - 1, Math.floor((x * sw) / w));
+      const j = sy * sw + sx;
+      const i = y * w + x;
+      if (holes[i]) {
+        smallHoles[j] = 1;
+        continue;
+      }
+      sum[3 * j] += rgba[4 * i];
+      sum[3 * j + 1] += rgba[4 * i + 1];
+      sum[3 * j + 2] += rgba[4 * i + 2];
+      count[j]++;
+    }
+  }
+  for (let j = 0; j < sw * sh; j++) {
+    const n = count[j] || 1;
+    small[4 * j] = sum[3 * j] / n;
+    small[4 * j + 1] = sum[3 * j + 1] / n;
+    small[4 * j + 2] = sum[3 * j + 2] / n;
+    small[4 * j + 3] = 255;
+  }
+  const filled = (await fill(new ImageData(small, sw, sh), smallHoles)).data;
+  // (the painted pixels from the filled small picture, enlarged smoothly; the rest as it was)
+  const painted = paintedArea(holes, w, h, grow);
+  const out = new Uint8ClampedArray(rgba);
+  for (let y = 0; y < h; y++) {
+    const fy = Math.min(sh - 1, Math.max(0, ((y + 0.5) * sh) / h - 0.5));
+    const y0 = Math.floor(fy);
+    const y1 = Math.min(sh - 1, y0 + 1);
+    const ay = fy - y0;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!painted[i]) continue;
+      const fx = Math.min(sw - 1, Math.max(0, ((x + 0.5) * sw) / w - 0.5));
+      const x0 = Math.floor(fx);
+      const x1 = Math.min(sw - 1, x0 + 1);
+      const ax = fx - x0;
+      for (let c = 0; c < 3; c++) {
+        const top = filled[4 * (y0 * sw + x0) + c] * (1 - ax) + filled[4 * (y0 * sw + x1) + c] * ax;
+        const bottom = filled[4 * (y1 * sw + x0) + c] * (1 - ax) + filled[4 * (y1 * sw + x1) + c] * ax;
+        out[4 * i + c] = top * (1 - ay) + bottom * ay;
+      }
+      out[4 * i + 3] = 255;
+    }
+  }
+  return out;
+}
+
+// `quick`: a picture larger than MIGAN_MAX is filled made smaller (fillReduced), for what is seen on the screen; otherwise a tile at a time at full detail. `cancelled()`: checked
+// between model runs, stops the fill (FillCancelled) when the picture is no longer wanted (Play, Stop, another change). `info.reduced` is set when it was made smaller.
+export async function fillPicture(img, holes, { grow = 2, model = null, noMirror = false, quick = false, cancelled = null, info = null } = {}) {
   const w = img.width;
   const h = img.height;
   let data;
@@ -536,19 +612,25 @@ export async function fillPicture(img, holes, { grow = 2, model = null, noMirror
     data = g.getImageData(0, 0, w, h);
   }
   if (!hasHoles(holes) || holes.length !== w * h) return data;
+  if (cancelled && cancelled()) throw new FillCancelled();
   const use = model || (await activeFillModel()) || FILL_MODEL;
+  if (quick && use.kind !== 'lama' && w * h > MIGAN_MAX) {
+    const holeArr = holes instanceof Uint8Array ? holes : Uint8Array.from(holes);
+    if (info) info.reduced = true;
+    return new ImageData(await fillReduced(data.data, holeArr, w, h, grow, (part, ph) => fillPicture(part, ph, { grow, model: use, noMirror, quick: true, cancelled })), w, h);
+  }
   if (use.kind !== 'lama' && !noMirror) {
     // (MI-GAN, an area at the picture's edge: filled in the picture mirrored outward, borderPads; LaMa's crops already do well there)
     const pads = borderPads(holes, w, h);
     if (pads.left + pads.right + pads.top + pads.bottom) {
       const big = mirrorPad(data.data, holes, w, h, pads);
-      const filled = await fillPicture(new ImageData(big.rgba, big.w, big.h), big.holes, { grow, model: use, noMirror: true });
+      const filled = await fillPicture(new ImageData(big.rgba, big.w, big.h), big.holes, { grow, model: use, noMirror: true, quick, cancelled, info });
       return new ImageData(cropPad(filled.data, big.w, w, h, pads), w, h);
     }
   }
   if (use.kind !== 'lama' && w * h > MIGAN_MAX) {
     const holeArr = holes instanceof Uint8Array ? holes : Uint8Array.from(holes);
-    return new ImageData(await fillInParts(data.data, holeArr, w, h, grow, (part, ph) => fillPicture(part, ph, { grow, model: use, noMirror: true })), w, h);
+    return new ImageData(await fillInParts(data.data, holeArr, w, h, grow, (part, ph) => fillPicture(part, ph, { grow, model: use, noMirror: true, cancelled }), cancelled), w, h);
   }
   const mask = paintedArea(holes, w, h, grow);
   const hide = hideNearSide(data.data, mask, holes, w, h);
