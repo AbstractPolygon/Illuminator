@@ -3349,6 +3349,17 @@ $('lens-centres').onchange = () => {
   setFullRes(false);
 };
 $('still-scale').addEventListener('change', showPhotoSizes);
+// (Edge fade, Fill with model's: a preference kept in this browser, core/fillmodel.js fillFade; the picture on show and the preview's frames filled again with it)
+$('fill-fade').oninput = () => showSliderValue($('fill-fade'));
+$('fill-fade').onchange = () => {
+  showSliderValue($('fill-fade'));
+  try {
+    localStorage.setItem('illuminator.fillFade', String(+$('fill-fade').value));
+  } catch {}
+  if (state.frameFillRects && state.frameFillRects.some((r) => r !== undefined)) invalidateAnimation();
+  viewFill.shown = null;
+  if (state.info && showsCamera() && $('view-fill').checked) scheduleFill();
+};
 // (Fill with model turned on: the picture is filled once things are still; turned off: the quick picture again)
 $('view-fill').addEventListener('change', () => {
   if (!state.info || !showsCamera()) return;
@@ -3949,7 +3960,7 @@ function showSliderValue(input) {
   else if (input.id === 'view-reach' || input.id === 'lent-depth') out.textContent = `${v}%`;
   else if (input.id === 'highlights') out.textContent = `${+(v * 100).toFixed(Math.max(0, decimals - 2))}%`;
   else if (input.id === 'video-quality') out.textContent = tr('v_mbit_s', { v });
-  else if (['photo-quality', 'bokeh-blades', 'stereo-baseline', 'upscale-sharpen', 'upscale-strength', 'upscale-lobes', 'upscale-denoise', 'upscale-grain', 'depth-model-smooth', 'depth-model-curve', 'lattice-strength', 'lattice-detect'].includes(input.id)) out.textContent = `${v}`;
+  else if (['photo-quality', 'bokeh-blades', 'stereo-baseline', 'upscale-sharpen', 'upscale-strength', 'fill-fade', 'upscale-lobes', 'upscale-denoise', 'upscale-grain', 'depth-model-smooth', 'depth-model-curve', 'lattice-strength', 'lattice-detect'].includes(input.id)) out.textContent = `${v}`;
   else if (input.id === 'mx-strength' || input.id === 'lut-amount') out.textContent = `${v}%`;
   else if (input.id === 'mx-exposure') out.textContent = tr('sign_value_ev', { sign, value: Math.abs(v / 100).toFixed(2) });
   else if (input.id === 'md-near' || input.id === 'md-far') out.textContent = `${sign}${Math.abs(v / 100).toFixed(2)}`;

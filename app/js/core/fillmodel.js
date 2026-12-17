@@ -209,6 +209,90 @@ export function fillOutput(rgba, result, holes, w, h) {
   return out;
 }
 
+// The edge of a filled area faded into the picture around it (Fill with model's Edge fade): where the painted area meets the picture around it (`original`: there the
+// background, and on a near object's side, 2, the background colors the model was shown in its place, hideNearSide), the model's colors are shifted to those (each side's median over a few pixels, so texture and stray hairs do not streak it), and the shift fades out
+// over `width` pixels into the area (a difference over MAX_SHIFT levels is another object there and is left out), so the fill meets the picture without a visible seam or a lighter or darker band; deeper in, the model's colors stay as they are.
+// `filled`, `original`: RGBA; `painted`: the painted pixels (paintedArea). Returns `filled`, changed in place.
+export function fadeEdges(filled, original, painted, holes, w, h, width) {
+  const W = Math.round(width);
+  if (!(W >= 1)) return filled;
+  const n = w * h;
+  const R = 4;
+  const MAX_SHIFT = 24;
+  const median = (v) => v.sort((p, q) => p - q)[v.length >> 1];
+  const background = (j) => !painted[j] && holes[j] !== 1;
+  const dist = new Uint16Array(n).fill(65535);
+  const off = new Float32Array(3 * n);
+  let ring = [];
+  for (let i = 0; i < n; i++) {
+    if (!painted[i]) continue;
+    const x = i % w;
+    const y = (i - x) / w;
+    if (!((x > 0 && background(i - 1)) || (x < w - 1 && background(i + 1)) || (y > 0 && background(i - w)) || (y < h - 1 && background(i + w)))) continue;
+    // (each side's median color in a small window around the edge pixel: a hair or a speck on either side does not pull it)
+    const a = [[], [], []];
+    const b = [[], [], []];
+    for (let yy = Math.max(0, y - R); yy <= Math.min(h - 1, y + R); yy++) {
+      for (let xx = Math.max(0, x - R); xx <= Math.min(w - 1, x + R); xx++) {
+        const j = yy * w + xx;
+        if (background(j)) for (let c = 0; c < 3; c++) a[c].push(original[4 * j + c]);
+        else if (painted[j]) for (let c = 0; c < 3; c++) b[c].push(filled[4 * j + c]);
+      }
+    }
+    if (a[0].length < 3 || b[0].length < 3) continue;
+    // (a large difference is another object at the edge, a hair or a speck, not a tone mismatch: left out)
+    const d = [0, 1, 2].map((c) => median(a[c]) - median(b[c]));
+    if (d.some((v) => Math.abs(v) > MAX_SHIFT)) continue;
+    for (let c = 0; c < 3; c++) off[3 * i + c] = d[c];
+    dist[i] = 0;
+    ring.push(i);
+  }
+  if (!ring.length) return filled;
+  // (inward, one ring at a time: each pixel the average shift of the pixels of the ring before that reached it)
+  const sum = new Float32Array(3 * n);
+  const cnt = new Uint16Array(n);
+  for (let d = 1; d <= W && ring.length; d++) {
+    const next = [];
+    for (const i of ring) {
+      const x = i % w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i + w < n ? i + w : -1]) {
+        if (j < 0 || !painted[j] || dist[j] < d) continue;
+        if (dist[j] > d) {
+          dist[j] = d;
+          next.push(j);
+        }
+        for (let c = 0; c < 3; c++) sum[3 * j + c] += off[3 * i + c];
+        cnt[j]++;
+      }
+    }
+    for (const j of next) for (let c = 0; c < 3; c++) off[3 * j + c] = sum[3 * j + c] / cnt[j];
+    ring = next;
+  }
+  // (the shift smoothed along the edge a little, then added, fading from all of it at the edge to none at W)
+  const band = [];
+  for (let i = 0; i < n; i++) if (dist[i] <= W) band.push(i);
+  const tmp = new Float32Array(3 * n);
+  for (let pass = 0; pass < 4; pass++) {
+    for (const i of band) {
+      const x = i % w;
+      let k = 1;
+      const t = [off[3 * i], off[3 * i + 1], off[3 * i + 2]];
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i + w < n ? i + w : -1]) {
+        if (j < 0 || dist[j] > W) continue;
+        for (let c = 0; c < 3; c++) t[c] += off[3 * j + c];
+        k++;
+      }
+      for (let c = 0; c < 3; c++) tmp[3 * i + c] = t[c] / k;
+    }
+    for (const i of band) for (let c = 0; c < 3; c++) off[3 * i + c] = tmp[3 * i + c];
+  }
+  for (const i of band) {
+    const f = 0.5 * (1 + Math.cos((Math.PI * dist[i]) / (W + 1)));
+    for (let c = 0; c < 3; c++) filled[4 * i + c] = filled[4 * i + c] + off[3 * i + c] * f;
+  }
+  return filled;
+}
+
 // Whether a mask has anything to fill.
 export const hasHoles = (holes) => !!holes && holes.some((v) => v);
 
@@ -353,35 +437,44 @@ export async function fillWithLama(rgba, mask, w, h, run, write = mask) {
   return out;
 }
 
-// Depth-aware filling: the pixels a mask marks 2 (a near object beside an area it uncovered: core/viewextend.js markNearSide) are hidden from the model, so it paints the
-// area from the background around it. `fill`: the area to paint (1); the hidden pixels take the color of the nearest area pixel (the quick fill's background there), so
-// what the model blends in at the mask's edges is background too. Returns { rgba, mask (1 = fill or hidden) }, or null when nothing is hidden.
+// Depth-aware filling: the pixels a mask marks 2 (a near object beside an area it uncovered: core/viewextend.js markNearSide) are shown to the model as background, so it
+// paints the area from the background around it and not from the object's edge, which would smear into it. `fill`: the area to paint (1); the hidden pixels take the
+// color of the background across the area (the nearest seen pixel beside the area), and the model sees them so; one no background reaches stays under the mask.
+// Returns { rgba, mask (1 = to paint, or hidden under the mask) }, or null when nothing is marked 2.
 export function hideNearSide(rgba, fill, holes, w, h) {
   const n = w * h;
-  const mask = new Uint8Array(n);
-  const from = new Int32Array(n).fill(-1);
-  let ring = [];
+  const inside = new Uint8Array(n);
   let hidden = 0;
   for (let i = 0; i < n; i++) {
-    if (fill[i]) {
-      mask[i] = 1;
-      from[i] = i;
-      ring.push(i);
-    } else if (holes[i] === 2) {
-      mask[i] = 1;
+    if (fill[i]) inside[i] = 1;
+    else if (holes[i] === 2) {
+      inside[i] = 1;
       hidden++;
     }
   }
   if (!hidden) return null;
+  // (inward from the background around the area (seen pixels, not the near object) through the area and the hidden pixels, each taking the color of the background pixel
+  // that reached it first: across the area, the hidden near object takes the background's colors)
+  const from = new Int32Array(n).fill(-1);
+  let ring = [];
+  // (seeds: background pixels beside the area itself, not those beside the near object, which are more of the object)
+  for (let i = 0; i < n; i++) {
+    if (inside[i] || holes[i]) continue;
+    const x = i % w;
+    const y = (i - x) / w;
+    if ((x > 0 && fill[i - 1]) || (x < w - 1 && fill[i + 1]) || (y > 0 && fill[i - w]) || (y < h - 1 && fill[i + w])) {
+      from[i] = i;
+      ring.push(i);
+    }
+  }
   const out = new Uint8ClampedArray(rgba);
-  // (outward from the area through the hidden pixels, each taking the color of the area pixel that reached it first)
   while (ring.length) {
     const next = [];
     for (const i of ring) {
       const x = i % w;
       const y = (i - x) / w;
       for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
-        if (j < 0 || from[j] >= 0 || !mask[j]) continue;
+        if (j < 0 || from[j] >= 0 || !inside[j]) continue;
         from[j] = from[i];
         for (let c = 0; c < 3; c++) out[4 * j + c] = rgba[4 * from[i] + c];
         next.push(j);
@@ -389,6 +482,9 @@ export function hideNearSide(rgba, fill, holes, w, h) {
     }
     ring = next;
   }
+  // (the model sees the hidden pixels so colored as background, and fills only the area; a hidden pixel no background reached stays hidden under the mask)
+  const mask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) mask[i] = fill[i] || (holes[i] === 2 && from[i] < 0) ? 1 : 0;
   return { rgba: out, mask };
 }
 
@@ -651,7 +747,7 @@ export async function fillReduced(rgba, holes, w, h, grow, fill) {
 // `quick`: a picture larger than MIGAN_MAX is filled made smaller (fillReduced), for what is seen on the screen; otherwise a tile at a time at full detail. `cancelled()`: checked
 // between model runs, stops the fill (FillCancelled) when the picture is no longer wanted (Play, Stop, another change). `info.reduced` is set when it was made smaller.
 // `rect` ([x0, y0, x1, y1], fractions of the picture: the crop): only the part inside it, with FILL_CONTEXT pixels around it, is filled; the rest keeps the quick stretch fill.
-export async function fillPicture(img, holes, { grow = 2, model = null, noMirror = false, quick = false, cancelled = null, info = null, rect = null } = {}) {
+async function fillPlain(img, holes, { grow = 2, model = null, noMirror = false, quick = false, cancelled = null, info = null, rect = null } = {}) {
   const w = img.width;
   const h = img.height;
   let data;
@@ -673,7 +769,7 @@ export async function fillPicture(img, holes, { grow = 2, model = null, noMirror
       for (let x = 0; x < pw; x++) subHoles[y * pw + x] = holes[(py + y) * w + px + x];
     }
     if (!hasHoles(subHoles)) return data;
-    const filled = await fillPicture(new ImageData(sub, pw, ph), subHoles, { grow, model, noMirror, quick, cancelled, info });
+    const filled = await fillPlain(new ImageData(sub, pw, ph), subHoles, { grow, model, noMirror, quick, cancelled, info });
     const out = new Uint8ClampedArray(data.data);
     for (let y = 0; y < ph; y++) out.set(filled.data.subarray(y * pw * 4, (y + 1) * pw * 4), ((py + y) * w + px) * 4);
     return new ImageData(out, w, h);
@@ -683,20 +779,20 @@ export async function fillPicture(img, holes, { grow = 2, model = null, noMirror
   if (quick && use.kind !== 'lama' && w * h > MIGAN_MAX) {
     const holeArr = holes instanceof Uint8Array ? holes : Uint8Array.from(holes);
     if (info) info.reduced = true;
-    return new ImageData(await fillReduced(data.data, holeArr, w, h, grow, (part, ph) => fillPicture(part, ph, { grow, model: use, noMirror, quick: true, cancelled })), w, h);
+    return new ImageData(await fillReduced(data.data, holeArr, w, h, grow, (part, ph) => fillPlain(part, ph, { grow, model: use, noMirror, quick: true, cancelled })), w, h);
   }
   if (use.kind !== 'lama' && !noMirror) {
     // (MI-GAN, an area at the picture's edge: filled in the picture mirrored outward, borderPads; LaMa's crops already do well there)
     const pads = borderPads(holes, w, h);
     if (pads.left + pads.right + pads.top + pads.bottom) {
       const big = mirrorPad(data.data, holes, w, h, pads);
-      const filled = await fillPicture(new ImageData(big.rgba, big.w, big.h), big.holes, { grow, model: use, noMirror: true, quick, cancelled, info });
+      const filled = await fillPlain(new ImageData(big.rgba, big.w, big.h), big.holes, { grow, model: use, noMirror: true, quick, cancelled, info });
       return new ImageData(cropPad(filled.data, big.w, w, h, pads), w, h);
     }
   }
   if (use.kind !== 'lama' && w * h > MIGAN_MAX) {
     const holeArr = holes instanceof Uint8Array ? holes : Uint8Array.from(holes);
-    return new ImageData(await fillInParts(data.data, holeArr, w, h, grow, (part, ph) => fillPicture(part, ph, { grow, model: use, noMirror: true, cancelled }), cancelled), w, h);
+    return new ImageData(await fillInParts(data.data, holeArr, w, h, grow, (part, ph) => fillPlain(part, ph, { grow, model: use, noMirror: true, cancelled }), cancelled), w, h);
   }
   const mask = paintedArea(holes, w, h, grow);
   const hide = hideNearSide(data.data, mask, holes, w, h);
@@ -720,4 +816,38 @@ export async function fillPicture(img, holes, { grow = 2, model = null, noMirror
   const result = r[s.outputNames[0]];
   if (!result || result.dims[2] !== h || result.dims[3] !== w) throw new Error(tr('the_fill_model_returned_a_picture'));
   return new ImageData(fillOutput(data.data, result.data, mask, w, h), w, h);
+}
+
+// Edge fade (Camera > Perspective > Edge fade, kept in this browser): how wide the fade at a filled area's edge is (fadeEdges), in pixels per 1000 pixels of the picture's
+// longer side, so it looks the same at every Resolution. Read where it is used: the page and the Render Queue's frame keep it in localStorage, a worker has none.
+export const FILL_FADE_DEFAULT = 0;
+export function fillFade() {
+  try {
+    const v = globalThis.localStorage && localStorage.getItem('illuminator.fillFade');
+    return v != null && v !== '' && Number.isFinite(+v) ? Math.max(0, +v) : FILL_FADE_DEFAULT;
+  } catch {
+    return FILL_FADE_DEFAULT;
+  }
+}
+
+// The picture with what no view saw painted by the fill model (fillPlain), its edges faded into the picture around them (`fade`, as fillFade: Edge fade by default).
+export async function fillPicture(img, holes, opts = {}) {
+  const fade = opts.fade ?? fillFade();
+  if (!(fade > 0) || !hasHoles(holes) || holes.length !== img.width * img.height) return fillPlain(img, holes, opts);
+  const w = img.width;
+  const h = img.height;
+  let data = img;
+  if (!(typeof ImageData !== 'undefined' && img instanceof ImageData)) {
+    const c = new OffscreenCanvas(w, h);
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    data = g.getImageData(0, 0, w, h);
+  }
+  const filled = await fillPlain(data, holes, opts);
+  if (filled === data) return filled;
+  const painted = paintedArea(holes, w, h, opts.grow ?? 2);
+  // (on the near object's side, the background the model was shown there, hideNearSide, is what the edge fades to)
+  const hide = hideNearSide(data.data, painted, holes, w, h);
+  fadeEdges(filled.data, hide ? hide.rgba : data.data, painted, holes, w, h, Math.max(1, (fade * Math.max(w, h)) / 1000));
+  return filled;
 }

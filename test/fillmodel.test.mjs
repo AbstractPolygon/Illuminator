@@ -112,23 +112,26 @@ test('LaMa inputs and output: the crop scaled to 512, the area black and marked 
   assert.deepEqual([...out.slice(4 * (10 * w + 10), 4 * (10 * w + 10) + 4)], [10, 100, 200, 255]);
 });
 
-test('depth-aware filling: the near object beside an area is hidden from the model, colored as the area next to it, and kept as it is', async () => {
-  // One row: background (10) | near object (200, marked 2) | area to fill (50, the quick fill's background)
-  const w = 9;
+test('depth-aware filling: the near object beside an area is shown to the model as the background across the area, and kept as it is', async () => {
+  // One row: more of the object (10) | near object (200, marked 2) | area to fill (50, the quick fill) | background (30)
+  const w = 10;
   const h = 1;
-  const holes = Uint8Array.from([0, 0, 0, 2, 2, 2, 1, 1, 1]);
+  const holes = Uint8Array.from([0, 0, 0, 2, 2, 2, 1, 1, 1, 0]);
   const fill = Uint8Array.from(holes, (v) => (v === 1 ? 1 : 0));
   const rgba = new Uint8ClampedArray(4 * w);
-  for (let x = 0; x < w; x++) rgba.set([x < 3 ? 10 : x < 6 ? 200 : 50, 0, 0, 255], 4 * x);
+  for (let x = 0; x < w; x++) rgba.set([x < 3 ? 10 : x < 6 ? 200 : x < 9 ? 50 : 30, 0, 0, 255], 4 * x);
   const hide = hideNearSide(rgba, fill, holes, w, h);
-  assert.deepEqual(Array.from(hide.mask), [0, 0, 0, 1, 1, 1, 1, 1, 1]);
-  assert.deepEqual([3, 4, 5].map((x) => hide.rgba[4 * x]), [50, 50, 50], 'the object takes the area\'s color, so none of it reaches the model');
+  assert.deepEqual(Array.from(hide.mask), [0, 0, 0, 0, 0, 0, 1, 1, 1, 0], 'only the area is painted; the object is seen, as background');
+  assert.deepEqual([3, 4, 5].map((x) => hide.rgba[4 * x]), [30, 30, 30], 'the object takes the color of the background across the area, not of more of itself');
   assert.equal(hide.rgba[0], 10);
+  // (an object no background reaches across an area stays hidden under the mask)
+  const edge = Uint8Array.from([0, 0, 0, 2, 2, 2, 1, 1, 1, 1]);
+  assert.deepEqual(Array.from(hideNearSide(rgba, Uint8Array.from(edge, (v) => (v === 1 ? 1 : 0)), edge, w, h).mask), [0, 0, 0, 1, 1, 1, 1, 1, 1, 1]);
   // Without anything marked 2 there is nothing to hide.
   assert.equal(hideNearSide(rgba, fill, fill, w, h), null);
-  // LaMa writes back only the area: the hidden object is not painted over.
+  // LaMa writes back only the area: the object is not painted over.
   const out = await fillWithLama(hide.rgba, hide.mask, w, h, async () => new Float32Array(3 * 512 * 512).fill(99), fill);
-  assert.deepEqual(Array.from({ length: w }, (_, x) => out[4 * x]), [10, 10, 10, 50, 50, 50, 99, 99, 99]);
+  assert.deepEqual(Array.from({ length: w }, (_, x) => out[4 * x]), [10, 10, 10, 30, 30, 30, 99, 99, 99, 30]);
 });
 
 // Save Image at 16 bits with Fill with model: only the pixels the model paints change (made 16-bit from its 8-bit colors); the rest keeps every level.
@@ -282,6 +285,37 @@ test('a fill a tile at a time stops between tiles once it is no longer wanted', 
   };
   await assert.rejects(fillInParts(rgba, holes, w, h, 2, fill, () => stop), (err) => isFillCancelled(err) && err instanceof FillCancelled);
   assert.equal(runs, 1);
+});
+
+// Edge fade: the painted area's colors meet the background at its edge and fade back to the model's over the width; the near object's side is left as it is.
+test('edge fade: the fill meets the background at its edge, fading to the model\'s colors inside', async () => {
+  const { fadeEdges } = await import('../app/js/core/fillmodel.js');
+  const w = 60;
+  const h = 20;
+  const n = w * h;
+  const original = new Uint8ClampedArray(4 * n);
+  const filled = new Uint8ClampedArray(4 * n);
+  const painted = new Uint8Array(n);
+  const holes = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = i % w;
+    painted[i] = x >= 10 && x < 40 ? 1 : 0;
+    holes[i] = painted[i] ? 1 : 0;
+    for (let c = 0; c < 3; c++) {
+      original[4 * i + c] = x < 10 ? 20 : 156;
+      filled[4 * i + c] = painted[i] ? 140 : original[4 * i + c];
+    }
+  }
+  fadeEdges(filled, original, painted, holes, w, h, 10);
+  const row = (x) => filled[4 * (10 * w + x)];
+  assert.ok(row(39) >= 154, 'at the background edge, the background\'s color');
+  assert.equal(row(25), 140, 'past the width, the model\'s');
+  assert.ok(row(35) > 140 && row(35) < 156, 'between, a fade');
+  assert.equal(row(5), 20, 'the picture around is not changed');
+  // (width 0: nothing changes)
+  const before = new Uint8ClampedArray(filled);
+  fadeEdges(filled, original, painted, holes, w, h, 0);
+  assert.deepEqual(filled, before);
 });
 
 // Fill with model only inside the crop: the crop's pixels with FILL_CONTEXT around them, inside the picture; a wider crop is not covered by a fill made for a narrower one.

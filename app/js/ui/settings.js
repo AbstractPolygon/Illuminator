@@ -3,7 +3,7 @@ import { native, pickFolder, openCalibrationFile, outputInit, outputMode, setOut
 import { groupPhotos } from '../library/scan.js';
 import { listCalibrations, loadCalibration, removeCalibration, importCalibration } from '../core/calibration.js';
 import { DEPTH_MODELS, downloadDepthModel, removeDepthModel, depthModelState, depthModelMethod } from '../core/depthmodels.js';
-import { FILL_MODELS, downloadFillModel, removeFillModel, fillModelState, activeFillModel, setFillModelChoice } from '../core/fillmodel.js';
+import { FILL_MODELS, downloadFillModel, removeFillModel, fillModelState, activeFillModel, setFillModelChoice, fillFade } from '../core/fillmodel.js';
 import { aiUpscaleAvailable } from '../core/aiupscale.js';
 import { UPSCALE_MODELS, modelState, downloadModel, SHARPEN_MODELS, removeModel, modelMethod, sharpenMethod } from '../core/upscalemodels.js';
 import { setMemoryLimits } from '../core/memorybudget.js';
@@ -296,6 +296,10 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       wanted = localStorage.getItem('illuminator.viewFill') === '1';
     } catch {}
     $('view-fill').checked = have && wanted;
+    $('fill-fade').disabled = !have;
+    $('fill-fade').value = String(fillFade());
+    const out = document.querySelector('output[data-for="fill-fade"]');
+    if (out) out.textContent = $('fill-fade').value;
   }
   $('view-fill').addEventListener('change', () => {
     try {
