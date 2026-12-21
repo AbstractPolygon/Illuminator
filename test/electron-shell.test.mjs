@@ -117,9 +117,9 @@ test('window hardening: only http(s) links go to the browser', () => {
   for (const u of ['javascript:alert(1)', 'file:///etc/passwd', 'app://lytro/index.html', 'data:text/html,x', 'ftp://x', 'vbscript:x', 'ms-msdt:/id', '', undefined, 'httpx://a']) assert.equal(classifyWindowOpen(u), 'deny', String(u));
 });
 
-test('window hardening: only fullscreen, clipboard writes and usb are granted', () => {
-  for (const p of ['fullscreen', 'clipboard-sanitized-write', 'usb']) assert.equal(isAllowedPermission(p), true, p);
-  for (const p of ['media', 'geolocation', 'notifications', 'midi', 'hid', 'serial', 'clipboard-read', 'camera', 'microphone', 'openExternal', 'pointerLock', '', undefined]) assert.equal(isAllowedPermission(p), false, String(p));
+test('window hardening: only fullscreen, clipboard writes, usb, serial and bluetooth are granted', () => {
+  for (const p of ['fullscreen', 'clipboard-sanitized-write', 'usb', 'serial', 'bluetooth']) assert.equal(isAllowedPermission(p), true, p);
+  for (const p of ['media', 'geolocation', 'notifications', 'midi', 'hid', 'clipboard-read', 'camera', 'microphone', 'openExternal', 'pointerLock', '', undefined]) assert.equal(isAllowedPermission(p), false, String(p));
   let request;
   let check;
   installPermissions({ setPermissionRequestHandler: (fn) => { request = fn; }, setPermissionCheckHandler: (fn) => { check = fn; } });

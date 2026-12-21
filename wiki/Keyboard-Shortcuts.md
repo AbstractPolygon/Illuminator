@@ -45,21 +45,26 @@ The desktop app has a menu bar (on macOS, at the top of the screen):
 
 ## TourBox and other controllers
 
-A TourBox (or a Stream Deck, a macro keypad, any controller whose software sends keys) works with Illuminator much as it does with Lightroom: its software sends the keys above. In TourBox Console, add a preset for Illuminator (the desktop app, or your browser for the web app) and assign the keys. A layout that works well:
+**Connect a TourBox directly:** in *Settings > General > TourBox*, press *Connect by USB* (with its cable plugged in) or *Connect by Bluetooth* (with it turned on). TourBox Console is not needed; quit it first, since only one program can use the TourBox at a time. Once connected, the TourBox connects again by itself when the app starts and, over USB, when it is plugged back in; *Disconnect* stops that. This works in the desktop app and in Chrome or Edge (Safari and Firefox cannot reach USB or Bluetooth devices). The TourBox Neo, Elite and Elite Plus are supported; the Elite's haptic feedback is off.
 
-| TourBox | Key | Does |
+Connected directly, each control does this:
+
+| TourBox | Does | (the key it acts as) |
 | --- | --- | --- |
-| Knob, turn | [ / ] | Move the chosen slider |
-| Dial, turn | Shift + [ / Shift + ] | Move it in bigger steps |
-| Scroll, turn | , / . | Choose the previous / next slider |
-| Scroll, press | \ | Reset the slider |
-| Up / Down | Shift + , / Shift + . | Previous / next panel |
-| Left / Right | − / + | Zoom out / in |
-| C1 / C2 | 0 / 1 | Fit / actual pixels |
-| Side | Ctrl / ⌘ + Z | Undo |
-| Top | Ctrl + Y (macOS: Shift + ⌘ + Z) | Redo |
-| Tall | Space | Play / pause the animation |
-| Short | D | Depth map on / off |
-| Tour | F | Full sensor on / off |
+| Knob, turn | Move the chosen slider | [ / ] |
+| Knob, press | Reset the slider | \ |
+| Dial, turn | Move it in bigger steps | Shift + [ / Shift + ] |
+| Scroll, turn | Choose the previous / next slider | , / . |
+| Scroll, press | Reset the slider | \ |
+| Up / Down | Previous / next panel | Shift + , / Shift + . |
+| Left / Right | Zoom out / in | − / + |
+| C1 / C2 | Fit / actual pixels | 0 / 1 |
+| Side | Undo | Ctrl / ⌘ + Z |
+| Top | Redo | Ctrl / ⌘ + Y |
+| Tall | Play / pause the animation | Space |
+| Short | Depth map on / off | D |
+| Tour | Full sensor on / off | F |
 
-Each step of the knob is one key press, a 200th of the slider's length (with Shift, a 20th). If a slider moves too slowly, raise the knob's speed in TourBox Console or use the dial.
+Each click of the knob moves the slider a 200th of its length; each click of the dial, a 20th.
+
+**With TourBox Console instead** (or a Stream Deck, a macro keypad, any controller whose software sends keys): add a preset for Illuminator (the desktop app, or your browser for the web app) and give each control the key in the right-hand column above, as you would for Lightroom.

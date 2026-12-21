@@ -15,6 +15,7 @@ const { lytroPathsFrom } = require('./paths.cjs');
 const { createIpc } = require('./ipc.cjs');
 const { createAppProtocolHandler } = require('./protocol.cjs');
 const { isAllowedNavigation, classifyWindowOpen, installPermissions } = require('./hardening.cjs');
+const { installTourBox, isTourBoxPort } = require('./tourbox.cjs');
 const { createOpenQueue } = require('./openpaths.cjs');
 const { readSettings, writeSettings } = require('./settingsfile.cjs');
 const { createScanner } = require('./scanner.cjs');
@@ -51,6 +52,8 @@ function savedMemoryLimits() {
 
 // Render on the faster GPU of computers that have two (laptops).
 app.commandLine.appendSwitch('force_high_performance_gpu');
+// Web Bluetooth, for a TourBox connected by Bluetooth (electron/tourbox.cjs): Chromium has it on Windows and macOS but not yet on Linux.
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-blink-features', 'WebBluetooth');
 
 const APP_DIR = path.join(__dirname, '..', 'app');
 const POLL_MS = 3000;
@@ -382,8 +385,11 @@ app.whenReady().then(async () => {
     return new Response(r.body, { status: r.status, statusText: r.statusText, headers: r.headers });
   });
   // USB plug-in events reach the page (WebUSB) for Lytro cameras only,
-  // without asking: the page only watches them come and go.
-  if (CAMERA_IMPORT) session.defaultSession.setDevicePermissionHandler((details) => details.deviceType === 'usb' && camera.isLytroUsb(details.device));
+  // without asking: the page only watches them come and go. A TourBox's serial
+  // port is the only one the page may open (it reconnects to it at start).
+  session.defaultSession.setDevicePermissionHandler((details) => (CAMERA_IMPORT && details.deviceType === 'usb' && camera.isLytroUsb(details.device))
+    || (details.deviceType === 'serial' && isTourBoxPort(details.device)));
+  installTourBox({ app, session: session.defaultSession });
   installPermissions(session.defaultSession);
   registerIpc();
   if (CLI_AT >= 0) {

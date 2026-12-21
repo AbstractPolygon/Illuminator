@@ -19,9 +19,10 @@ function classifyWindowOpen(url) {
   return /^https?:/i.test(String(url)) ? 'external' : 'deny';
 }
 
-// What the page may ask the system for: fullscreen, copying text to the clipboard and (for cameras) WebUSB, which the
-// device handler narrows to Lytro cameras. Camera, microphone, location, notifications, MIDI, HID, serial and the rest are refused.
-const ALLOWED_PERMISSIONS = new Set(['fullscreen', 'clipboard-sanitized-write', 'usb']);
+// What the page may ask the system for: fullscreen, copying text to the clipboard, (for cameras) WebUSB, which the device
+// handler narrows to Lytro cameras, and (for a TourBox) serial ports and Bluetooth, which electron/tourbox.cjs narrows to a
+// TourBox. Camera, microphone, location, notifications, MIDI, HID and the rest are refused.
+const ALLOWED_PERMISSIONS = new Set(['fullscreen', 'clipboard-sanitized-write', 'usb', 'serial', 'bluetooth']);
 const isAllowedPermission = (permission) => ALLOWED_PERMISSIONS.has(permission);
 
 function installPermissions(ses) {

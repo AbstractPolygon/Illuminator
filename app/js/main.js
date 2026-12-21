@@ -15,6 +15,7 @@ import { tiltPreset } from './core/tiltpresets.js';
 import { fillPicture, hasHoles, isFillCancelled, rectCovers } from './core/fillmodel.js';
 import { initMarks } from './ui/marks.js';
 import { initSliderKeys } from './ui/sliderkeys.js';
+import { initTourBox, tourBoxSupport } from './ui/tourbox.js';
 import { initLooks } from './ui/looks.js';
 import { initQueue } from './ui/queue.js';
 import { blobReader, openContainer } from './core/lfp.js';
@@ -3906,6 +3907,29 @@ const typing = (el) => el && (el.isContentEditable || el.tagName === 'TEXTAREA' 
 state.marks = initMarks({ $, state, renderLibrary: () => renderLibrary(), typing });
 // , and . choose a slider, [ and ] move it, \ resets it (keys a TourBox or another controller can send).
 initSliderKeys({ root: $('controls'), typing });
+// A TourBox connected straight to the app (Settings > General > TourBox): each control acts as one of those keys.
+{
+  const support = tourBoxSupport();
+  $('tourbox-setting').hidden = !support.usb && !support.bluetooth;
+  $('tourbox-usb').hidden = !support.usb;
+  $('tourbox-bluetooth').hidden = !support.bluetooth;
+  if (support.usb || support.bluetooth) {
+    const tourbox = initTourBox({
+      onStatus: (s) => {
+        const on = s.state === 'on';
+        $('tourbox-disconnect').hidden = !on;
+        $('tourbox-usb').disabled = $('tourbox-bluetooth').disabled = s.state === 'connecting';
+        $('tourbox-status').textContent = on ? tr('tourbox_connected', { name: s.name, via: tr(s.via === 'usb' ? 'tourbox_via_usb' : 'tourbox_via_bluetooth') })
+          : s.state === 'connecting' ? tr('tourbox_connecting')
+            : s.state === 'lost' ? tr(s.via === 'usb' ? 'tourbox_lost' : 'tourbox_lost_bluetooth')
+              : s.state === 'error' ? s.message : tr('tourbox_not_connected');
+      },
+    });
+    $('tourbox-usb').onclick = () => tourbox.connect('usb');
+    $('tourbox-bluetooth').onclick = () => tourbox.connect('bluetooth');
+    $('tourbox-disconnect').onclick = () => tourbox.disconnect();
+  }
+}
 state.looks = initLooks({ $, state, defaultEdits: () => DEFAULT_EDITS, showMenu: (...a) => showMenu(...a), editName: (...a) => editName(...a), confirmInMenu: (...a) => confirmInMenu(...a), currentEdits: () => currentEdits(), flushSave: () => flushSave(), applyEdits: (...a) => applyEdits(...a), scheduleSave: () => scheduleSave(), showNotice: (...a) => showNotice(...a), showError: (...a) => showError(...a), download: (...a) => download(...a) });
 renderLibrary();
 document.addEventListener('keydown', (e) => {

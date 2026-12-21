@@ -1716,6 +1716,16 @@
         </div>
         <p id="cal-note" class="hint" aria-live="polite"></p>
       </details>
+      <details class="setting model-group" id="tourbox-setting" hidden>
+        <summary><h3 data-t="tourbox"></h3></summary>
+        <p class="hint" data-t="tourbox_hint"></p>
+        <div class="row">
+          <button type="button" id="tourbox-usb" data-t-title="connects_a_tourbox_plugged_in_by" data-t="connect_by_usb"></button>
+          <button type="button" id="tourbox-bluetooth" data-t-title="connects_a_tourbox_by_bluetooth" data-t="connect_by_bluetooth"></button>
+          <button type="button" id="tourbox-disconnect" data-t="disconnect" hidden></button>
+        </div>
+        <p id="tourbox-status" class="hint" role="status" aria-live="polite"></p>
+      </details>
       </div>
       <div id="settings-interface" role="tabpanel" aria-labelledby="settings-tab-interface" hidden>
         <p class="hint" data-t="interface_hint"></p>
