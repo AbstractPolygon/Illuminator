@@ -144,7 +144,7 @@
     {
       "id": "NAFNet-GoPro-width32",
       "name": "NAFNet deblur",
-      "note": "removes blur, same size",
+      "note": "removes blur",
       "file": "NAFNet-GoPro-width32.onnx",
       "size": 34972016,
       "sha256": "cb0e869b69237b55fb88157b52ff88af02923115e008b0f65c493e319332815c",

@@ -45,6 +45,24 @@ function keep(s) {
   }
 }
 
+// Which groups of the Sections list are unfolded (a panel's id, or ':other').
+const OPEN_KEY = 'illuminator.interfaceOpen';
+function readOpen() {
+  try {
+    const a = JSON.parse(localStorage.getItem(OPEN_KEY) || '[]');
+    return new Set(Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+function keepOpen(set) {
+  try {
+    localStorage.setItem(OPEN_KEY, JSON.stringify([...set]));
+  } catch {
+    // (kept for this session only)
+  }
+}
+
 // The Settings dialog's tabs.
 function initTabs($) {
   const tabs = ['general', 'interface', 'models'];
@@ -173,6 +191,8 @@ export async function initInterface({ $ }) {
   const purposeSel = $('interface-purpose');
   const levelSel = $('interface-level');
   const list = $('interface-sections');
+  const OTHER = ':other';
+  const openGroups = readOpen();
   const headingOf = (id) => {
     const b = data.boxes[id] || data.leaves[id];
     for (const el of targets(b && b.at)) {
@@ -204,15 +224,34 @@ export async function initInterface({ $ }) {
       label.append(box, document.createTextNode(` ${name}`));
       return label;
     };
+    // (a panel with subsections, and Other areas, fold: a chevron beside them; folded by default, the open ones remembered)
+    const group = (key, head, kids) => {
+      const open = openGroups.has(key);
+      const chevron = Object.assign(document.createElement('button'), { type: 'button', className: 'interface-chevron' });
+      chevron.dataset.group = key;
+      chevron.setAttribute('aria-expanded', String(open));
+      chevron.setAttribute('aria-label', tr(open ? 'interface_fold' : 'interface_unfold', { name: head.textContent.trim() }));
+      chevron.title = chevron.getAttribute('aria-label');
+      const top = Object.assign(document.createElement('div'), { className: 'interface-group-head' });
+      top.append(chevron, head);
+      const body = Object.assign(document.createElement('div'), { className: 'interface-group-body', hidden: !open });
+      body.append(...kids);
+      const g = Object.assign(document.createElement('div'), { className: 'interface-group' });
+      g.append(top, body);
+      return g;
+    };
     const rows = [];
     const others = data.sections.filter((s) => s.other);
     for (const s of data.sections.filter((x) => !x.other)) {
-      rows.push(row(s.id, headingOf(s.id), 0));
-      for (const u of s.subs || []) rows.push(row(u, headingOf(u), 1, s.id));
+      const head = row(s.id, headingOf(s.id), 0);
+      if (!(s.subs || []).length) {
+        head.classList.add('no-subs');
+        rows.push(head);
+      } else rows.push(group(s.id, head, s.subs.map((u) => row(u, headingOf(u), 1, s.id))));
     }
     if (others.length) {
       const head = Object.assign(document.createElement('p'), { className: 'interface-other', textContent: tr('interface_other_areas') });
-      rows.push(head, ...others.map((s) => row(s.id, tr(s.key), 1)));
+      rows.push(group(OTHER, head, others.map((s) => row(s.id, tr(s.key), 1))));
     }
     list.replaceChildren(...rows);
     // (a panel partly on: its box shows a dash)
@@ -236,6 +275,16 @@ export async function initInterface({ $ }) {
     if (levelSel.value === 'custom') return;
     choice = { ...choice, level: Number(levelSel.value), custom: null };
     changed();
+  };
+  list.onclick = (e) => {
+    const chevron = e.target.closest('button[data-group]');
+    if (!chevron) return;
+    const key = chevron.dataset.group;
+    if (openGroups.has(key)) openGroups.delete(key);
+    else openGroups.add(key);
+    keepOpen(openGroups);
+    render();
+    list.querySelector(`button[data-group="${CSS.escape(key)}"]`)?.focus();
   };
   list.onchange = (e) => {
     const box = e.target.closest('input[data-section]');

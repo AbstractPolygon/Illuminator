@@ -144,7 +144,7 @@ export const MODEL_DATA = [
   {
     "id": "NAFNet-GoPro-width32",
     "name": "NAFNet deblur",
-    get "note"() { return tr('removes_blur_same_size'); },
+    get "note"() { return tr('removes_blur'); },
     "file": "NAFNet-GoPro-width32.onnx",
     "size": 34972016,
     "sha256": "cb0e869b69237b55fb88157b52ff88af02923115e008b0f65c493e319332815c",

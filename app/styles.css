@@ -1103,8 +1103,18 @@ label.lut-amount { margin-top: 14px; }
 #settings-interface .interface-row select { width: 100%; min-width: 0; }
 #settings-interface h3 { margin: 14px 0 6px; }
 .interface-sections { display: flex; flex-direction: column; gap: 3px; max-height: 46vh; overflow-y: auto; padding-right: 4px; }
-.interface-section.sub { padding-left: 22px; }
+.interface-section.sub { padding-left: 44px; }
+.interface-section.no-subs { padding-left: 22px; }
+.interface-group-head { display: flex; align-items: center; gap: 2px; }
+.interface-group-body { display: flex; flex-direction: column; gap: 3px; margin-top: 3px; }
+.interface-group-body[hidden] { display: none; }
+/* The same chevron as the Settings groups': down when open, right when folded. */
+.interface-chevron { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.interface-chevron::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 0.12s; }
+.interface-chevron[aria-expanded="false"]::before { transform: rotate(-45deg); }
+.interface-chevron:focus-visible { outline: 1px solid var(--accent); }
 .interface-other { margin: 8px 0 2px; font-weight: 600; }
+.interface-group-head .interface-other { margin: 6px 0 2px; }
 /* The welcome popups (ui/interface.js) */
 .welcome-dialog { width: min(560px, calc(100vw - 32px)); }
 .welcome-dialog form { display: flex; flex-direction: column; gap: 12px; }
