@@ -14,6 +14,7 @@ import { initScriptingApi } from './ui/api.js';
 import { tiltPreset } from './core/tiltpresets.js';
 import { fillPicture, hasHoles, isFillCancelled, rectCovers } from './core/fillmodel.js';
 import { initMarks } from './ui/marks.js';
+import { initSliderKeys } from './ui/sliderkeys.js';
 import { initLooks } from './ui/looks.js';
 import { initQueue } from './ui/queue.js';
 import { blobReader, openContainer } from './core/lfp.js';
@@ -3903,6 +3904,8 @@ const redo = () => stepHistory(false);
 // Text fields keep their own undo.
 const typing = (el) => el && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search|number|email|url|password)$/.test(el.type)));
 state.marks = initMarks({ $, state, renderLibrary: () => renderLibrary(), typing });
+// , and . choose a slider, [ and ] move it, \ resets it (keys a TourBox or another controller can send).
+initSliderKeys({ root: $('controls'), typing });
 state.looks = initLooks({ $, state, defaultEdits: () => DEFAULT_EDITS, showMenu: (...a) => showMenu(...a), editName: (...a) => editName(...a), confirmInMenu: (...a) => confirmInMenu(...a), currentEdits: () => currentEdits(), flushSave: () => flushSave(), applyEdits: (...a) => applyEdits(...a), scheduleSave: () => scheduleSave(), showNotice: (...a) => showNotice(...a), showError: (...a) => showError(...a), download: (...a) => download(...a) });
 renderLibrary();
 document.addEventListener('keydown', (e) => {
@@ -3977,8 +3980,9 @@ for (const input of document.querySelectorAll('[data-panel=camera] input[type=ra
   showSliderValue(input);
   input.addEventListener('dblclick', () => {
     input.value = input.dataset.default;
-    input.oninput();
-    input.onchange();
+    // (some, such as Lens Correction's, act only as they move)
+    if (input.oninput) input.oninput();
+    if (input.onchange) input.onchange();
   });
 }
 
