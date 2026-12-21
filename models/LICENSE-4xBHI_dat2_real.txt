@@ -1,0 +1,11 @@
+4xBHI_dat2_real.onnx
+
+This file is a format conversion (PyTorch safetensors to ONNX, opset 17, by scripts/convert-model.py, then scripts/halve-weights.py) of the model 4xBHI_dat2_real:
+
+  Author:    Philip Hofmann (Phhofm)
+  Source:    https://huggingface.co/Phips/4xBHI_dat2_real  (also https://github.com/Phhofm/models/releases/tag/4xBHI_dat2_real)
+  License:   Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+  Network:   DAT, Dual Aggregation Transformer, by Zheng Chen, Yulun Zhang et al. (https://github.com/zhengchen1999/DAT), Apache License 2.0
+  Training:  4x upscaler for photos, trained on the BHI dataset with realistic noise, some blur and JPEG and WebP compression
+
+Changes made: the weights were loaded with spandrel (MIT) and exported to ONNX with dynamic height and width, and the weights were then stored at half precision (each turned back into a 32-bit number when the model loads); the network is otherwise unchanged. Under CC BY 4.0 this file may be used and shared with this attribution kept.

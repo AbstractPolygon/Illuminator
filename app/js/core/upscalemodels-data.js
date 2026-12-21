@@ -84,6 +84,37 @@ export const MODEL_DATA = [
     "weights": "RealESRGAN_x4plus.pth (Real-ESRGAN v0.1.0)"
   },
   {
+    "id": "4xBHI_dat2_real",
+    "name": "DAT2 x4",
+    get "note"() { return tr('most_detail_photos_slow'); },
+    "file": "4xBHI_dat2_real.onnx",
+    "size": 29522271,
+    "sha256": "3f9dae5381eddc160cb39eb45ce853a1be86a036356b6fdbe2d427a2df9d41f0",
+    "scale": 4,
+    "pad": 32,
+    "feather": 16,
+    "mirror": true,
+    "weights": "4xBHI_dat2_real (Philip Hofmann, CC BY 4.0), a DAT network (Chen et al., Apache-2.0), weights stored at half precision",
+    "converted": {
+      "from": {
+        "repo": "Phips/4xBHI_dat2_real",
+        "file": "4xBHI_dat2_real.safetensors",
+        "revision": "a3649540af0897b69ff45bd8b2a5a632749a8e71",
+        "sha256": "1f651fe8e2b7ad978eee0db9c8de89b7bbfd9d2d671ffababb9baf6e2d5b38f6"
+      },
+      "script": "scripts/convert-model.py, then scripts/halve-weights.py",
+      "tools": {
+        "torch": "2.16.0",
+        "spandrel": "0.4.2",
+        "onnx": "1.24.0",
+        "opset": 17
+      },
+      "license": "CC-BY-4.0",
+      "licenseFile": "LICENSE-4xBHI_dat2_real.txt",
+      "halved": true
+    }
+  },
+  {
     "id": "RealESRGAN_x2plus",
     "name": "Real-ESRGAN x2plus",
     get "note"() { return tr('best_for_1_5_and_2'); },

@@ -124,3 +124,27 @@ test('aiUpscale refuses a job whose working memory exceeds the cap before loadin
   await assert.rejects(aiUpscale({ id: 'x', name: 'x', scale: 4 }, async () => { read = true; }, new Uint16Array(0), 3000, 3000));
   assert.equal(read, false);
 });
+
+test('edges: repeated, or mirrored without repeating the edge pixel', async () => {
+  const { edgeIndex } = await import('../app/js/core/aiupscale.js');
+  assert.deepEqual([-3, -2, -1, 0, 4, 5, 6, 7].map((i) => edgeIndex(i, 5)), [0, 0, 0, 0, 4, 4, 4, 4]);
+  assert.deepEqual([-3, -2, -1, 0, 4, 5, 6, 7].map((i) => edgeIndex(i, 5, true)), [3, 2, 1, 0, 4, 3, 2, 1]);
+  // a window wider than the picture keeps bouncing between its edges
+  assert.deepEqual([-5, 9, 12].map((i) => edgeIndex(i, 3, true)), [1, 1, 0]);
+  assert.equal(edgeIndex(-4, 1, true), 0);
+});
+
+test('a mirrored window sees the picture mirrored at its edges', async () => {
+  const { tiledUpscale } = await import('../app/js/core/aiupscale.js');
+  const w = 6;
+  const h = 1;
+  const rgb = new Uint16Array(w * h * 3);
+  for (let x = 0; x < w; x++) rgb.fill(x * 1000, 3 * x, 3 * x + 3);
+  const seen = [];
+  const run = async (chw) => {
+    seen.push([...chw.slice(0, 8)].map((v) => Math.round(v * 65535)));
+    return chw;
+  };
+  await tiledUpscale(rgb, w, h, 1, run, { tile: 8, pad: 2, mirror: true });
+  assert.deepEqual(seen[0], [2000, 1000, 0, 1000, 2000, 3000, 4000, 5000]);
+});

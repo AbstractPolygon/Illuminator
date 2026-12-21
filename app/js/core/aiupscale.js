@@ -19,7 +19,19 @@ const MAX_RESULT_BYTES = 1.5 * 1024 ** 3;
 // `feather` (pixels, at most `pad`): neighboring tiles overlap by twice that and are faded into each other across it, for a model whose result depends on the whole
 // tile (as Restormer's attention), which would otherwise show the tiles' edges. Each row of tiles is faded together in a strip, then the strip into the picture.
 // `guard` (a sharpening model, scale 1): a tile the model blows up on is made again (see guardTile).
-export async function tiledUpscale(rgb, w, h, scale, run, { tile = AI_TILE, pad = AI_PAD, feather = 0, guard = false, onProgress = () => {} } = {}) {
+// `mirror`: where a window leaves the picture it holds the picture mirrored at its edge instead of the edge pixels repeated, for a model that turns a run of
+// repeated pixels into stripes (DAT2).
+// A pixel index outside 0..n-1 brought into the picture: the edge pixel repeated, or (mirror) the picture mirrored at its edge without repeating the edge pixel.
+export function edgeIndex(i, n, mirror = false) {
+  if (mirror && n > 1) {
+    const period = 2 * (n - 1);
+    const k = ((i % period) + period) % period;
+    return k < n ? k : period - k;
+  }
+  return Math.min(n - 1, Math.max(0, i));
+}
+
+export async function tiledUpscale(rgb, w, h, scale, run, { tile = AI_TILE, pad = AI_PAD, feather = 0, guard = false, mirror = false, onProgress = () => {} } = {}) {
   const core = tile - 2 * pad;
   const f = Math.max(0, Math.min(pad, Math.floor(feather)));
   const check = guard && scale === 1 ? tileGuard(rgb, w, h, tile, run) : null;
@@ -47,9 +59,9 @@ export async function tiledUpscale(rgb, w, h, scale, run, { tile = AI_TILE, pad 
     const sy0 = y0 * scale - top;
     for (let tx = 0; tx < cols; tx++) {
       const x0 = tx * core;
-      for (let i = 0; i < tile; i++) xs[i] = Math.min(w - 1, Math.max(0, x0 - pad + i));
+      for (let i = 0; i < tile; i++) xs[i] = edgeIndex(x0 - pad + i, w, mirror);
       for (let j = 0; j < tile; j++) {
-        const row = Math.min(h - 1, Math.max(0, y0 - pad + j)) * w;
+        const row = edgeIndex(y0 - pad + j, h, mirror) * w;
         for (let i = 0; i < tile; i++) {
           const s = 3 * (row + xs[i]);
           const d = j * tile + i;
@@ -237,7 +249,9 @@ export async function aiUpscale(model, readModel, rgb, w, h, onProgress = () => 
     const out = await session.run({ input: new ort.Tensor('float32', chw, [1, 3, tile, tile]) });
     return out.output.data;
   };
-  const big = await tiledUpscale(rgb, w, h, model.scale, run, { tile, onProgress: (p) => onProgress(tr('enlarging_with_name', { name: model.name }), p) });
+  // (a model may ask for more context around each tile, for the tiles to be faded into each other and for the picture to be mirrored at its edges: see tiledUpscale)
+  const pad = model.pad ? Math.min(model.pad, tile / 4) : AI_PAD;
+  const big = await tiledUpscale(rgb, w, h, model.scale, run, { tile, pad, feather: model.feather || 0, mirror: !!model.mirror, onProgress: (p) => onProgress(tr('enlarging_with_name', { name: model.name }), p) });
   return { rgb: big, width: w * model.scale, height: h * model.scale };
 }
 

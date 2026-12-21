@@ -5,6 +5,8 @@
 //
 // Model contract (from the card): input `input`, float32 [1, 3, H, W], RGB 0..1, H and W dynamic; output `output`, float32 [1, 3, sH, sW] (s the model's
 // `scale`, 4 or 2), RGB 0..1 (to be clipped).
+// A model may also ask for more context around each tile (`pad`), for the tiles to be faded into each other (`feather`) and for the picture to be mirrored at
+// its edges (`mirror`): see core/aiupscale.js tiledUpscale.
 
 import { MODEL_DATA, MODEL_SOURCE } from './upscalemodels-data.js';
 import { tr } from '../i18n.js';
