@@ -18,7 +18,7 @@ import { frameEnlargement, shownPart, partTransform } from '../core/videozoom.js
 import { fillBits16 } from '../core/fillmodel.js';
 import { tr } from '../i18n.js';
 
-export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame = () => {}, endRenderedFrames = () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag, pivotFor = () => null, fillBeforeRender = async () => false, l16Layer = async () => null, l16LayerShown = () => false }) {
+export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame = () => {}, endRenderedFrames = () => {}, state, $, canvas, ctx, layoutCanvas, showsCamera, stereoShown, showNotice, engine, cameraParams, showProgress, hideProgress, modelUpscaleParams, sharpenParams, finishModelEnlargement, showError, showSliderValue, scheduleSave, draw, cropValues, animationRequest, eyeOffset, eyeParams, ensureAnimation, drawGeometry, stereoTag, pivotFor = () => null, stereoPivotFor = pivotFor, fillBeforeRender = async () => false, l16Layer = async () => null, l16LayerShown = () => false }) {
   function baseName() {
     return state.current ? state.current.name.replace(/\.[^.]+$/, '') : 'lytro';
   }
@@ -579,8 +579,8 @@ export function initExport({ ensureFullLevel = async () => {}, showRenderedFrame
     const views = state.frameViews || [];
     const eyeShift = (f, i, e) => {
       const view = views[i] || {};
-      const eye = pivotFor(e.u, e.v, e.alpha, e.aperture, view.pivot);
-      const center = pivotFor(f.u, f.v, f.alpha, f.aperture, view.pivot);
+      const eye = stereoPivotFor(e.u, e.v, e.alpha, e.aperture, view.pivot);
+      const center = stereoPivotFor(f.u, f.v, f.alpha, f.aperture, view.pivot);
       return eye && center ? [eye.shift[0] - center.shift[0], eye.shift[1] - center.shift[1]] : null;
     };
     let shots;

@@ -12,7 +12,7 @@ Masks that change part of the picture. A photo can have up to 16.
 
 **Brush:** paint where the effect goes. Add one with the brush button (or pick a ready-made one from *Brushes…*), then press *Paint* and drag over the picture; *Erase* takes away what you painted, *Undo stroke* removes the last stroke and *Clear* all of them. *Size* and *Feather* are the brush's for the strokes you paint next. Esc stops painting. The paint sticks to the scene, like a retouch spot: it moves with what you painted on when the viewpoint or the focus changes (paint it at one viewpoint for the best result). *Stay within depth* keeps the effect to what is near the depth you started painting on (*Depth range* is how far), so it does not spill onto the background. A photo can have up to four brush masks.
 
-The ready-made brushes are Soften skin, Reduce noise, Whiten teeth, Iris pop, Dodge and Burn: each is a brush mask with its effect already set, which you can change like any other mask. (Soften skin and Reduce noise use the *Noise reduction* effect, which smooths noise but keeps edges.)
+The ready-made brushes are Soften skin, Reduce noise, Whiten teeth, Iris pop, Dodge, Burn, *Depth: move nearer* and *Depth: move farther*: each is a brush mask with its effect already set, which you can change like any other mask. (Soften skin and Reduce noise use the *Noise reduction* effect, which smooths noise but keeps edges; the two Depth brushes use the *Depth* effect, below.)
 
 Click a mask in the list to edit it.
 
@@ -37,6 +37,8 @@ Click a mask in the list to edit it.
 - *Pixelate* breaks it into square tiles.
 - *Sketch* turns it into a colored-pencil drawing.
 - *Noise reduction* smooths noise but keeps edges (a bilateral filter, up to 4 pixels wide).
+
+*Depth* changes the blur instead of the colors: it moves the depth under the mask nearer (left) or farther (right), so the depth of field treats it as closer or farther away, as a lens blur tool's refine brush does. Use it where the measured depth is wrong (glass, thin wires, hair against the background): paint a part that should be sharp toward the focus, or push a part that stays sharp into the blur. It works with every kind of mask: a *Gradient* with *Depth* makes the ground fall off into the distance, a *Depth* mask moves a whole range of depths. At 100 the depth moves by about a third of the depth ruler. The focus click, the depth ruler, *Show depth map* and the *Depth* masks see the changed depth; the viewpoint still moves by the depth as measured, and the measurement kept with the photo is not changed.
 
 ## Filters
 

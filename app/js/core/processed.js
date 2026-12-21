@@ -324,7 +324,7 @@ export class ProcessedPicture {
   }
 
   lambdaAt(x, y) {
-    return this.depth ? depthAt(this.depth, this.width, this.height, x, y) : null;
+    return this.depth ? depthAt(this.depthGrid(), this.width, this.height, x, y) : null;
   }
 
   linear(img) {
@@ -501,8 +501,20 @@ export class ProcessedPicture {
       }));
   }
 
+  // The depth the blur reads: the photo's, with Local Adjustments' Depth effect added when there is one (setDepthEdit). The viewpoint still moves by the photo's own depth.
   depthGrid() {
-    return this.depth;
+    const d = this.depth;
+    if (!this.depthEdit || !d) return d;
+    if (!this.editedGrid || this.editedGrid.of !== d) this.editedGrid = { of: d, grid: { ...d, lambda: this.depthEdit(d, this) } };
+    return this.editedGrid.grid;
+  }
+
+  // Local Adjustments' Depth effect (core/depthedit.js): `edit(depth, picture)` gives the blur's depth (lambda) for the picture's depth, or null for none; `key` names it.
+  setDepthEdit(edit, key = '') {
+    if (this.levels) for (const l of this.levels) if (l !== this) l.setDepthEdit(edit, key);
+    this.depthEdit = edit || null;
+    this.depthEditKey = key;
+    this.editedGrid = null;
   }
 
   // Index of the sharpest focus-stack image around (x, y).
@@ -546,7 +558,7 @@ export class ProcessedPicture {
     if (!this.depth) return null;
     const { width: w, height: h } = this;
     const out = new Float32Array(w * h);
-    const D = this.depth;
+    const D = this.depthGrid();
     const L = D.lambda;
     const W = D.width;
     const [lo, hi] = this.lambdaRange;

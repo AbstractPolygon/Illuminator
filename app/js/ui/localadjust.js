@@ -13,7 +13,7 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     depth: { near: ['md-near', 100], far: ['md-far', 100], feather: ['md-feather', 100] },
     brush: { size: ['mb-size', 100], feather: ['mb-feather', 100], tol: ['mb-tol', 100] },
   };
-  const FX_SLIDERS = { exposure: 'mx-exposure', contrast: 'mx-contrast', saturation: 'mx-saturation', temperature: 'mx-temperature', tint: 'mx-tint', haze: 'mx-haze', blur: 'mx-blur', pixelate: 'mx-pixelate', sketch: 'mx-sketch', denoise: 'mx-denoise' };
+  const FX_SLIDERS = { exposure: 'mx-exposure', contrast: 'mx-contrast', saturation: 'mx-saturation', temperature: 'mx-temperature', tint: 'mx-tint', haze: 'mx-haze', blur: 'mx-blur', pixelate: 'mx-pixelate', sketch: 'mx-sketch', denoise: 'mx-denoise', depth: 'mx-depth' };
 
   function getMasks() {
     return parseMasks($('local-masks').value);
@@ -181,6 +181,9 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     iris: { name: tr('iris_pop'), fx: { contrast: 0.3, saturation: 0.3, exposure: 0.2 } },
     dodge: { name: tr('dodge'), fx: { exposure: 0.4 } },
     burn: { name: tr('burn'), fx: { exposure: -0.4 } },
+    // (refine brushes: the depth under the paint moved, so the blur treats it as nearer or farther, core/depthedit.js)
+    nearer: { name: tr('depth_nearer'), fx: { depth: -0.5 } },
+    farther: { name: tr('depth_farther'), fx: { depth: 0.5 } },
   };
 
   const srcW = () => (state.info && state.info.width) || canvas.width;

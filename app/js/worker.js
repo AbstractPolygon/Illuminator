@@ -82,6 +82,7 @@ import { engineLensShift } from './core/lensshift.js';
 import { estimateVeil, subtractVeil } from './core/flare.js';
 import { lensParams, applyLens, withoutDistortion, fitDistortion, lensWarp } from './core/lens.js';
 import { parseMasks, activeMasks, packMasks, resolveMasks, hasSpatial, applySpatial } from './core/local.js';
+import { depthEditMasks, depthEditKey, editedDepth } from './core/depthedit.js';
 import { parseSpots, resolveSpots, packSpots, applySpots } from './core/retouch.js';
 import { GpuRenderer } from './gpu/renderer.js';
 import { renderL16Final } from './core/l16render.js';
@@ -518,11 +519,13 @@ function localFor(w, h, ctx) {
 function processedMaskDepth() {
   const pp = state.pp;
   if (!pp || !pp.depth) return {};
-  if (!state.ppMaskDepth || state.ppMaskDepth.of !== pp.depth) {
-    const { width, height, lambda } = pp.depth;
+  // (the depth with Local Adjustments' Depth effect, as the blur reads it)
+  const grid = pp.depthGrid();
+  if (!state.ppMaskDepth || state.ppMaskDepth.of !== grid) {
+    const { width, height, lambda } = grid;
     const alpha = new Float32Array(width * height);
     for (let i = 0; i < alpha.length; i++) alpha[i] = pp.toAlpha(lambda[i]);
-    state.ppMaskDepth = { of: pp.depth, depth: alpha, dw: width, dh: height };
+    state.ppMaskDepth = { of: grid, depth: alpha, dw: width, dh: height };
   }
   const { depth, dw, dh } = state.ppMaskDepth;
   return { depth, dw, dh };
@@ -1883,6 +1886,8 @@ async function l16Still({ id, job, scale = 1, u = 0, v = 0, alpha = 0, dof = 0, 
     renderTile: ({ data, width, height, lambda, window }) => {
       const tile = new ProcessedPicture({ kind: 'single', source: 'l16', images: [{ width, height, data }], depth: { width, height, lambda }, pitchRatio: { x: 1, y: 1 } });
       tile.lambdaRange = top.lambdaRange.map((x) => x * sOut);
+      // (Local Adjustments' Depth effect, placed on the whole picture)
+      if (top.depthEdit) tile.setDepthEdit(depthEditFor(state.depthEdits, window), top.depthEditKey);
       // (`window`: where the tile sits in the whole picture, for what is placed on the whole picture: the tilted plane of focus, the glow and flare; the blur on the
       // graphics card where there is one)
       const ctx = { focus: alpha, view: { u, v }, window };
@@ -1975,6 +1980,7 @@ async function l16Holes({ id, job, u = 0, v = 0, alpha = 0, dof = 0, bokeh, colo
   const blur = processedBlur({ u: 0, v: 0, alpha, aperture: 0, dof, bokeh, color });
   const tile = new ProcessedPicture({ kind: 'single', source: 'l16', images: [{ width: w, height: h, data }], depth: { width: w, height: h, lambda }, pitchRatio: { x: 1, y: 1 } });
   tile.lambdaRange = top.lambdaRange;
+  if (top.depthEdit) tile.setDepthEdit(depthEditFor(state.depthEdits, null), top.depthEditKey);
   const ctx = { focus: alpha, view: { u: 0, v: 0 } };
   const cs = colorState(color);
   const tileOpts = { u: 0, v: 0, alpha, blur, bokeh: bokeh || {} };
@@ -2029,6 +2035,8 @@ async function l16Detail({ id, job, gx0, gy0, gw, gh, zs, u = 0, v = 0, alpha = 
     renderTile: ({ data, width, height, lambda, window }) => {
       const tile = new ProcessedPicture({ kind: 'single', source: 'l16', images: [{ width, height, data }], depth: { width, height, lambda }, pitchRatio: { x: 1, y: 1 } });
       tile.lambdaRange = top.lambdaRange.map((x) => x * zs);
+      // (Local Adjustments' Depth effect, placed on the whole picture)
+      if (top.depthEdit) tile.setDepthEdit(depthEditFor(state.depthEdits, window), top.depthEditKey);
       // (`window`: where the tile sits in the whole picture, for what is placed on the whole picture: the tilted plane of focus, the glow and flare; the blur on the
       // graphics card where there is one)
       const ctx = { focus: alpha, view: { u, v }, window };
@@ -4038,15 +4046,53 @@ function applyDepthSmoothing() {
   const placed = shift || field ? mapF32(smoothed, (x, i) => x + shift + (field ? field[i] : 0)) : smoothed;
   state.depth = { ...raw, alpha: fillNonFinite(shapeDepthContrast(placed, state.settings.depthContrast ?? 0), outW, outH) };
   note('final', state.depth.alpha);
+  // Local Adjustments' Depth effect on top (the parallax below follows the depth as measured and shaped, not the edit)
+  const shaped = state.depth.alpha;
+  applyDepthEdits({ upload: false, notify: false });
   state.depthReport = report;
   // With "Apply to perspective shift": how much farther the reshaped depth is from the measured one at each pixel (the viewpoint's parallax is changed by that).
-  state.depthParallax = state.settings.depthContrastPersp && state.depth.alpha !== placed ? mapF32(state.depth.alpha, (x, i) => x - placed[i]) : null;
+  state.depthParallax = state.settings.depthContrastPersp && shaped !== placed ? mapF32(shaped, (x, i) => x - placed[i]) : null;
   state.depthSmoothingApplied = amount;
   state.gen++;
   if (state.gpu) {
     state.gpu.setDepth(state.depth.alpha, outW, outH);
     state.gpu.setParallax(state.depthParallax, outW, outH);
   }
+}
+
+// Local Adjustments' Depth effect (core/depthedit.js): the masks with a Depth effect move the depth the blur reads (and the focus click, the depth ruler, the depth view and
+// the depth masks with it). A raw photo's depth as measured and shaped is kept (state.depthEdit.base) and the edit added to a copy; a processed photo's goes through
+// ProcessedPicture.setDepthEdit. Done again only when those masks change. `notify`: tell the page the depth changed (its depth ruler). Returns whether it changed.
+function applyDepthEdits({ upload = true, notify = true } = {}) {
+  const masks = state.depthEdits || [];
+  const key = depthEditKey(masks);
+  const pp = state.pp;
+  if (pp) {
+    if (!pp.depth || (pp.depthEditKey || '') === key) return false;
+    pp.setDepthEdit(key ? depthEditFor(masks, null) : null, key);
+    pp.alpha = null;
+    state.ppDepthOnGpu = null;
+    state.ppMaskDepth = null;
+  } else {
+    if (!state.depth || !state.sampler) return false;
+    // (a depth made again since the last edit is the new base)
+    if (!state.depthEdit || state.depth.alpha !== state.depthEdit.out) state.depthEdit = { base: state.depth.alpha, key: '', out: state.depth.alpha };
+    if (state.depthEdit.key === key) return false;
+    const { outW, outH } = state.sampler;
+    const base = state.depthEdit.base;
+    const out = key ? editedDepth(masks, base, outW, outH, { k: anchorScale() }) : base;
+    state.depthEdit = { base, key, out };
+    state.depth = { ...state.depth, alpha: out };
+    if (upload && state.gpu) state.gpu.setDepth(out, outW, outH);
+  }
+  state.gen++;
+  if (notify) post({ type: 'depthReady', openSeq: state.openSeq });
+  return true;
+}
+
+// The edit of a processed photo's depth (lambda) for ProcessedPicture.setDepthEdit: `frame`, where a tile sits in the whole picture (null for the whole picture).
+function depthEditFor(masks, frame) {
+  return (d, pic) => editedDepth(masks, d.lambda, d.width, d.height, { frame, scale: (pic.lambdaRange[1] - pic.lambdaRange[0]) / 2 / FOCUS_RANGE, toFocus: (l) => pic.toAlpha(l) });
 }
 
 // Color-coded depth map: near is warm, far is cool.
@@ -4526,6 +4572,8 @@ function setLocalAndSpots(s) {
   state.maskShow = show >= 0 ? state.masks.indexOf(masks[show]) : -1;
   state.spots = parseSpots(s.local && s.local.spots).filter((x) => x.on);
   state.spotsKey = state.spots.length ? s.local.spots : null;
+  state.depthEdits = depthEditMasks(masks);
+  applyDepthEdits();
 }
 
 function updateProcessedColor() {

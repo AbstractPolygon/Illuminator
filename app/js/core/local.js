@@ -18,7 +18,8 @@
 // ...shape, fx: { exposure (EV), contrast, saturation, temperature, tint
 // (each -1..1); haze (-1..1: fog toward a soft blue-gray airlight, or
 // dehaze below 0); blur, pixelate, sketch, denoise (each 0..1: spatial effects, see
-// applySpatial; denoise is an edge-keeping noise reduction) } }. A depth mask with `follow` set moves with the focus:
+// applySpatial; denoise is an edge-keeping noise reduction); depth (-1..1: moves the depth under the mask nearer or farther before the blur, core/depthedit.js) } }.
+// A depth mask with `follow` set moves with the focus:
 // near and far shift by how far the focus is from `anchor`, the focus the
 // mask was made at. A radial mask with `followView` set moves a little
 // with the viewpoint, like the edge of a lens seen from off center.
@@ -35,7 +36,7 @@ export const BRUSH_RES = 512;
 const newId = () => Math.random().toString(36).slice(2, 10);
 
 export function defaultMask(kind) {
-  const base = { id: newId(), kind, on: true, invert: false, strength: 1, follow: false, anchor: 0, fx: { exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, haze: 0, blur: 0, pixelate: 0, sketch: 0, denoise: 0 } };
+  const base = { id: newId(), kind, on: true, invert: false, strength: 1, follow: false, anchor: 0, fx: { exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, haze: 0, blur: 0, pixelate: 0, sketch: 0, denoise: 0, depth: 0 } };
   if (kind === 'radial') return { ...base, x: 0.5, y: 0.5, w: 0.25, h: 0.25, feather: 0.5 };
   if (kind === 'linear') return { ...base, x: 0.5, y: 0.5, angle: 90, width: 0.3 };
   if (kind === 'brush') return { ...base, strokes: [], size: 0.04, feather: 0.6, aspect: 1.5, depth: 0, u0: 0, v0: 0, focus0: 0, limit: false, tol: 0.3 };

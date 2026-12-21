@@ -652,6 +652,10 @@ const { drawPeaking } = initPeaking({ $: (...a) => $(...a), state, canvas, showS
 // focus as a line and the sharp range around it as a band. Click or drag to
 // focus there. The counts come from the depth map once it exists.
 const ruler = { info: null, key: '', counts: null, lo: -1.6, hi: 1.6, busy: false, ready: 0 };
+// The focal range: the sharp band's edges are dragged (within RULER_EDGE pixels, on a band at least RULER_EDGE_MIN wide), or a new range is drawn with Alt (Option)
+// held; the focus goes to its middle and Focus Spread's Spread to its half width.
+const RULER_EDGE = 6;
+const RULER_EDGE_MIN = 12;
 
 function drawDepthRuler() {
   const row = $('depth-ruler-row');
@@ -727,6 +731,10 @@ function drawDepthRuler() {
   g.fillRect(0, base, W, dpr);
   g.fillStyle = 'rgba(255, 255, 255, 0.85)';
   g.fillRect(x0, base - dpr, Math.max(2 * dpr, x1 - x0), 3 * dpr);
+  // The focal range's edges, to drag (rulerEdge): a short bar at each end of a wide enough band.
+  if (x1 - x0 >= RULER_EDGE_MIN * dpr) {
+    for (const x of [x0, x1]) g.fillRect(Math.round(x - dpr), base - 9 * dpr, 2 * dpr, 11 * dpr);
+  }
   // The focus: a line with a knob on top.
   const fx = Math.min(W - 5 * dpr, Math.max(5 * dpr, Math.round(xOf(focus))));
   g.fillStyle = '#fff';
@@ -790,10 +798,37 @@ async function refreshDepthRuler() {
   };
   // Shift-drag: the range of the selected depth mask (from where the drag starts to where it is now), instead of the focus.
   let rangeFrom = null;
+  // A focal range being dragged: the depth of its edge that stays put.
+  let focalFrom = null;
   const depthAt = (event) => {
     const r = cv.getBoundingClientRect();
     const t = Math.min(1, Math.max(0, (event.clientX - r.left) / Math.max(1, r.width)));
     return ruler.lo + t * (ruler.hi - ruler.lo);
+  };
+  // The sharp band's edge under the pointer: the depth of the other edge (the one that stays), or null.
+  const rulerEdge = (event) => {
+    const r = cv.getBoundingClientRect();
+    const xOf = (a) => ((Math.min(ruler.hi, Math.max(ruler.lo, a)) - ruler.lo) / (ruler.hi - ruler.lo)) * r.width;
+    const focus = +$('focus').value;
+    const spread = focusField().spread;
+    const [x0, x1] = [xOf(focus - spread), xOf(focus + spread)];
+    if (x1 - x0 < RULER_EDGE_MIN) return null;
+    const x = event.clientX - r.left;
+    if (Math.abs(x - x0) <= RULER_EDGE) return focus + spread;
+    if (Math.abs(x - x1) <= RULER_EDGE) return focus - spread;
+    return null;
+  };
+  const setFocalRange = (a, b, final) => {
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    $('focus').value = ((lo + hi) / 2).toFixed(2);
+    $('spread').value = Math.round(Math.min(100, Math.max(0, ((hi - lo) / 2 / 1.6) * 100)));
+    showSliderValue($('focus'));
+    if (final) {
+      showSliderValue($('spread'));
+      drawDepthRuler();
+      cameraChanged({ final: true });
+    } else $('spread').oninput();
   };
   cv.addEventListener('pointerdown', (event) => {
     if (!hasDepth()) return;
@@ -802,18 +837,32 @@ async function refreshDepthRuler() {
       cv.setPointerCapture(event.pointerId);
       return;
     }
+    const edge = event.altKey ? depthAt(event) : rulerEdge(event);
+    if (edge !== null && !$('spread').disabled) {
+      focalFrom = edge;
+      cv.setPointerCapture(event.pointerId);
+      setFocalRange(focalFrom, depthAt(event), false);
+      return;
+    }
     dragging = true;
     cv.setPointerCapture(event.pointerId);
     setFocusFrom(event, false);
   });
   cv.addEventListener('pointermove', (event) => {
     if (rangeFrom !== null) setDepthRange(rangeFrom, depthAt(event), { final: false });
+    else if (focalFrom !== null) setFocalRange(focalFrom, depthAt(event), false);
     else if (dragging) setFocusFrom(event, false);
+    else cv.style.cursor = hasDepth() && (event.altKey || rulerEdge(event) !== null) ? 'ew-resize' : '';
   });
   const stop = (event) => {
     if (rangeFrom !== null) {
       setDepthRange(rangeFrom, depthAt(event), { final: true });
       rangeFrom = null;
+      return;
+    }
+    if (focalFrom !== null) {
+      setFocalRange(focalFrom, depthAt(event), true);
+      focalFrom = null;
       return;
     }
     if (!dragging) return;
@@ -823,6 +872,7 @@ async function refreshDepthRuler() {
   cv.addEventListener('pointerup', stop);
   cv.addEventListener('pointercancel', () => {
     rangeFrom = null;
+    focalFrom = null;
     dragging = false;
   });
 })();
@@ -2182,6 +2232,18 @@ $('pivot').onchange = () => {
   invalidateAnimation();
   geometryChanged();
 };
+// 3D pivot (Render Settings > 3D): its slider works only with Custom 3D pivot on.
+function showStereoPivotControls() {
+  $('stereo-pivot').disabled = !$('stereo-pivot-on').checked;
+}
+$('stereo-pivot-on').onchange = () => {
+  showStereoPivotControls();
+  if (stereoShown()) refresh();
+};
+$('stereo-pivot').oninput = () => {
+  showSliderValue($('stereo-pivot'));
+  if (stereoShown()) refresh();
+};
 $('view-reach').oninput = () => showSliderValue($('view-reach'));
 $('view-reach').onchange = () => {
   // A viewpoint past the new reach comes back to it.
@@ -2420,10 +2482,21 @@ function setCropValues(c) {
 function pivotFor(u, v, alpha, aperture, depth = null) {
   const keyed = Number.isFinite(depth);
   if (!$('pivot-on').checked || !pivotAvailable()) return null;
-  const slider = keyed ? depth : +$('pivot').value;
+  return pivotAt(keyed ? depth : +$('pivot').value, u, v, alpha, aperture, true);
+}
+
+// The pivot for the 3D pictures (the live 3D view, Save 3D image, 3D video): with Custom 3D pivot on, its depth sits at the screen in both eyes; otherwise Camera's pivot
+// (pivotFor) or the focus plane, as before.
+function stereoPivotFor(u, v, alpha, aperture, depth = null) {
+  if (!$('stereo-pivot-on').checked || !pivotAvailable()) return pivotFor(u, v, alpha, aperture, depth);
+  return pivotAt(+$('stereo-pivot').value, u, v, alpha, aperture, false);
+}
+
+// A pivot at slider value `slider` (-100 to 100 of the focus range). `pick`: a spot picked on the picture for Camera's pivot counts (pivotPoint).
+function pivotAt(slider, u, v, alpha, aperture, pick) {
   // (a spot picked on the picture, while Pivot depth is still its depth: its depth as measured, not rounded to the slider's steps, and past the lens edge its depth in
   // the depth map, where the picture moves by that)
-  const picked = pivotPoint();
+  const picked = pick ? pivotPoint() : null;
   const isPicked = !!picked && pivotSlider(picked.alpha) === Math.round(slider);
   const pivot = isPicked ? picked.alpha : (1.6 * slider) / 100;
   const beyond = isPicked && Number.isFinite(picked.beyond) ? picked.beyond : pivot;
@@ -2887,7 +2960,7 @@ const { plotBox, drawCurves } = initCurvesView({ trackGroups, shownTracks, track
 const { showFrameRate } = initFrameRate({ $, state, scheduleSave: (...a) => scheduleSave(...a), animationSettingsChanged: (...a) => animationSettingsChanged(...a), showAnimationLength: (...a) => showAnimationLength(...a), renderTimeline: (...a) => renderTimeline(...a), updateFrameLabel: (...a) => updateFrameLabel(...a) });
 
 // 3D: ui/stereo.js
-const { stereoShown, eyeOffset, eyeParams, stereoPreview, stereoTag } = initStereo({ $, state, canDrag: () => canDrag(), engine, showProgress: (...a) => showProgress(...a), backToCamera: (...a) => backToCamera(...a), setFullRes: (...a) => setFullRes(...a), refresh: (...a) => refresh(...a), cameraParams: (...a) => cameraParams(...a), withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), cropValues: (...a) => cropValues(...a), drawGeometry: (...a) => drawGeometry(...a), canRender: (...a) => canRender(...a), savePhoto: (...a) => savePhoto(...a), baseName: (...a) => baseName(...a), showError: (...a) => showError(...a), hideProgress: (...a) => hideProgress(...a), showSliderValue: (...a) => showSliderValue(...a) });
+const { stereoShown, eyeOffset, eyeParams, stereoPreview, stereoTag } = initStereo({ $, state, canDrag: () => canDrag(), engine, showProgress: (...a) => showProgress(...a), backToCamera: (...a) => backToCamera(...a), setFullRes: (...a) => setFullRes(...a), refresh: (...a) => refresh(...a), cameraParams: (...a) => cameraParams(...a), withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => stereoPivotFor(...a), cropValues: (...a) => cropValues(...a), drawGeometry: (...a) => drawGeometry(...a), canRender: (...a) => canRender(...a), savePhoto: (...a) => savePhoto(...a), baseName: (...a) => baseName(...a), showError: (...a) => showError(...a), hideProgress: (...a) => hideProgress(...a), showSliderValue: (...a) => showSliderValue(...a) });
 
 // living filters: ui/livingfilters.js
 const { livingFilter } = initLivingFilters({ $, state, canRender: (...a) => canRender(...a), getMasks, showNotice: (...a) => showNotice(...a), startNoticeTimer: (...a) => startNoticeTimer(...a), setMasks, renderMasks, renderTimeline: (...a) => renderTimeline(...a) });
@@ -2903,7 +2976,7 @@ initColorMixer({ $, applySettingsSoon: (...a) => applySettingsSoon(...a), schedu
 const { setPicking, pickWhiteBalance } = initWhiteBalancePicker({ state, canRender: (...a) => canRender(...a), $, canvas, viewPoint: (...a) => viewPoint(...a), engine, showSliderValue: (...a) => showSliderValue(...a), applySettings: (...a) => applySettings(...a), scheduleSave: (...a) => scheduleSave(...a), showError: (...a) => showError(...a) });
 
 // export: ui/export.js
-const { baseName, shownScale, showAtPhotoSize, savePhoto, showPhotoFormat, savePng, showVideoCodecs, readParams, showUpscaleControls, frameList, exportVideo } = initExport({ state, $, canvas, ctx, layoutCanvas: (...a) => layoutCanvas(...a), showsCamera: (...a) => showsCamera(...a), stereoShown, showNotice: (...a) => showNotice(...a), engine, cameraParams: (...a) => cameraParams(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), modelUpscaleParams: (...a) => modelUpscaleParams(...a), sharpenParams: (...a) => sharpenParams(...a), finishModelEnlargement: (...a) => finishModelEnlargement(...a), showError: (...a) => showError(...a), showSliderValue: (...a) => showSliderValue(...a), scheduleSave: (...a) => scheduleSave(...a), draw: (...a) => draw(...a), cropValues: (...a) => cropValues(...a), animationRequest: (...a) => animationRequest(...a), eyeOffset, eyeParams, ensureAnimation: (...a) => ensureAnimation(...a), showRenderedFrame: (...a) => showRenderedFrame(...a), endRenderedFrames: (...a) => endRenderedFrames(...a), drawGeometry: (...a) => drawGeometry(...a), stereoTag, ensureFullLevel: () => ensureFullLevel(), pivotFor: (...a) => pivotFor(...a), fillBeforeRender: () => fillBeforeRender(), l16Layer: () => holesPicture(), l16LayerShown: () => holesWanted() });
+const { baseName, shownScale, showAtPhotoSize, savePhoto, showPhotoFormat, savePng, showVideoCodecs, readParams, showUpscaleControls, frameList, exportVideo } = initExport({ state, $, canvas, ctx, layoutCanvas: (...a) => layoutCanvas(...a), showsCamera: (...a) => showsCamera(...a), stereoShown, showNotice: (...a) => showNotice(...a), engine, cameraParams: (...a) => cameraParams(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), modelUpscaleParams: (...a) => modelUpscaleParams(...a), sharpenParams: (...a) => sharpenParams(...a), finishModelEnlargement: (...a) => finishModelEnlargement(...a), showError: (...a) => showError(...a), showSliderValue: (...a) => showSliderValue(...a), scheduleSave: (...a) => scheduleSave(...a), draw: (...a) => draw(...a), cropValues: (...a) => cropValues(...a), animationRequest: (...a) => animationRequest(...a), eyeOffset, eyeParams, ensureAnimation: (...a) => ensureAnimation(...a), showRenderedFrame: (...a) => showRenderedFrame(...a), endRenderedFrames: (...a) => endRenderedFrames(...a), drawGeometry: (...a) => drawGeometry(...a), stereoTag, ensureFullLevel: () => ensureFullLevel(), pivotFor: (...a) => pivotFor(...a), stereoPivotFor: (...a) => stereoPivotFor(...a), fillBeforeRender: () => fillBeforeRender(), l16Layer: () => holesPicture(), l16LayerShown: () => holesWanted() });
 const lenticular = initLenticular({ $, state, engine, cameraParams: (...a) => cameraParams(...a), eyeParams, withPivotZoom: (...a) => withPivotZoom(...a), pivotFor: (...a) => pivotFor(...a), cropValues: (...a) => cropValues(...a), drawGeometry: (...a) => drawGeometry(...a), animationPlan: (...a) => animationPlan(...a), invalidateAnimation: (...a) => invalidateAnimation(...a), showNotice: (...a) => showNotice(...a), showProgress: (...a) => showProgress(...a), hideProgress: (...a) => hideProgress(...a), showError: (...a) => showError(...a), baseName, showSliderValue: (...a) => showSliderValue(...a) , scheduleSave: (...a) => scheduleSave(...a) });
 
 // camera import: ui/cameraimport.js
@@ -3678,6 +3751,7 @@ async function applyEdits(info, saved) {
     showBokehShape();
     for (const id of ['tilt', 'tilt-rotation', 'tilt-show']) $(id).disabled = !$('tilt-on').checked || $('tilt-on').disabled;
     showPivotControls();
+    showStereoPivotControls();
     curve.draw();
     colorGrading.redraw();
     showColorMatrix();

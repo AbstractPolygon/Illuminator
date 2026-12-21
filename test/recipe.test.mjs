@@ -93,6 +93,12 @@ test('animated recipes turn keyframe animation on; sharpening stays still', () =
   assert.equal(edits.animation['frame-pan-x'], 100);
   assert.equal(edits.animation['frame-pan-y'], 0);
   assert.equal(edits.rendering['stereo-baseline'], 40);
+  // (no 3D pivot: Custom 3D pivot stays off; one: it goes to the slider, as the perspective pivot does)
+  assert.equal(edits.rendering['stereo-pivot-on'], undefined);
+  const stereo = recipeToEdits({ viewStereoPivot: 2, viewPivot: 2 });
+  assert.equal(stereo.edits.rendering['stereo-pivot-on'], true);
+  assert.equal(stereo.edits.rendering['stereo-pivot'], stereo.edits.camera.pivot);
+  assert.ok(!stereo.unsupported.includes('3D pivot'));
   assert.equal(edits.process['curve-points'], '0,0.1;0.5,0.6;1,1');
   assert.equal(edits.process['curve-darks'], -20);
   assert.equal(edits.process['ccm-mode'], 'custom');

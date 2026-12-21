@@ -148,7 +148,12 @@ export function recipeToEdits(recipe, ctx = {}) {
   const rendering = {};
   const baseline = num(r.viewStereoBaseline, 0);
   if (baseline > 0) rendering['stereo-baseline'] = Math.round(clamp((baseline / 2) * 100, 10, 100) / 5) * 5;
-  if (num(r.viewStereoPivot, 0) !== 0) unsupported.push(tr('3d_pivot'));
+  // Lytro's 3D pivot (lambda, as the perspective pivot; 0, its default, leaves the screen at the focus) goes to Render Settings > 3D's Custom 3D pivot.
+  const stereoPivot = num(r.viewStereoPivot, 0);
+  if (stereoPivot !== 0) {
+    rendering['stereo-pivot-on'] = true;
+    rendering['stereo-pivot'] = Math.round(clamp((stereoPivot * LAMBDA_TO_ALPHA) / FOCUS_RANGE * 100, -100, 100));
+  }
 
   // Animations: Lytro's keyframes, curves included, on our tracks.
   const keyed = recipeAnimation(r, { nativeF, radius, unsupported });

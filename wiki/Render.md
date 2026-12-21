@@ -9,6 +9,7 @@ A stereo pair from two viewpoints across the lens, for photos and videos.
 - *Show 3D* shows the picture in 3D while you edit.
 - *3D type:* *Anaglyph* (red / cyan glasses), *Side by side* (parallel viewing), *Cross-eyed* or *VR headset* (side by side at full size for headsets such as the Meta Quest 3; files get `_3D_SBS` in their names so headset players recognize them).
 - *Baseline:* how far apart the two viewpoints are.
+- *Custom 3D pivot* and *3D pivot:* the depth that sits at the screen, in front of which things come out of it and behind which they go into it. Off: Camera's *Custom pivot* if that is on, otherwise the focus. It is used by *Show 3D*, *Save 3D image* and 3D videos, and a Lytro Desktop photo's 3D pivot is imported into it.
 - *Save 3D image* saves the pair as an image, in the Photo *File format*. With *Show 3D* on, *Export video* makes a 3D video in the same 3D type.
 - *View in VR* (in a headset's web browser, such as the Meta Quest Browser, with the browser version) shows the 3D picture on a large screen in front of you; press a controller trigger to leave.
 

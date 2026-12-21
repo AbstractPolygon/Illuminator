@@ -1095,6 +1095,8 @@
             <option value="iris" data-t="iris_pop"></option>
             <option value="dodge" data-t="dodge_lighten"></option>
             <option value="burn" data-t="burn_darken"></option>
+            <option value="nearer" data-t="depth_nearer"></option>
+            <option value="farther" data-t="depth_farther"></option>
           </select>
           <select id="mask-filter" class="mask-filter" data-t-aria-label="add_a_filter" data-t-title="filters_looks_built_from_masks_around">
             <option value="" data-t="filters"></option>
@@ -1219,6 +1221,9 @@
             </label>
             <label data-t-title="smooths_noise_in_what_the_mask"><span data-t="noise_reduction_2"></span> <output data-for="mx-denoise" for="mx-denoise">0</output>
               <input id="mx-denoise" type="range" min="0" max="100" step="1" value="0" data-default="0">
+            </label>
+            <label data-t-title="moves_the_depth_under_the_mask"><span data-t="depth"></span> <output data-for="mx-depth" for="mx-depth">0</output>
+              <input id="mx-depth" type="range" min="-100" max="100" step="1" value="0" data-default="0">
             </label>
           <button id="mask-delete" type="button" class="wide mask-delete" data-t="delete_mask"></button>
         </div>
@@ -1411,6 +1416,10 @@
           </label>
           <label data-t-title="how_far_apart_the_two_eyes"><span data-t="baseline"></span> <output data-for="stereo-baseline" for="stereo-baseline">60</output>
             <input id="stereo-baseline" type="range" min="10" max="100" step="5" value="60" data-default="60">
+          </label>
+          <label class="check" data-t-title="the_depth_that_sits_at_the_screen"><input id="stereo-pivot-on" type="checkbox"> <span data-t="custom_3d_pivot"></span></label>
+          <label data-t-title="the_depth_that_sits_at_the_screen_2"><span data-t="3d_pivot"></span> <output data-for="stereo-pivot" for="stereo-pivot">0</output>
+            <input id="stereo-pivot" type="range" min="-100" max="100" step="1" value="0" data-default="0" disabled>
           </label>
           <button id="stereo-btn" class="wide" disabled data-t="save_3d_image"></button>
           <button id="vr-btn" class="wide" data-t-title="shows_the_3d_picture_in_a" hidden data-t="view_in_vr"></button>
