@@ -24,7 +24,12 @@
 // metadata, 5 a JPEG thumbnail), answered by a uint32 size per part, then the
 // parts one after another; reads are by offset (C4 00 01 <offset>). Load
 // types 3, 4, 7, 8 and 9 do nothing there, and files by path are not served.
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { tr } = require('./i18n.cjs');
+
+// The reading of the camera's answers that the browser's camera code shares (app/js/core/lytrolist.js).
+const shared = () => import(pathToFileURL(path.join(__dirname, '..', 'app', 'js', 'core', 'lytrolist.js')).href);
 
 const LOAD_TYPES = { hardware_info: 0, file: 1, picture_list: 2, picture: 5, calibration: 6, rawcompressedpicture: 7 };
 // The parts of an ILLUM picture a batch (load type 5) hands out.
@@ -40,11 +45,6 @@ function command(code, ...params) {
   cdb[0] = code;
   params.forEach((p, i) => { if (p !== undefined) cdb[2 + i] = p; });
   return cdb;
-}
-
-function cString(buf) {
-  const end = buf.indexOf(0);
-  return buf.subarray(0, end < 0 ? buf.length : end).toString('latin1');
 }
 
 class LytroCamera {
@@ -175,48 +175,15 @@ class LytroCamera {
   }
 
   async hardwareInfo() {
-    const d = await this.download('hardware_info');
-    return {
-      vendor: cString(d.subarray(0, 256)),
-      serial: cString(d.subarray(256, 384)),
-      build: cString(d.subarray(384, 512)),
-      version: cString(d.subarray(512, 640)),
-    };
+    const { parseHardwareInfo } = await shared();
+    return parseHardwareInfo(await this.download('hardware_info'));
   }
 
-  // [{ id, folder, folderNumber, prefix, number, starred, date, rotation }]
+  // [{ id, folder, folderNumber, prefix, number, starred, date, rotation, name }]
   async pictureList() {
-    const b = await this.download('picture_list');
-    if (b.length < 12 || b.readUInt32LE(0) !== 1) throw new Error(tr('unexpected_picture_list_from_the_camera'));
-    const recordsPerItem = b.readUInt32LE(8);
-    // The header gives the record length (Lyli reads it from there); 128 bytes
-    // is what the cameras seen so far use.
-    const declared = b.readUInt32LE(4);
-    const RECORD = declared >= 124 && declared <= 512 ? declared : 8 + 8 + 4 + 4 + 16 + 4 + 4 + 48 + 28 + 4;
-    const ROTATION = { 1: 0, 8: 90, 3: 180, 6: 270 };
-    const pictures = [];
-    for (let o = 12 + 8 * recordsPerItem; o + RECORD <= b.length; o += RECORD) {
-      const folderPostfix = cString(b.subarray(o, o + 8));
-      const prefix = cString(b.subarray(o + 8, o + 16));
-      const folderNumber = b.readUInt32LE(o + 16);
-      const number = b.readUInt32LE(o + 20);
-      // 16 bytes not used here, then starred (uint32) and focus (float32).
-      const starred = b.readUInt32LE(o + 40);
-      const id = cString(b.subarray(o + 48, o + 96));
-      const date = cString(b.subarray(o + 96, o + 124));
-      const rotation = RECORD >= 128 ? b.readUInt32LE(o + 124) : 1;
-      pictures.push({
-        id,
-        folder: `${String(folderNumber).padStart(3, '0')}${folderPostfix}`,
-        folderNumber,
-        prefix,
-        number,
-        starred: !!starred,
-        date,
-        rotation: ROTATION[rotation] ?? 0,
-        name: `${prefix}${String(number).padStart(4, '0')}`,
-      });
-    }
+    const { parsePictureList } = await shared();
+    const pictures = parsePictureList(await this.download('picture_list'));
+    if (!pictures) throw new Error(tr('unexpected_picture_list_from_the_camera'));
     return pictures;
   }
 
@@ -226,4 +193,4 @@ class LytroCamera {
   }
 }
 
-module.exports = { LytroCamera, LOAD_TYPES, ILLUM_PARTS, PICTURE_FORMATS, command, cString };
+module.exports = { LytroCamera, LOAD_TYPES, ILLUM_PARTS, PICTURE_FORMATS, command };

@@ -9,6 +9,7 @@
 
 import { encodeJson, refFor, writeContainer } from '../core/lfp.js';
 import { tr } from '../i18n.js';
+import { parseHardwareInfo, parsePictureList } from '../core/lytrolist.js';
 
 export const LYTRO_VENDOR = 0x24cf;
 export const FIRST_GENERATION_PRODUCT = 0x00a1;
@@ -18,10 +19,6 @@ const LOAD_TYPES = { hardware_info: 0, file: 1, picture_list: 2, picture: 5, cal
 const KIND_NAMES = { mass: 'mass storage', adb: 'Android debug (adb)', vendor: 'vendor specific' };
 
 const latin1 = (bytes) => String.fromCharCode(...bytes);
-const cString = (bytes) => {
-  const end = bytes.indexOf(0);
-  return latin1(bytes.subarray(0, end < 0 ? bytes.length : end));
-};
 const view = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
 export function command(code, ...params) {
@@ -275,35 +272,12 @@ export class LytroCamera {
   }
 
   async hardwareInfo() {
-    const d = await this.download('hardware_info');
-    return { vendor: cString(d.subarray(0, 256)), serial: cString(d.subarray(256, 384)), build: cString(d.subarray(384, 512)), version: cString(d.subarray(512, 640)) };
+    return parseHardwareInfo(await this.download('hardware_info'));
   }
 
   async pictureList() {
-    const b = await this.download('picture_list');
-    const v = view(b);
-    if (b.length < 12 || v.getUint32(0, true) !== 1) throw new Error(tr('unexpected_picture_list_from_the_camera'));
-    const recordsPerItem = v.getUint32(8, true);
-    const declared = v.getUint32(4, true);
-    const RECORD = declared >= 124 && declared <= 512 ? declared : 128;
-    const ROTATION = { 1: 0, 8: 90, 3: 180, 6: 270 };
-    const pictures = [];
-    for (let o = 12 + 8 * recordsPerItem; o + RECORD <= b.length; o += RECORD) {
-      const folderPostfix = cString(b.subarray(o, o + 8));
-      const prefix = cString(b.subarray(o + 8, o + 16));
-      const folderNumber = v.getUint32(o + 16, true);
-      const number = v.getUint32(o + 20, true);
-      pictures.push({
-        id: cString(b.subarray(o + 48, o + 96)),
-        folder: `${String(folderNumber).padStart(3, '0')}${folderPostfix}`,
-        prefix,
-        number,
-        starred: !!v.getUint32(o + 40, true),
-        date: cString(b.subarray(o + 96, o + 124)),
-        rotation: RECORD >= 128 ? ROTATION[v.getUint32(o + 124, true)] ?? 0 : 0,
-        name: `${prefix}${String(number).padStart(4, '0')}`,
-      });
-    }
+    const pictures = parsePictureList(await this.download('picture_list'));
+    if (!pictures) throw new Error(tr('unexpected_picture_list_from_the_camera'));
     return pictures;
   }
 
