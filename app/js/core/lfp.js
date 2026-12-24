@@ -10,6 +10,7 @@
 // The table of contents (LFM) is JSON. It points at content sections by their
 // sha1 reference. Version 1 files use the "picture.frameArray" layout,
 // version 2 files (ILLUM) use "frames" and "views" and put the LFM at the end.
+import { sha1Hex } from './hash.js';
 import { tr } from '../i18n.js';
 
 const FILE_MAGIC = [0x89, 0x4c, 0x46, 0x50, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -378,10 +379,6 @@ export async function readPhotoSummary(reader) {
 
 // --- writing (used by the synthetic sample generator and tests) ---
 
-async function sha1Hex(bytes) {
-  const digest = await globalThis.crypto.subtle.digest('SHA-1', bytes);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 export function encodeJson(obj) {
   return textEncoder.encode(JSON.stringify(obj, null, 2));

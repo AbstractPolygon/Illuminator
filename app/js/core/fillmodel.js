@@ -12,7 +12,7 @@
 // publishes it (Hugging Face), checked against its size and SHA-256, and kept in the browser's cache until the box is unticked. With both, Settings says which is used.
 
 import { loadOrt } from './ortload.js';
-import { sha256Hex } from './upscalemodels.js';
+import { modelStore } from './modelstore.js';
 import { aiUpscaleAvailable } from './aiupscale.js';
 import { tr } from '../i18n.js';
 
@@ -60,61 +60,26 @@ export async function activeFillModel() {
   return ready.find((m) => m.id === fillModelChoice()) || ready[0] || null;
 }
 
-async function openCache() {
-  try {
-    return typeof caches !== 'undefined' ? await caches.open(CACHE) : null;
-  } catch {
-    return null;
-  }
-}
+const store = modelStore(CACHE);
 
 // 'none' (not downloaded), 'ready', or 'stale' (a file with another hash is kept).
-export async function fillModelState(model = FILL_MODEL) {
-  const cache = await openCache();
-  const hit = cache && (await cache.match(model.url));
-  if (!hit) return 'none';
-  return hit.headers.get('x-sha256') === model.sha256 ? 'ready' : 'stale';
-}
+export const fillModelState = (model = FILL_MODEL) => store.state(model.url, model.sha256);
 
 export async function removeFillModel(model = FILL_MODEL) {
   await releaseFillSession();
   if (fillModelChoice() === model.id) setFillModelChoice('');
-  const cache = await openCache();
-  if (cache) await cache.delete(model.url);
+  await store.remove(model.url);
 }
 
 // Downloads the model (`onProgress(0..1)`), checks it and keeps it. Throws when it cannot be downloaded or is not the file expected; nothing is kept then.
 export async function downloadFillModel(onProgress = () => {}, model = FILL_MODEL) {
-  const cache = await openCache();
-  if (!cache) throw new Error(tr('this_browser_cannot_keep_downloaded_models'));
-  const res = await fetch(model.url);
-  if (!res.ok) throw new Error(tr('could_not_download_name_status', { name: model.name, status: res.status }));
-  const total = +res.headers.get('content-length') || model.size;
-  const parts = [];
-  let got = 0;
-  const reader = res.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    got += value.length;
-    onProgress(Math.min(1, got / total));
-  }
-  const bytes = new Uint8Array(got);
-  let at = 0;
-  for (const p of parts) {
-    bytes.set(p, at);
-    at += p.length;
-  }
-  if (bytes.length !== model.size || (await sha256Hex(bytes)) !== model.sha256) throw new Error(tr('name_did_not_download_correctly_try', { name: model.name }));
-  await cache.put(model.url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream', 'x-sha256': model.sha256 } }));
+  await store.download(model.url, [model.url], model, onProgress);
 }
 
 async function readFillModel(model = FILL_MODEL) {
-  const cache = await openCache();
-  const hit = cache && (await cache.match(model.url));
-  if (!hit || hit.headers.get('x-sha256') !== model.sha256) throw new Error(tr('name_is_not_downloaded_settings_fill', { name: model.name }));
-  return new Uint8Array(await hit.arrayBuffer());
+  const bytes = await store.read(model.url, model.sha256);
+  if (!bytes) throw new Error(tr('name_is_not_downloaded_settings_fill', { name: model.name }));
+  return bytes;
 }
 
 // The model's session, kept for the model last used.

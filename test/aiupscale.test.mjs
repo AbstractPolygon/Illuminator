@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tiledUpscale } from '../app/js/core/aiupscale.js';
-import { methodModel, modelMethod, UPSCALE_MODELS, sha256Hex } from '../app/js/core/upscalemodels.js';
+import { methodModel, modelMethod, UPSCALE_MODELS } from '../app/js/core/upscalemodels.js';
+import { sha256Hex } from '../app/js/core/hash.js';
 
 // A stand in for a model: every pixel repeated scale x scale times (so the right answer is known).
 function nearestModel(tile, scale) {

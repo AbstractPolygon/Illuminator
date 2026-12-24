@@ -5,7 +5,7 @@
 //
 // What they give is a relative depth (larger = nearer, in no unit); core/depthmodel.js fits it to the measured depth.
 
-import { sha256Hex } from './upscalemodels.js';
+import { modelStore, isModelFile } from './modelstore.js';
 import { fetchBig } from './bigfile.js';
 import { tr } from '../i18n.js';
 
@@ -42,13 +42,7 @@ export const DEPTH_MODELS = [
 export const depthModelMethod = (id) => `model:${id}`;
 export const methodDepthModel = (method) => (typeof method === 'string' && method.startsWith('model:') ? DEPTH_MODELS.find((m) => m.id === method.slice(6)) || null : null);
 
-async function openCache() {
-  try {
-    return typeof caches !== 'undefined' ? await caches.open(CACHE) : null;
-  } catch {
-    return null;
-  }
-}
+const store = modelStore(CACHE);
 
 // The copy of a model kept beside the app: the hosted test page (an Artifact page) cannot download from other sites, so its copy of the app carries the model as
 // models/<id>.onnx, in parts (core/bigfile.js; scripts/pages/sync-test-page.mjs --model). Elsewhere there is none.
@@ -65,7 +59,7 @@ async function hasKeptCopy(model) {
 async function keptCopy(model) {
   try {
     const bytes = await fetchBig(keptUrl(model));
-    if (bytes.length === model.size && (await sha256Hex(bytes)) === model.sha256) return bytes;
+    if (await isModelFile(bytes, model)) return bytes;
   } catch {
     // (none here)
   }
@@ -74,51 +68,24 @@ async function keptCopy(model) {
 
 // 'none' (not downloaded), 'ready', or 'stale' (a file with another hash is kept).
 export async function depthModelState(model) {
-  const cache = await openCache();
-  const hit = cache && (await cache.match(model.url));
-  if (!hit) return (await hasKeptCopy(model)) ? 'ready' : 'none';
-  return hit.headers.get('x-sha256') === model.sha256 ? 'ready' : 'stale';
+  const state = await store.state(model.url, model.sha256);
+  if (state === 'none' && (await hasKeptCopy(model))) return 'ready';
+  return state;
 }
 
-export async function removeDepthModel(model) {
-  const cache = await openCache();
-  if (cache) await cache.delete(model.url);
-}
+export const removeDepthModel = (model) => store.remove(model.url);
 
 // Downloads a model (`onProgress(0..1)`), checks it and keeps it. Throws when it cannot be downloaded or is not the file expected; nothing is kept then.
 export async function downloadDepthModel(model, onProgress = () => {}) {
-  const cache = await openCache();
-  if (!cache) throw new Error(tr('this_browser_cannot_keep_downloaded_models'));
-  const res = await fetch(model.url);
-  if (!res.ok) throw new Error(tr('could_not_download_name_status', { name: model.name, status: res.status }));
-  const total = +res.headers.get('content-length') || model.size;
-  const parts = [];
-  let got = 0;
-  const reader = res.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    got += value.length;
-    onProgress(Math.min(1, got / total));
-  }
-  const bytes = new Uint8Array(got);
-  let at = 0;
-  for (const p of parts) {
-    bytes.set(p, at);
-    at += p.length;
-  }
-  if (bytes.length !== model.size || (await sha256Hex(bytes)) !== model.sha256) throw new Error(tr('name_did_not_download_correctly_try', { name: model.name }));
-  await cache.put(model.url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream', 'x-sha256': model.sha256 } }));
+  await store.download(model.url, [model.url], model, onProgress);
 }
 
 export async function readDepthModel(model) {
-  const cache = await openCache();
-  const hit = cache && (await cache.match(model.url));
-  if (hit && hit.headers.get('x-sha256') === model.sha256) return new Uint8Array(await hit.arrayBuffer());
+  const bytes = await store.read(model.url, model.sha256);
+  if (bytes) return bytes;
   // (not downloaded: the copy kept beside the app, where there is one, kept in the cache for next time)
   const kept = await keptCopy(model);
   if (!kept) throw Object.assign(new Error(tr('name_is_not_downloaded_settings_depth', { name: model.name })), { code: 'not-downloaded' });
-  if (cache) await cache.put(model.url, new Response(kept, { headers: { 'content-type': 'application/octet-stream', 'x-sha256': model.sha256 } })).catch(() => {});
+  await store.keep(model.url, kept, model.sha256).catch(() => {});
   return kept;
 }

@@ -7,6 +7,7 @@ import { FILL_MODELS, downloadFillModel, removeFillModel, fillModelState, active
 import { aiUpscaleAvailable } from '../core/aiupscale.js';
 import { UPSCALE_MODELS, modelState, downloadModel, SHARPEN_MODELS, removeModel, modelMethod, sharpenMethod } from '../core/upscalemodels.js';
 import { setMemoryLimits } from '../core/memorybudget.js';
+import { fillModelList, modelRow, modelBox, showModelChoice, errorText } from './modellist.js';
 import { updateCheckOn } from './updates.js';
 import { VERSION } from '../version.js';
 import { tr } from '../i18n.js';
@@ -163,60 +164,25 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
 
   // Settings > Upscaling models: a checkbox per optional model (core/upscalemodels.js). Ticking downloads it, unticking deletes it; a downloaded model appears in Render Settings >
   // Upscaling > Method. They need a graphics card with WebGPU.
-  let modelBusy = false;
+  const modelLock = { busy: false };
   const updatingModels = new Set();
   // Depth models (Settings > Depth models): a downloaded model is a choice under Camera > Depth > Depth method.
-  let depthModelBusy = false;
+  const depthLock = { busy: false };
   async function refreshDepthModels() {
     const select = $('depth-style');
     const before = select.value;
     const list = $('depth-models-list');
-    if (!list.children.length) {
-      for (const m of DEPTH_MODELS) {
-        const row = document.createElement('label');
-        row.className = 'check model-row';
-        const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
-        box.dataset.model = m.id;
-        const text = document.createElement('span');
-        text.textContent = tr('name_note_value_mb', { name: m.name, note: m.note, value: Math.round(m.size / 1e6) });
-        const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
-        row.append(box, text, status);
-        list.append(row);
-        box.onchange = async () => {
-          if (depthModelBusy) {
-            box.checked = !box.checked;
-            return;
-          }
-          depthModelBusy = true;
-          box.disabled = true;
-          try {
-            if (box.checked) {
-              status.textContent = tr('downloading_0');
-              await downloadDepthModel(m, (p) => { status.textContent = tr('downloading_value', { value: Math.round(p * 100) }); });
-            } else {
-              await removeDepthModel(m);
-              // The worker keeps the model's session (tens of megabytes) until told to let it go.
-              await engine.request('releaseDepthModel', { model: m.id }).catch(() => {});
-            }
-            status.textContent = '';
-          } catch (err) {
-            box.checked = false;
-            status.textContent = err && err.message ? err.message : String(err);
-          }
-          depthModelBusy = false;
-          await refreshDepthModels();
-          if (box.checked) depthModelAdded();
-        };
-      }
-    }
+    fillModelList(list, DEPTH_MODELS, {
+      lock: depthLock,
+      download: downloadDepthModel,
+      // (the worker keeps the model's session, tens of megabytes, until told to let it go)
+      remove: async (m) => { await removeDepthModel(m); await engine.request('releaseDepthModel', { model: m.id }).catch(() => {}); },
+      done: async (m, ticked) => { await refreshDepthModels(); if (ticked) depthModelAdded(); },
+    });
     for (const m of DEPTH_MODELS) {
       const have = (await depthModelState(m)) === 'ready';
-      const box = list.querySelector(`input[data-model="${m.id}"]`);
-      box.checked = have;
-      const value = depthModelMethod(m.id);
-      const option = [...select.options].find((o) => o.value === value);
-      if (have && !option) select.append(new Option(m.name, value));
-      else if (!have && option) option.remove();
+      modelBox(list, m).checked = have;
+      showModelChoice(select, m, depthModelMethod(m.id), have);
     }
     // a model that was the method and is gone: back to Automatic
     if (before && ![...select.options].some((o) => o.value === before)) {
@@ -233,52 +199,24 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
 
   // Settings > Fill model (core/fillmodel.js): ticking a model downloads it, unticking deletes it; while one is downloaded, Camera > Perspective > Fill with model can be
   // turned on. With both, "Use" says which one fills.
-  let fillModelBusy = false;
+  const fillLock = { busy: false };
   async function refreshFillModel() {
     const list = $('fill-model-list');
     if (!list.children.length) {
-      for (const model of FILL_MODELS) {
-        const row = document.createElement('label');
-        row.className = 'check model-row';
-        const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
-        box.dataset.model = model.id;
-        const text = document.createElement('span');
-        text.textContent = tr('name_note_value_mb', { name: model.name, note: model.note, value: Math.round(model.size / 1e6) });
-        const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
-        row.append(box, text, status);
-        list.append(row);
-        box.onchange = async () => {
-          if (fillModelBusy) {
-            box.checked = !box.checked;
-            return;
-          }
-          fillModelBusy = true;
-          box.disabled = true;
-          try {
-            if (box.checked) {
-              status.textContent = tr('downloading_0');
-              await downloadFillModel((p) => { status.textContent = tr('downloading_value', { value: Math.round(p * 100) }); }, model);
-              // (the model just downloaded is the one used)
-              setFillModelChoice(model.id);
-            } else {
-              await removeFillModel(model);
-            }
-            status.textContent = '';
-          } catch (err) {
-            box.checked = false;
-            status.textContent = err && err.message ? err.message : String(err);
-          }
-          fillModelBusy = false;
-          await refreshFillModel();
-        };
-      }
       const use = $('fill-model-use');
       use.onchange = () => setFillModelChoice(use.value);
     }
+    fillModelList(list, FILL_MODELS, {
+      lock: fillLock,
+      // (the model just downloaded is the one used)
+      download: async (m, onProgress) => { await downloadFillModel(onProgress, m); setFillModelChoice(m.id); },
+      remove: (m) => removeFillModel(m),
+      done: () => refreshFillModel(),
+    });
     const ready = [];
     for (const model of FILL_MODELS) {
       const have = (await fillModelState(model)) === 'ready';
-      const box = list.querySelector(`input[data-model="${model.id}"]`);
+      const box = modelBox(list, model);
       box.checked = have;
       box.disabled = false;
       if (have) ready.push(model);
@@ -332,13 +270,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       const where = Object.assign(document.createElement('p'), { className: 'hint', textContent: tr('used_in_where', { where: g.where }) });
       list.append(head, where);
       for (const it of g.items) {
-        const row = document.createElement('label');
-        row.className = 'check model-row';
-        const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
-        const text = document.createElement('span');
-        text.textContent = tr('name_note_value_mb', { name: it.m.name, note: it.m.note, value: Math.round(it.m.size / 1e6) });
-        const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
-        row.append(box, text, status);
+        const { row, box, status } = modelRow(it.m);
         list.append(row);
         const have = (await it.have()) === 'ready';
         if (have) {
@@ -375,7 +307,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
         } catch (err) {
           failed++;
           r.box.checked = false;
-          r.status.textContent = err && err.message ? err.message : String(err);
+          r.status.textContent = errorText(err);
         }
       }
       for (const g of new Set(wanted.map((r) => r.g))) await g.refresh().catch(() => {});
@@ -393,61 +325,24 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     const before = select.value;
     const gpuOk = await aiUpscaleAvailable();
     const list = $('models-list');
-    if (!list.children.length) {
-      for (const m of UPSCALE_MODELS) {
-        const row = document.createElement('label');
-        row.className = 'check model-row';
-        const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
-        box.dataset.model = m.id;
-        const text = document.createElement('span');
-        text.textContent = tr('name_note_value_mb', { name: m.name, note: m.note, value: Math.round(m.size / 1e6) });
-        const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
-        row.append(box, text, status);
-        list.append(row);
-        box.onchange = async () => {
-          if (modelBusy) {
-            box.checked = !box.checked;
-            return;
-          }
-          modelBusy = true;
-          box.disabled = true;
-          try {
-            if (box.checked) {
-              status.textContent = tr('downloading_0');
-              await downloadModel(m, (p) => { status.textContent = tr('downloading_value', { value: Math.round(p * 100) }); });
-            } else {
-              await removeModel(m);
-            }
-            status.textContent = '';
-          } catch (err) {
-            box.checked = false;
-            status.textContent = err && err.message ? err.message : String(err);
-          }
-          modelBusy = false;
-          await refreshUpscaleModels();
-        };
-      }
-    }
+    fillModelList(list, UPSCALE_MODELS, { lock: modelLock, download: downloadModel, remove: removeModel, done: () => refreshUpscaleModels() });
     for (const m of UPSCALE_MODELS) {
       const state = await modelState(m);
       const have = state === 'ready';
-      const box = list.querySelector(`input[data-model="${m.id}"]`);
+      const box = modelBox(list, m);
       // a model replaced in the repository since it was downloaded: the new one is fetched again by itself (it was chosen once already)
-      if (state === 'stale' && !modelBusy && !updatingModels.has(m.id)) {
+      if (state === 'stale' && !modelLock.busy && !updatingModels.has(m.id)) {
         updatingModels.add(m.id);
         const status = box.parentElement.querySelector('.model-state');
         status.textContent = tr('updating');
         downloadModel(m, (p) => { status.textContent = tr('updating_value', { value: Math.round(p * 100) }); })
-          .then(() => { status.textContent = ''; }, (err) => { status.textContent = err && err.message ? err.message : String(err); })
+          .then(() => { status.textContent = ''; }, (err) => { status.textContent = errorText(err); })
           .finally(() => { updatingModels.delete(m.id); refreshUpscaleModels().catch(() => {}); });
       }
       box.checked = have || state === 'stale';
       box.disabled = !gpuOk && !have;
       box.title = gpuOk ? '' : tr('needs_a_gpu');
-      const value = modelMethod(m.id);
-      const option = [...select.options].find((o) => o.value === value);
-      if (have && !option) select.append(new Option(m.name, value));
-      else if (!have && option) option.remove();
+      showModelChoice(select, m, modelMethod(m.id), have);
     }
     // a model that was the method and is gone: back to Lanczos
     if (before && ![...select.options].some((o) => o.value === before)) {
@@ -467,51 +362,14 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
     const before = select.value;
     const gpuOk = await aiUpscaleAvailable();
     const list = $('sharpen-models-list');
-    if (!list.children.length) {
-      for (const m of SHARPEN_MODELS) {
-        const row = document.createElement('label');
-        row.className = 'check model-row';
-        const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
-        box.dataset.model = m.id;
-        const text = document.createElement('span');
-        text.textContent = tr('name_note_value_mb', { name: m.name, note: m.note, value: Math.round(m.size / 1e6) });
-        const status = Object.assign(document.createElement('span'), { className: 'hint model-state' });
-        row.append(box, text, status);
-        list.append(row);
-        box.onchange = async () => {
-          if (modelBusy) {
-            box.checked = !box.checked;
-            return;
-          }
-          modelBusy = true;
-          box.disabled = true;
-          try {
-            if (box.checked) {
-              status.textContent = tr('downloading_0');
-              await downloadModel(m, (p) => { status.textContent = tr('downloading_value', { value: Math.round(p * 100) }); });
-            } else {
-              await removeModel(m);
-            }
-            status.textContent = '';
-          } catch (err) {
-            box.checked = false;
-            status.textContent = err && err.message ? err.message : String(err);
-          }
-          modelBusy = false;
-          await refreshSharpenModels();
-        };
-      }
-    }
+    fillModelList(list, SHARPEN_MODELS, { lock: modelLock, download: downloadModel, remove: removeModel, done: () => refreshSharpenModels() });
     for (const m of SHARPEN_MODELS) {
       const have = (await modelState(m)) === 'ready';
-      const box = list.querySelector(`input[data-model="${m.id}"]`);
+      const box = modelBox(list, m);
       box.checked = have;
       box.disabled = !gpuOk && !have;
       box.title = gpuOk ? '' : tr('needs_a_gpu');
-      const value = sharpenMethod(m.id);
-      const option = [...select.options].find((o) => o.value === value);
-      if (have && !option) select.append(new Option(m.name, value));
-      else if (!have && option) option.remove();
+      showModelChoice(select, m, sharpenMethod(m.id), have);
     }
     if (before && ![...select.options].some((o) => o.value === before)) select.value = '';
     else select.value = before;

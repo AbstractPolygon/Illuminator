@@ -5,6 +5,7 @@
 import { scanTar, readTarEntry } from './tar.js';
 import { cameraInfo, unpackRaw } from './raw.js';
 import { gridFromCamera, lensCenters, lensCenter, toLocal } from './lenslet.js';
+import { sha1Hex } from './hash.js';
 import { tr } from '../i18n.js';
 
 // HOTPIXEL.BIN: a 32-bit count N, then N/2 column words followed by N/2
@@ -147,8 +148,6 @@ export function whiteOffsets(white, grid, table) {
   return n;
 }
 
-const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
-const sha1 = async (bytes) => hex(await crypto.subtle.digest('SHA-1', bytes));
 
 // ---------------------------------------------------------------- importing
 
@@ -221,7 +220,7 @@ export async function importCalibration(source, storage, { onProgress = () => {}
       const m = await measure(await e.read(), decode.decode(await txt.read()));
       await storage.writeBlob(`${dir}/White_${stem}.bin`, new Blob([m.off]));
       const { off, ...meta } = m;
-      whites.push({ stem, gct: await sha1(await gct.read()), ...meta });
+      whites.push({ stem, gct: await sha1Hex(await gct.read()), ...meta });
     } catch (err) {
       console.warn(`White image ${stem} not used`, err);
     }

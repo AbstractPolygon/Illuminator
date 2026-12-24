@@ -6,7 +6,7 @@
 import { loadOrt } from './ortload.js';
 import { nthSmallest } from './typed.js';
 
-import { sha256Hex } from './upscalemodels.js';
+import { modelStore, fetchBytes, isModelFile } from './modelstore.js';
 import { tr } from '../i18n.js';
 
 // Pinned to one commit (not the mutable main branch) and checked against the SHA-256 and size of each file, as core/depthmodels.js does.
@@ -29,39 +29,18 @@ async function hasWebGpu() {
   }
 }
 
+const store = modelStore(CACHE);
+
+// A model file: the kept copy (any, as files kept before the hashes were stored with them are not marked), else downloaded, checked and kept.
 async function modelBytes(name, onProgress) {
   const url = MODEL_BASE + name;
-  let cache = null;
-  try {
-    cache = await caches.open(CACHE);
-    const hit = await cache.match(url);
-    if (hit) return new Uint8Array(await hit.arrayBuffer());
-  } catch {
-    cache = null;
-  }
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(tr('could_not_download_name_status', { name, status: res.status }));
-  const total = +res.headers.get('content-length') || 0;
-  const parts = [];
-  let got = 0;
-  const reader = res.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    got += value.length;
-    if (total && onProgress) onProgress(got / total);
-  }
-  const bytes = new Uint8Array(got);
-  let at = 0;
-  for (const p of parts) {
-    bytes.set(p, at);
-    at += p.length;
-  }
+  const kept = await store.read(url, null).catch(() => null);
+  if (kept) return kept;
   const expect = SEG_HASHES[name];
-  if (expect && (bytes.length !== expect.size || (await sha256Hex(bytes)) !== expect.sha256)) throw new Error(tr('name_did_not_download_correctly_try', { name }));
+  const bytes = await fetchBytes(url, { name, size: expect?.size }, onProgress);
+  if (expect && !(await isModelFile(bytes, expect))) throw new Error(tr('name_did_not_download_correctly_try', { name }));
   try {
-    if (cache) await cache.put(url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream' } }));
+    await store.keep(url, bytes, expect?.sha256 || '');
   } catch {
     // Not kept: downloaded again next time.
   }
