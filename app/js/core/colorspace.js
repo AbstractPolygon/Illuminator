@@ -5,6 +5,7 @@
 // beyond sRGB's range, it re-encodes the same colors and tags them.
 
 import { concatBytes as concat, crc32, deflate } from './helpers.js';
+import { invert3, mul3, apply3 } from './mat3.js';
 
 const D65 = [0.3127, 0.329];
 const D50 = [0.3457, 0.3585];
@@ -25,27 +26,13 @@ export const COLOR_SPACE_IDS = Object.keys(COLOR_SPACES);
 // ---------------------------------------------------------------- matrices
 
 const xyzOf = ([x, y]) => [x / y, 1, (1 - x - y) / y];
-const mul = (A, B) => A.map((row, i) => B[0].map((_, j) => row.reduce((s, v, k) => s + v * B[k][j], 0)));
-const apply = (M, v) => M.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
 
-function invert3(m) {
-  const [[a, b, c], [d, e, f], [g, h, i]] = m;
-  const A = e * i - f * h;
-  const B = -(d * i - f * g);
-  const C = d * h - e * g;
-  const det = a * A + b * B + c * C;
-  return [
-    [A / det, -(b * i - c * h) / det, (b * f - c * e) / det],
-    [B / det, (a * i - c * g) / det, -(a * f - c * d) / det],
-    [C / det, -(a * h - b * g) / det, (a * e - b * d) / det],
-  ];
-}
 
 // RGB (linear) -> XYZ with the space's own white point.
 function rgbToXyz(space) {
   const P = space.primaries.map(xyzOf); // columns
   const M = [0, 1, 2].map((r) => [P[0][r], P[1][r], P[2][r]]);
-  const S = apply(invert3(M), xyzOf(space.white));
+  const S = apply3(invert3(M), xyzOf(space.white));
   return M.map((row) => row.map((v, j) => v * S[j]));
 }
 
@@ -53,22 +40,22 @@ function rgbToXyz(space) {
 const BRADFORD = [[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367], [0.0389, -0.0685, 1.0296]];
 function adaptation(from, to) {
   if (from[0] === to[0] && from[1] === to[1]) return [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  const a = apply(BRADFORD, xyzOf(from));
-  const b = apply(BRADFORD, xyzOf(to));
+  const a = apply3(BRADFORD, xyzOf(from));
+  const b = apply3(BRADFORD, xyzOf(to));
   const S = [[b[0] / a[0], 0, 0], [0, b[1] / a[1], 0], [0, 0, b[2] / a[2]]];
-  return mul(invert3(BRADFORD), mul(S, BRADFORD));
+  return mul3(invert3(BRADFORD), mul3(S, BRADFORD));
 }
 
 // The space's colorants as seen from the D50 connection space (the ICC way).
 export function colorantsD50(id) {
   const s = COLOR_SPACES[id];
-  return mul(adaptation(s.white, D50), rgbToXyz(s));
+  return mul3(adaptation(s.white, D50), rgbToXyz(s));
 }
 
 // Linear sRGB -> linear RGB of the space.
 export function fromSrgbMatrix(id) {
   const toXyz = colorantsD50('srgb');
-  return mul(invert3(colorantsD50(id)), toXyz);
+  return mul3(invert3(colorantsD50(id)), toXyz);
 }
 
 // ---------------------------------------------------------------- curves

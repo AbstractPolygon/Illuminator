@@ -5,6 +5,7 @@
 // Layout: 'ILPC', uint32 format version, uint32 header length, the header (JSON, UTF-8, padded to 4 bytes), then the depth as float32.
 // The header's `key` says what the depth was measured with (the cache revision in core/cacherev.js, the photo, the settings that change it); a cache whose key
 // differs from the photo's current one is not used, and is written again after the new measurement.
+import { startBinFile, readBinFile } from './binfile.js';
 
 export const PROCESSED_FILE = 'processed.illuminator.bin';
 const MAGIC = 0x434c5049; // 'ILPC' read as a little endian uint32
@@ -18,24 +19,13 @@ export function encodeProcessed({ key, w, h, alpha, focusOffset, open, extra = [
   // `models`: what each depth model made for the photo ([{ key, w, h, rel: Float32Array }]), stored after the lens offsets, so the model does not run again on every open
   const kept = models.filter((m) => m.rel && m.rel.length === m.w * m.h && m.w > 0);
   const entries = extra.filter((e) => e.alpha && e.alpha.length === e.w * e.h && e.confidence && e.confidence.length === e.alpha.length);
-  const header = new TextEncoder().encode(JSON.stringify({
+  const file = startBinFile(MAGIC, FORMAT, {
     key, w, h, focusOffset: Number.isFinite(focusOffset) ? focusOffset : null, open: open || null,
     extra: entries.map((e) => ({ key: e.key, w: e.w, h: e.h, range: e.range || null, flat: !!e.flat })),
     lens: lens ? { key: lens.key, r0: lens.r0, c0: lens.c0, rows: lens.rows, cols: lens.cols } : null,
     models: kept.map((m) => ({ key: m.key, w: m.w, h: m.h })),
-  }));
-  const padded = Math.ceil(header.length / 4) * 4;
-  const out = new Uint8Array(12 + padded + (alpha.length + entries.reduce((n, e) => n + 2 * e.alpha.length, 0) + (lens ? lens.dx.length + lens.dy.length : 0) + kept.reduce((n, m) => n + m.rel.length, 0)) * 4);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, MAGIC, true);
-  view.setUint32(4, FORMAT, true);
-  view.setUint32(8, header.length, true);
-  out.set(header, 12);
-  let at = 12 + padded;
-  const put = (a) => {
-    out.set(new Uint8Array(a.buffer, a.byteOffset, a.length * 4), at);
-    at += a.length * 4;
-  };
+  }, (alpha.length + entries.reduce((n, e) => n + 2 * e.alpha.length, 0) + (lens ? lens.dx.length + lens.dy.length : 0) + kept.reduce((n, m) => n + m.rel.length, 0)) * 4);
+  const { put } = file;
   put(alpha);
   for (const e of entries) {
     put(e.alpha);
@@ -47,7 +37,7 @@ export function encodeProcessed({ key, w, h, alpha, focusOffset, open, extra = [
     put(lens.dy);
   }
   for (const m of kept) put(m.rel);
-  return out;
+  return file.out;
 }
 
 // A key is JSON text of an object (core/cacherev.js keys): anything else is damage.
@@ -64,12 +54,10 @@ function validKey(key) {
 // ArrayBuffer -> { key, w, h, alpha, focusOffset, open, extra } or null when it is not a usable cache.
 export function decodeProcessed(buffer) {
   try {
-    if (!buffer || buffer.byteLength < 12) return null;
-    const view = new DataView(buffer);
-    if (view.getUint32(0, true) !== MAGIC || view.getUint32(4, true) !== FORMAT) return null;
-    const length = view.getUint32(8, true);
-    const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 12, length)));
-    let at = 12 + Math.ceil(length / 4) * 4;
+    const file = readBinFile(buffer, MAGIC, FORMAT);
+    if (!file) return null;
+    const { header } = file;
+    let at = file.at;
     if (!header || typeof header !== 'object' || typeof header.key !== 'string') return null;
     const n = header.w * header.h;
     const listed = Array.isArray(header.extra) ? header.extra : [];

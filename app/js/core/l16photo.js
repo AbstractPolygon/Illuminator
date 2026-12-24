@@ -13,6 +13,7 @@ import { measureDepth, measureDepthPooled } from './l16depth.js';
 import { classicDepth } from './l16classic.js';
 import { fuse } from './l16fusion.js';
 import { tr } from '../i18n.js';
+import { mul3Flat } from './mat3.js';
 
 // Half the distance the viewpoint may travel, in mm (the wide modules are about 70 mm apart at most).
 export const RIG_RADIUS_MM = 24;
@@ -43,11 +44,6 @@ export function cameraInfoOf(parsed, ref) {
 }
 
 const XYZ_D50_TO_SRGB = [3.1338561, -1.6168667, -0.4906146, -0.9787684, 1.9161415, 0.0334540, 0.0719453, -0.2289914, 1.4052427];
-const mul3 = (a, b) => {
-  const o = new Array(9).fill(0);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) o[3 * i + j] += a[3 * i + k] * b[3 * k + j];
-  return o;
-};
 
 // The matrix from the white balanced camera color to linear sRGB, from the reference camera's color calibration: each calibrated light (D65, A, F11) has a forward matrix (white balanced
 // camera to XYZ D50), and the one for this capture's light is the mix of them by how near each light's red/green and blue/green ratios are to the capture's (the white balance gains
@@ -74,7 +70,7 @@ export function colorMatrixOf(parsed, ref) {
     for (let i = 0; i < 9; i++) mat[i] += w * v[i];
     total += w;
   }
-  return mul3(XYZ_D50_TO_SRGB, mat.map((x) => x / total));
+  return mul3Flat(XYZ_D50_TO_SRGB, mat.map((x) => x / total));
 }
 
 // The color matrix applied to linear rgb (3 per pixel), in place; what falls below zero is cut.

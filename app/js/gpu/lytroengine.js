@@ -14,6 +14,7 @@ import { lensRange } from '../core/lenslet.js';
 import { bisgMatrix } from '../core/lytroedof.js';
 import { LAMBDA_TO_ALPHA } from '../core/recipe.js';
 import { DEPTH_STEP_TOLERANCE } from '../core/superres.js';
+import { invert3Flat } from '../core/mat3.js';
 
 const BAND = 256;
 const MARGIN = 80;
@@ -835,21 +836,13 @@ export function lytroSplatGpu(gpu, P, onProgress = null) {
 
   const bis = !!P.opts.bisg;
   const ccm = bisgMatrix(cam);
-  const inv3 = (m) => {
-    const [a0, b0, c0, d0, e0, f0, g0, h0, i0] = m;
-    const A = e0 * i0 - f0 * h0;
-    const B = -(d0 * i0 - f0 * g0);
-    const C = d0 * h0 - e0 * g0;
-    const det = a0 * A + b0 * B + c0 * C;
-    return [A / det, -(b0 * i0 - c0 * h0) / det, (b0 * f0 - c0 * e0) / det, B / det, (a0 * i0 - c0 * g0) / det, -(a0 * f0 - c0 * d0) / det, C / det, -(a0 * h0 - b0 * g0) / det, (a0 * e0 - b0 * d0) / det];
-  };
   const colMajor = (m) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
   const bisgUniforms = (U) => {
     gl.uniform1i(U.uBisg, bis ? 1 : 0);
     gl.uniform3fv(U.uBlack, dev.black);
     gl.uniform2f(U.uBisgA, (cam.white[0] - cam.black[0]) / 1023, 1 - cam.black[1] / 1023);
     gl.uniformMatrix3fv(U.uCcm, false, colMajor(ccm));
-    gl.uniformMatrix3fv(U.uCcmInv, false, colMajor(inv3(ccm)));
+    gl.uniformMatrix3fv(U.uCcmInv, false, colMajor(invert3Flat(ccm)));
   };
   const common = (U, t0) => {
     gl.uniform2i(U.uSize, cam.width, cam.height);

@@ -10,17 +10,12 @@ import { decodeFrame } from './lri.js';
 import { smoothDepth } from './depth.js';
 import { boxBlur } from './helpers.js';
 import { tr } from '../i18n.js';
+import { mul3Flat, transpose3Flat } from './mat3.js';
 
-const mul3 = (a, b) => {
-  const o = new Array(9);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[3 * i + j] = a[3 * i] * b[j] + a[3 * i + 1] * b[3 + j] + a[3 * i + 2] * b[6 + j];
-  return o;
-};
-const transpose3 = (a) => [a[0], a[3], a[6], a[1], a[4], a[7], a[2], a[5], a[8]];
 
 // The pose of camera `c` relative to camera `ref`: a point P in the reference camera's frame is R P + T in c's.
 export function relativePose(ref, c) {
-  const R = mul3(c.R, transpose3(ref.R));
+  const R = mul3Flat(c.R, transpose3Flat(ref.R));
   const T = [c.T[0] - (R[0] * ref.T[0] + R[1] * ref.T[1] + R[2] * ref.T[2]), c.T[1] - (R[3] * ref.T[0] + R[4] * ref.T[1] + R[5] * ref.T[2]), c.T[2] - (R[6] * ref.T[0] + R[7] * ref.T[1] + R[8] * ref.T[2])];
   return { R, T };
 }

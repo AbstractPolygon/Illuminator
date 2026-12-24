@@ -8,6 +8,7 @@ import { lensWarp } from './lens.js';
 import { blendedCcm } from './raw.js';
 import { FILTER_DESCRIPTORS } from './lytrofilters.js';
 import { clamp01, inflate } from './helpers.js';
+import { invert3Flat, apply3Flat } from './mat3.js';
 
 // ---- the photo's reconstruction filter bank --------------------------------
 
@@ -772,15 +773,6 @@ function sharpenHighlights(dm, W, H, { amount = 0.25, c = 0.7, clampPre = 0, cla
 // clipped areas in the hues of the weight w, (2) the luminance Y of the normalized Lab (linear Y, D65) is smoothed by the first order IIR filter and becomes low + 1.25 (Y - low)
 // (the highlight threshold is -infinity for the ILLUM's saturation recovery type 1), a and b kept, and the colour goes back through the matrices.
 const SRGB_XYZ = [0.4124564, 0.3575761, 0.1804375, 0.2126729, 0.7151522, 0.0721750, 0.0193339, 0.1191920, 0.9503041];
-const mul3 = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
-function inv3(m) {
-  const [a, b, c, d, e, f, g, h, i] = m;
-  const A = e * i - f * h;
-  const B = -(d * i - f * g);
-  const C = d * h - e * g;
-  const det = a * A + b * B + c * C;
-  return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
-}
 const labF = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787037 * t + 0.137931);
 const labFinv = (f) => (f > 0.206893 ? f * f * f : (f - 0.137931) / 7.787037);
 const SUPPRESS_CURVE = [[0, 0], [0.6, 0], [0.75, 0.2], [0.84, 1]];
@@ -807,9 +799,9 @@ export function bisgMatrix(cam) {
 
 function bisgFilter(dm, raw, cam, dev, W, H, { amount = 0.25, c = 0.7 } = {}) {
   const ccm = bisgMatrix(cam);
-  const ccmInv = inv3(ccm);
-  const toXyz = mul3.bind(null, SRGB_XYZ);
-  const fromXyz = inv3(SRGB_XYZ);
+  const ccmInv = invert3Flat(ccm);
+  const toXyz = apply3Flat.bind(null, SRGB_XYZ);
+  const fromXyz = invert3Flat(SRGB_XYZ);
   // the engine's units: raw / 1023 less the black level; ours divide by (white - black)
   const sE = (cam.white[0] - cam.black[0]) / 1023;
   const blackN = cam.black[1] / 1023;
@@ -828,7 +820,7 @@ function bisgFilter(dm, raw, cam, dev, W, H, { amount = 0.25, c = 0.7 } = {}) {
   const rgb = [0, 0, 0];
   // the colour after the chroma suppression: linear sRGB-ish (the colour matrix's output), its XYZ
   const suppressed = (x, y) => {
-    const s = mul3(ccm, [rgb[0] * sE, rgb[1] * sE, rgb[2] * sE]);
+    const s = apply3Flat(ccm, [rgb[0] * sE, rgb[1] * sE, rgb[2] * sE]);
     const Y = 0.299 * s[0] + 0.587 * s[1] + 0.114 * s[2];
     let Cb = -0.168736 * s[0] - 0.331264 * s[1] + 0.5 * s[2];
     let Cr = 0.5 * s[0] - 0.418688 * s[1] - 0.081312 * s[2];
@@ -873,8 +865,8 @@ function bisgFilter(dm, raw, cam, dev, W, H, { amount = 0.25, c = 0.7 } = {}) {
       const fN = labF(Yn);
       const X2 = 0.95047 * labFinv(fN + aa / 500);
       const Z2 = 1.08883 * labFinv(fN - bb / 200);
-      const s2 = mul3(fromXyz, [X2, Yn, Z2]);
-      const c2 = mul3(ccmInv, s2);
+      const s2 = apply3Flat(fromXyz, [X2, Yn, Z2]);
+      const c2 = apply3Flat(ccmInv, s2);
       out[0] = c2[0] / sE;
       out[1] = c2[1] / sE;
       out[2] = c2[2] / sE;

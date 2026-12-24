@@ -5,6 +5,7 @@
 // merged picture as uint16 (each value v stored as round(sqrt(v / RANGE) * 65535): fine steps in the dark, where they show).
 // The header's `key` says what it was made with (L16_CACHE_REV, the photo, Remove hot pixels); one whose key differs from the photo's current one is not used, and is
 // written again after the new measurement.
+import { startBinFile, readBinFile } from './binfile.js';
 
 export const L16_CACHE_FILE = 'l16.illuminator.bin';
 // Raise when the depth measurement or the merge changes what they make.
@@ -21,27 +22,16 @@ export function l16CacheKey(photoId, hot) {
 export function encodeL16Cache({ key, depth, wide }) {
   const { invZ, confidence, ...depthMeta } = depth;
   const conf = confidence && confidence.length === invZ.length ? confidence : null;
-  const header = new TextEncoder().encode(JSON.stringify({
+  const n = wide.width * wide.height * 3;
+  const file = startBinFile(MAGIC, FORMAT, {
     key,
     depth: { ...depthMeta, K: Array.from(depthMeta.K || []), hasConfidence: !!conf },
     wide: { width: wide.width, height: wide.height, used: wide.used || null },
-  }));
-  const padded = Math.ceil(header.length / 4) * 4;
-  const n = wide.width * wide.height * 3;
-  const out = new Uint8Array(12 + padded + (invZ.length + (conf ? conf.length : 0)) * 4 + n * 2);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, MAGIC, true);
-  view.setUint32(4, FORMAT, true);
-  view.setUint32(8, header.length, true);
-  out.set(header, 12);
-  let at = 12 + padded;
-  const put = (a) => {
-    out.set(new Uint8Array(a.buffer, a.byteOffset, a.length * 4), at);
-    at += a.length * 4;
-  };
-  put(Float32Array.from(invZ));
-  if (conf) put(Float32Array.from(conf));
-  const q = new Uint16Array(out.buffer, at, n);
+  }, (invZ.length + (conf ? conf.length : 0)) * 4 + n * 2);
+  file.put(Float32Array.from(invZ));
+  if (conf) file.put(Float32Array.from(conf));
+  const out = file.out;
+  const q = new Uint16Array(out.buffer, file.at, n);
   for (let i = 0; i < n; i++) q[i] = Math.round(Math.sqrt(Math.min(1, Math.max(0, wide.rgb[i] / RANGE))) * 65535);
   return out;
 }
@@ -50,19 +40,12 @@ export function encodeL16Cache({ key, depth, wide }) {
 export function decodeL16Cache(bytes) {
   if (!bytes) return null;
   const buf = bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  if (buf.byteLength < 12) return null;
-  const view = new DataView(buf);
-  if (view.getUint32(0, true) !== MAGIC || view.getUint32(4, true) !== FORMAT) return null;
-  const hl = view.getUint32(8, true);
-  let header;
-  try {
-    header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, hl)));
-  } catch {
-    return null;
-  }
+  const file = readBinFile(buf, MAGIC, FORMAT);
+  if (!file || !file.header) return null;
+  const { header } = file;
   const { depth: dm, wide: wm } = header;
   if (!dm || !wm) return null;
-  let at = 12 + Math.ceil(hl / 4) * 4;
+  let at = file.at;
   const nd = dm.width * dm.height;
   const n = wm.width * wm.height * 3;
   if (buf.byteLength < at + nd * 4 * (dm.hasConfidence ? 2 : 1) + n * 2) return null;

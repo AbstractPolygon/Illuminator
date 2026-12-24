@@ -6,6 +6,7 @@
 // Verified against the library tile by tile (every helper, every level and channel call, and whole pictures of many sizes): see docs/lytro-re-notes.md.
 // Known difference: straight lines no longer than the filter radius (only at the coarsest level of strips 1-3 px wide) follow the library's out-of-range reads.
 import { ENGINE_NR_PROFILES } from './enginenr-profiles.js';
+import { invert3, mul3 } from './mat3.js';
 
 const f32 = Math.fround;
 const PI2 = f32(1.5707963705062866);
@@ -610,14 +611,8 @@ export function nrStrengths(lumSlider, colSlider, totalGain) {
 // ---- the picture in and out of the filter's planes: linear sRGB <-> gamma 2.2 ProPhoto (D50) x 255, through 65536 entry lookups ----
 const XYZ_PP = [[1.3459433, -0.2556075, -0.0511118], [-0.5445989, 1.5081673, 0.0205351], [0, 0, 1.2118128]];
 const SRGB_XYZ_D50 = [[0.4360747, 0.3850649, 0.1430804], [0.2225045, 0.7168786, 0.0606169], [0.0139322, 0.0971045, 0.7141733]];
-const mul3 = (a, b) => a.map((r, i) => b[0].map((_, j) => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j]));
-const inv3 = (m) => {
-  const [[a, b, c], [d, e, f], [g, h, i]] = m;
-  const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-  return [[(e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det], [(f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det], [(d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det]];
-};
 const TO_PP = mul3(XYZ_PP, SRGB_XYZ_D50).map((r) => r.map(f32));
-const FROM_PP = inv3(mul3(XYZ_PP, SRGB_XYZ_D50)).map((r) => r.map(f32));
+const FROM_PP = invert3(mul3(XYZ_PP, SRGB_XYZ_D50)).map((r) => r.map(f32));
 let GAMMA_IN = null;
 let GAMMA_OUT = null;
 function gammaTables() {
