@@ -1,12 +1,21 @@
 // Retouch: spot removal, the healing brush and red-eye (core/retouch.js). The spots are kept as JSON in a hidden field, so they are saved with the photo's edits like every other
 // control. A tool places a spot where the picture is clicked (or a stroke where it is painted) and the spots are drawn over the picture (a circle on the blemish, a dashed one on
 // its source), which can be dragged.
-import { parseSpots, defaultSpot, MAX_SPOTS } from '../core/retouch.js';
+import { parseSpots, defaultSpot, MAX_SPOTS, rebaseSpot } from '../core/retouch.js';
 import { bestSource } from '../core/autosource.js';
 import { tr } from '../i18n.js';
 
 export function initRetouch({ $, state, canvas, engine, applySettingsSoon, scheduleSave, viewPoint, sourceFraction, canRender, showError, showNotice, applyMatrix, stillDepth, refocus }) {
   const getSpots = () => parseSpots($('retouch-spots').value);
+  // The picture on show's viewpoint and the depth that stays still in it, with how the photo's scene moves (worker.js sceneMoveScale): a spot made at another viewpoint or
+  // focus is drawn, picked and moved where the picture shows it (rebaseSpot).
+  const viewAnchor = () => {
+    const m = (state.info && state.info.sceneMove) || {};
+    const box = m.viewBox || 0;
+    const hold = (q) => Math.max(-box, Math.min(box, q));
+    return { ...m, u: state.camera.u || 0, v: state.camera.v || 0, focus: stillDepth(), clamp: box > 0 ? (u, v) => [hold(u), hold(v)] : null };
+  };
+  const here = (s) => rebaseSpot(s, viewAnchor());
 
   state.retouchSel = -1;
   state.retouchTool = null; // 'select' | 'spot' | 'brush' | 'fill' | 'redeye'
@@ -215,7 +224,8 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
       g.stroke();
       g.globalAlpha = 1;
     };
-    spots.forEach((s, i) => {
+    spots.forEach((made, i) => {
+      const s = here(made);
       const sel = i === state.retouchSel;
       const R = s.r * big;
       const color = sel ? '#4da3ff' : 'rgba(255,255,255,0.85)';
@@ -386,8 +396,9 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
 
   $('rt-autosource').onclick = async () => {
     const spots = getSpots();
-    const s = spots[state.retouchSel];
-    if (!s || s.mode === 'redeye') return;
+    if (!spots[state.retouchSel] || spots[state.retouchSel].mode === 'redeye') return;
+    // (searched on the picture on show: the spot where it shows)
+    const s = here(spots[state.retouchSel]);
     const found = findSource(s);
     if (!found) {
       showError(new Error(tr('no_place_in_the_picture_fits')), tr('no_source_found'));
@@ -398,7 +409,7 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     const now = getSpots();
     const mine = now[state.retouchSel];
     if (mine && mine.id === s.id) {
-      Object.assign(mine, { sx: s.sx, sy: s.sy, sdepth: s.sdepth });
+      now[state.retouchSel] = { ...here(mine), sx: s.sx, sy: s.sy, sdepth: s.sdepth };
       setSpots(now);
       renderList();
     }
@@ -483,13 +494,16 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     // the selected spot first, then the others
     const order = [...spots.keys()].sort((a, b) => (b === state.retouchSel) - (a === state.retouchSel));
     for (const i of order) {
-      const s = spots[i];
+      const s = here(spots[i]);
       const reach = Math.max(s.r * big, 8);
       // whichever of the spot and its source is nearer (they can overlap)
       const dSpot = distanceTo(s, fx, fy);
       const dSource = s.mode !== 'redeye' ? distanceTo(s, fx, fy, [s.sx - s.x, s.sy - s.y]) : Infinity;
       const grab = Math.min(dSpot, dSource) > reach ? null : dSource < dSpot ? 'source' : 'spot';
       if (grab) {
+        // (the spot as this picture shows it, as if made here: it is drawn where it was, and moves with the pointer)
+        spots[i] = s;
+        setSpots(spots, { final: false });
         state.retouchSel = i;
         renderList();
         drag = { i, grab, fx, fy, orig: JSON.parse(JSON.stringify(s)) };

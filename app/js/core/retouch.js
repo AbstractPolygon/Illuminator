@@ -6,8 +6,10 @@
 // spot was made at) }.
 //
 // Anchored to the scene: the picture is made from a viewpoint (u, v) at a focus, and a point of the scene at `depth` moves between viewpoints and between focuses by
-// k * (u * (depth - ref)), where ref is the depth that stays still: the focus when the picture is refocused, 0 for a single (pinhole) view. resolveSpots moves the blemish and the source by how far that is from where the spot was made, each by its own depth, so the spot stays on the same
-// blemish as the viewpoint or the focus changes. `k` converts to picture fractions (see anchorScale in worker.js).
+// (kx, ky) * (u, v) * (depth - ref), where ref is the depth that stays still: the focus when a light field is refocused, 0 for a single (pinhole) view, and for a processed
+// photo (one picture with a depth) the depth its picture turns about, whatever the focus (`still`). resolveSpots moves the blemish and the source by how far that is from
+// where the spot was made, each by its own depth, so the spot stays on the same blemish as the viewpoint or the focus changes. kx and ky turn it into fractions of the
+// picture's width and height (see sceneMoveScale in worker.js).
 //
 // A spot with a `path` ([[x, y], ...], fractions of the picture) is a brush stroke: round dabs of radius r along the path, each copying from the same offset (sx - x, sy - y); it
 // is expanded into dabs by resolveSpots. Mode 'redeye' has no source: inside the circle, red pixels are made neutral and darker (strength = opacity).
@@ -61,15 +63,42 @@ export function parseSpots(text) {
     });
 }
 
-// The spots as one picture sees them: moved for the viewpoint (u, v) and the focus, for the scene they were anchored in, and strokes expanded into round dabs. Only spots that
-// are on. (`focus` here is the depth that stays still.)
-export function resolveSpots(spots, { u = 0, v = 0, focus = 0, k = 0 } = {}) {
+// How far a point of the scene at `depth` has moved, [x, y] in fractions of the picture, from where something stuck to the scene was made (`made`: { u0, v0, focus0 }, the
+// viewpoint and the depth that stayed still there) to the picture `anchor` is for: { u, v (its viewpoint), focus (the depth that stays still), kx, ky (the movement per
+// unit of viewpoint and depth), still (a fixed depth that stays still, for every picture, in place of focus and focus0), clamp(u, v) (the viewpoints the photo can show) }.
+export function sceneMove(anchor, depth, made) {
+  const a = anchor || {};
+  const kx = a.kx ?? a.k ?? 0;
+  const ky = a.ky ?? a.k ?? 0;
+  if ((!kx && !ky) || !Number.isFinite(depth)) return [0, 0];
+  const fixed = Number.isFinite(a.still);
+  const ref = fixed ? a.still : a.focus || 0;
+  const ref0 = fixed ? a.still : made.focus0 || 0;
+  const [u, v] = a.clamp ? a.clamp(a.u || 0, a.v || 0) : [a.u || 0, a.v || 0];
+  const [u0, v0] = a.clamp ? a.clamp(made.u0 || 0, made.v0 || 0) : [made.u0 || 0, made.v0 || 0];
+  return [kx * (u * (depth - ref) - u0 * (depth - ref0)), ky * (v * (depth - ref) - v0 * (depth - ref0))];
+}
+
+// The spot as the picture `anchor` is for sees it, as if made there: the same spot (it is drawn in the same place in every picture), its places those of this picture. For
+// moving and drawing a spot on the picture shown.
+export function rebaseSpot(s, anchor) {
+  const [dx, dy] = sceneMove(anchor, s.depth, s);
+  const [sdx, sdy] = sceneMove(anchor, s.sdepth, s);
+  const a = anchor || {};
+  const [u0, v0] = a.clamp ? a.clamp(a.u || 0, a.v || 0) : [a.u || 0, a.v || 0];
+  const out = { ...s, x: s.x + dx, y: s.y + dy, sx: s.sx + sdx, sy: s.sy + sdy, u0, v0, focus0: Number.isFinite(a.still) ? s.focus0 : a.focus || 0 };
+  if (s.path) out.path = s.path.map(([px, py]) => [px + dx, py + dy]);
+  return out;
+}
+
+// The spots as one picture sees them: moved for the viewpoint and the focus (`anchor`, see sceneMove), for the scene they were anchored in, and strokes expanded into round
+// dabs. Only spots that are on.
+export function resolveSpots(spots, anchor = {}) {
   const dabs = [];
   for (const s of spots || []) {
     if (!s.on) continue;
-    const move = (depth) => [k * (u * (depth - focus) - s.u0 * (depth - s.focus0)), k * (v * (depth - focus) - s.v0 * (depth - s.focus0))];
-    const [dx, dy] = move(s.depth);
-    const [sdx, sdy] = move(s.sdepth);
+    const [dx, dy] = sceneMove(anchor, s.depth, s);
+    const [sdx, sdy] = sceneMove(anchor, s.sdepth, s);
     // the source's offset from the blemish, after both have moved
     const ox = s.sx + sdx - (s.x + dx);
     const oy = s.sy + sdy - (s.y + dy);

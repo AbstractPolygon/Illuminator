@@ -100,3 +100,46 @@ test('red-eye makes red pixels neutral and darker and leaves the rest alone', ()
   assert.deepEqual(px(20, 21).map((v) => +v.toFixed(3)), [0.5, 0.5, 0.5].map((v) => +v.toFixed(3)).map((v, i) => px(20, 21)[i] === v ? v : px(20, 21)[i]));
   assert.deepEqual(px(50, 5), [0.5, 0.5, 0.5]);
 });
+
+test('retouch: a spot moves across and down by the same pixels, as the scene does', async () => {
+  const { resolveSpots } = await import('../app/js/core/retouch.js');
+  // a 600 x 400 picture: a point 1 focus unit from the still depth moves 6 pixels per unit of viewpoint, across and down
+  const anchor = { u: 1, v: 1, focus: 0, kx: 6 / 600, ky: 6 / 400 };
+  const s = { ...defaultSpot(), x: 0.5, y: 0.5, sx: 0.6, sy: 0.5, depth: 1, sdepth: 1 };
+  const [d] = resolveSpots([s], anchor);
+  assert.ok(Math.abs((d.x - 0.5) * 600 - 6) < 1e-9);
+  assert.ok(Math.abs((d.y - 0.5) * 400 - 6) < 1e-9);
+});
+
+test('retouch: a processed photo turns about a fixed depth, whatever the focus', async () => {
+  const { resolveSpots } = await import('../app/js/core/retouch.js');
+  const s = { ...defaultSpot(), x: 0.5, y: 0.5, sx: 0.6, sy: 0.5, depth: 0.4, sdepth: 0.4, u0: 0, v0: 0, focus0: 1.2 };
+  const at = (focus) => resolveSpots([s], { u: 1, v: 0, focus, kx: 0.01, ky: 0.01, still: 0.4 })[0].x;
+  // at the still depth nothing moves, at any focus
+  assert.equal(at(-1), 0.5);
+  assert.equal(at(1), 0.5);
+  const far = { ...s, depth: 1.4 };
+  const x = (focus) => resolveSpots([far], { u: 1, v: 0, focus, kx: 0.01, ky: 0.01, still: 0.4 })[0].x;
+  assert.ok(Math.abs(x(-1) - 0.51) < 1e-12 && Math.abs(x(1) - 0.51) < 1e-12);
+  // viewpoints held to the photo's
+  const held = resolveSpots([far], { u: 5, v: 0, kx: 0.01, ky: 0.01, still: 0.4, clamp: (u, v) => [Math.min(u, 2), v] })[0].x;
+  assert.ok(Math.abs(held - 0.52) < 1e-12);
+});
+
+test('retouch: a spot rebased to another picture is drawn in the same place everywhere', async () => {
+  const { resolveSpots, rebaseSpot } = await import('../app/js/core/retouch.js');
+  const s = { ...defaultSpot(), x: 0.4, y: 0.3, sx: 0.5, sy: 0.35, depth: 0.9, sdepth: -0.3, u0: 0.5, v0: -0.2, focus0: 0.1, path: [[0.4, 0.3], [0.45, 0.32]] };
+  for (const still of [undefined, 0.2]) {
+    const here = { u: -1.2, v: 0.7, focus: 0.6, kx: 0.004, ky: 0.006, still };
+    const moved = rebaseSpot(s, here);
+    for (const there of [{ u: 0, v: 0, focus: 0 }, { u: 1.5, v: -0.4, focus: -0.8 }, here]) {
+      const a = resolveSpots([s], { ...there, kx: 0.004, ky: 0.006, still });
+      const b = resolveSpots([moved], { ...there, kx: 0.004, ky: 0.006, still });
+      assert.equal(a.length, b.length);
+      a.forEach((p, i) => ['x', 'y', 'sx', 'sy'].forEach((k) => assert.ok(Math.abs(p[k] - b[i][k]) < 1e-12, `${k} ${still}`)));
+    }
+    // and in the picture it was rebased to, it is where it is drawn
+    const [first] = resolveSpots([moved], here);
+    assert.ok(Math.abs(first.x - moved.path[0][0]) < 1e-12 && Math.abs(first.y - moved.path[0][1]) < 1e-12);
+  }
+});

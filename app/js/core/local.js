@@ -25,6 +25,7 @@
 // with the viewpoint, like the edge of a lens seen from off center.
 
 import { boxBlur, smoothstepSafe as smooth } from './helpers.js';
+import { sceneMove } from './retouch.js';
 
 export const MAX_MASKS = 16;
 export const MASK_KINDS = ['radial', 'linear', 'depth', 'brush'];
@@ -120,9 +121,7 @@ export function resolveMasks(masks, { focus = null, overrides = null, view = nul
     if (out.kind === 'brush') {
       out.raster = brushRaster(out);
       // Moved for the viewpoint and the focus like a spot at its depth (resolveSpots in core/retouch.js).
-      const a = anchor || { u: 0, v: 0, focus: 0, k: 0 };
-      out.dx = a.k * (a.u * (out.depth - a.focus) - out.u0 * (out.depth - out.focus0));
-      out.dy = a.k * (a.v * (out.depth - a.focus) - out.v0 * (out.depth - out.focus0));
+      [out.dx, out.dy] = sceneMove(anchor, out.depth, out);
     }
     if (out.kind === 'depth' && out.follow && Number.isFinite(focus)) {
       const shift = focus - (out.anchor || 0);

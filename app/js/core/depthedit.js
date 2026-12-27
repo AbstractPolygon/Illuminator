@@ -19,12 +19,13 @@ export function depthEditKey(masks) {
 }
 
 // The change for each pixel of a w x h depth map (focus units, rows top to bottom), or null when nothing moves. `depth`: that depth (focus units) for the depth masks and
-// a brush's depth limit; `frame` { x, y, width, height }: where a tile of a bigger picture sits in it (the masks are placed on the whole picture); `k`: the scene's
-// movement per unit of viewpoint (worker.js anchorScale), for the painted masks, which are moved to the middle viewpoint the depth map is seen from.
-export function depthOffsets(masks, depth, w, h, { frame = null, k = 0 } = {}) {
+// a brush's depth limit; `frame` { x, y, width, height }: where a tile of a bigger picture sits in it (the masks are placed on the whole picture); `move`: the scene's
+// movement per unit of viewpoint ({ kx, ky, still }, worker.js sceneMoveScale; or `k` for both), for the painted masks, which are moved to the middle viewpoint the depth map
+// is seen from.
+export function depthOffsets(masks, depth, w, h, { frame = null, k = 0, move = null } = {}) {
   const list = depthEditMasks(masks);
   if (!list.length || !(w > 0 && h > 0)) return null;
-  const resolved = resolveMasks(list, { anchor: { u: 0, v: 0, focus: 0, k } });
+  const resolved = resolveMasks(list, { anchor: { k, ...move, u: 0, v: 0, focus: 0 } });
   const FW = frame ? frame.width : w;
   const FH = frame ? frame.height : h;
   const ox = frame ? frame.x : 0;
@@ -49,10 +50,10 @@ export function depthOffsets(masks, depth, w, h, { frame = null, k = 0 } = {}) {
 
 // `depth` with the change added (a new array), or `depth` itself when nothing moves. `scale`: depth units per focus unit (1 for focus units; a processed photo's lambda
 // per focus unit), with `toFocus` turning its values into focus units for the masks that read the depth.
-export function editedDepth(masks, depth, w, h, { frame = null, k = 0, scale = 1, toFocus = null } = {}) {
+export function editedDepth(masks, depth, w, h, { frame = null, k = 0, move = null, scale = 1, toFocus = null } = {}) {
   if (!depth || !depthEditMasks(masks).length) return depth;
   const focus = toFocus ? Float32Array.from(depth, toFocus) : depth;
-  const off = depthOffsets(masks, focus, w, h, { frame, k });
+  const off = depthOffsets(masks, focus, w, h, { frame, k, move });
   if (!off) return depth;
   const out = new Float32Array(depth.length);
   for (let i = 0; i < out.length; i++) out[i] = depth[i] + off[i] * scale;

@@ -499,12 +499,30 @@ function spotsFor(ctx, w = 0, h = 0) {
 function sceneAnchor(ctx) {
   const view = (ctx && ctx.view) || {};
   const total = ctx && Array.isArray(ctx.total) ? ctx.total : [view.u || 0, view.v || 0];
-  return { u: total[0] || 0, v: total[1] || 0, focus: Number.isFinite(ctx && ctx.ref) ? ctx.ref : Number.isFinite(ctx && ctx.focus) ? ctx.focus : 0, k: anchorScale() };
+  return { u: total[0] || 0, v: total[1] || 0, focus: Number.isFinite(ctx && ctx.ref) ? ctx.ref : Number.isFinite(ctx && ctx.focus) ? ctx.focus : 0, ...sceneMoveScale() };
 }
 
-// How far a point of the scene one focus unit from the focus moves, in picture fractions, per unit of viewpoint (see core/retouch.js).
-function anchorScale() {
-  return state.sampler ? state.settings.detail / state.sampler.outW : 0;
+// How far a point of the scene moves per unit of viewpoint and of depth (focus units) from the depth that stays still, in fractions of the picture's width and height
+// (kx, ky; see core/retouch.js sceneMove). A light field: a view moved by (u, v) shows a point at depth alpha `detail` sampler pixels times alpha (u, v) away, the same
+// pixels across and down, so a fraction of each side. A processed photo moved by its depth (pp): a point at lambda shows lambda (u, v) pxPerLambda pixels the other way,
+// whatever the focus, and lambda is linear in the focus value (toLambda), so the depth where lambda is 0 stays still (`still`); its viewpoints held to the picture's
+// (clamp, inView). Nothing moves for a photo that cannot change its viewpoint.
+function sceneMoveScale(pic = state.pp) {
+  if (pic) {
+    const [lo, hi] = pic.lambdaRange || [0, 0];
+    const half = (hi - lo) / 2;
+    if (!pic.movesByDepth() || !(half > 0) || !(pic.width > 0 && pic.height > 0)) return { kx: 0, ky: 0 };
+    const k = (-pic.pxPerLambda * half) / FOCUS_RANGE;
+    return { kx: k / pic.width, ky: k / pic.height, still: (-(lo + hi) / 2 / half) * FOCUS_RANGE, clamp: (u, v) => pic.inView(u, v), viewBox: pic.viewBox || 0 };
+  }
+  const s = state.sampler;
+  return s ? { kx: state.settings.detail / s.outW, ky: state.settings.detail / s.outH } : { kx: 0, ky: 0 };
+}
+
+// The same for the page (no function): { kx, ky, still, viewBox }.
+function sceneMoveInfo() {
+  const { kx, ky, still, viewBox } = sceneMoveScale();
+  return { kx, ky, ...(Number.isFinite(still) ? { still } : {}), ...(viewBox ? { viewBox } : {}) };
 }
 
 function localFor(w, h, ctx) {
@@ -1026,6 +1044,7 @@ function summary() {
       // (any other Resolution: core/resolution.js)
       sizeRule: { base: [pp.width, pp.height], max: 1 },
       radius: pp.radius,
+      sceneMove: sceneMoveInfo(),
       settings: state.settings,
       fringeAuto: state.fringeAuto,
       renderer: 'CPU',
@@ -1052,6 +1071,7 @@ function summary() {
       Math.floor((sampler.outH / state.settings.detail) * k),
     ]])),
     radius: apertureRadius(),
+    sceneMove: sceneMoveInfo(),
     settings: state.settings,
     fringeAuto: state.fringeAuto,
     renderer: state.gpu ? tr('gpu_name', { name: state.gpu.name }) : 'CPU',
@@ -4080,7 +4100,7 @@ function applyDepthEdits({ upload = true, notify = true } = {}) {
     if (state.depthEdit.key === key) return false;
     const { outW, outH } = state.sampler;
     const base = state.depthEdit.base;
-    const out = key ? editedDepth(masks, base, outW, outH, { k: anchorScale() }) : base;
+    const out = key ? editedDepth(masks, base, outW, outH, { move: sceneMoveScale() }) : base;
     state.depthEdit = { base, key, out };
     state.depth = { ...state.depth, alpha: out };
     if (upload && state.gpu) state.gpu.setDepth(out, outW, outH);
@@ -4092,7 +4112,7 @@ function applyDepthEdits({ upload = true, notify = true } = {}) {
 
 // The edit of a processed photo's depth (lambda) for ProcessedPicture.setDepthEdit: `frame`, where a tile sits in the whole picture (null for the whole picture).
 function depthEditFor(masks, frame) {
-  return (d, pic) => editedDepth(masks, d.lambda, d.width, d.height, { frame, scale: (pic.lambdaRange[1] - pic.lambdaRange[0]) / 2 / FOCUS_RANGE, toFocus: (l) => pic.toAlpha(l) });
+  return (d, pic) => editedDepth(masks, d.lambda, d.width, d.height, { frame, move: sceneMoveScale(pic), scale: (pic.lambdaRange[1] - pic.lambdaRange[0]) / 2 / FOCUS_RANGE, toFocus: (l) => pic.toAlpha(l) });
 }
 
 // Color-coded depth map: near is warm, far is cool.

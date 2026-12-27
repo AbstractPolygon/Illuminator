@@ -1,6 +1,7 @@
 // local adjustments: moved out of main.js. initLocalAdjustments() runs where the section used to, with what it uses from the rest of the page.
 import { parseMasks, MAX_MASKS, MAX_STROKES, MAX_STROKE_POINTS, defaultMask } from '../core/local.js';
 import { tr } from '../i18n.js';
+import { sceneMove } from '../core/retouch.js';
 
 export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state, clearSelection, saveAnimation, renderTimeline, showMenu, confirmInMenu, editName, canRender, showSliderValue, updateKeyButtons, autoKey, canvas, engine, sourceFraction, stillDepth, showError, retouchTool }) {
   // Masks (core/local.js) kept as JSON in a hidden field, so they are saved
@@ -246,6 +247,14 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     return +$('focus').value || 0;
   }
 
+  // The picture on show's viewpoint and the depth that stays still in it, with how the photo's scene moves (worker.js sceneMoveScale).
+  const viewAnchor = () => {
+    const m = (state.info && state.info.sceneMove) || {};
+    const box = m.viewBox || 0;
+    const hold = (q) => Math.max(-box, Math.min(box, q));
+    return { ...m, u: state.camera.u || 0, v: state.camera.v || 0, focus: stillDepth(), clamp: box > 0 ? (u, v) => [hold(u), hold(v)] : null };
+  };
+
   // The stroke being painted, kept in the mask as it grows so that the picture shows it.
   let stroke = null;
   window.addEventListener('pointerdown', (event) => {
@@ -273,7 +282,9 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     const m = list[i];
     const kept = m.strokes.slice(0, stroke.base ?? m.strokes.length);
     stroke.base = kept.length;
-    m.strokes = [...kept, stroke.data];
+    // A later stroke painted at another viewpoint or focus: its points moved back to where the mask is anchored (the first stroke's view, anchorBrush), so it stays where it was painted.
+    const [dx, dy] = stroke.firstStroke ? [0, 0] : sceneMove(viewAnchor(), m.depth, m);
+    m.strokes = [...kept, dx || dy ? { ...stroke.data, points: stroke.data.points.map(([x, y]) => [x - dx, y - dy]) } : stroke.data];
     m.aspect = srcW() / srcH();
     setMasks(list, { final });
     if (final) renderMasks();
