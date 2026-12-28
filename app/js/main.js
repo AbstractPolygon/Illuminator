@@ -454,6 +454,13 @@ async function openWith(args, transfer, my = openSeq.next()) {
   state.wantThumb = !!(state.current && state.current.photo && !state.current.photo.thumb);
   try {
     const shown = progressFor(my);
+    // (a file the page has made ready first, where the build has such files: what the worker opens instead)
+    const made = EXTRA && EXTRA.prepareOpen && args.bytes ? await EXTRA.prepareOpen(args.bytes, shown) : null;
+    if (openSeq.superseded(my)) return;
+    if (made) {
+      transfer = (transfer || []).filter((t) => t !== args.bytes).concat([made]);
+      args = { ...args, bytes: made };
+    }
     const info = await engine.request('open', { ...args, openSeq: my }, { transfer, onProgress: (stage, p) => { shown(stage, p); updateProcessing(my, stage, p); } });
     if (openSeq.superseded(my)) return;
     hideProgress();
