@@ -2017,5 +2017,12 @@
  "making_the_gif": "Making the GIF",
  "making_the_webp": "Making the WebP",
  "this_browser_cannot_write_webp": "This browser cannot write WebP pictures",
- "webp": "WebP"
+ "webp": "WebP",
+ "measuring_the_spot_with_the_tracking": "Measuring the spot with the tracking model…",
+ "tracking_model": "Tracking model",
+ "keeps_retouching_spots_on_light_field": "Keeps retouching spots exactly on the scene as a light field photo's viewpoint moves.",
+ "bootstapir": "BootsTAPIR",
+ "by_google_deepmind_licensed_under_the": "By Google DeepMind. Licensed under the <a href=\"https://github.com/google-deepmind/tapnet/blob/main/LICENSE\" target=\"_blank\" rel=\"noopener\">Apache License 2.0</a>.",
+ "google_deepmind_apache_2_0": "Google DeepMind, Apache-2.0",
+ "name_is_not_downloaded_settings_models": "{name} is not downloaded (Settings > Models)."
 }

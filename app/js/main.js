@@ -1847,21 +1847,20 @@ function parallaxOf(alpha, beyond = alpha, p = shownView()) {
 }
 // Pixels a spot moves from the center view at viewpoint (u, v): at its depth `alpha` out to the lens edge, where the views give out, and past it at `beyond`, its depth in
 // the depth map, which moves the picture on from the edge (worker.js splitView, core/viewextend.js withExtension). The two differ on thin things measured from the views
-// (a fence before a hedge), and a picked spot kept still with one rate drifted in a circle when the animation went past the edge (Rotation above 100%).
+// (a fence before a hedge), and a picked spot kept still with one rate drifted in a circle when the animation went past the edge (Rotation above 100%). Inside the lens a
+// raw photo's picture moves by the depth whatever the focus (a refocused picture shifts its views against the aperture's middle, gpu/renderer.js refocusTo); past the edge
+// the focus is held still with the aperture open (core/retouch.js sceneMove).
 function spotMove(alpha, beyond, u, v, focus, aperture) {
-  const inside = parallaxPx(alpha, focus, aperture);
-  let dx = inside * u;
-  let dy = inside * v;
-  if (state.info.hasRaw && beyond !== alpha) {
-    const len = Math.hypot(u, v);
-    const edge = viewEdgeToward(u, v, aperture);
-    if (len > edge) {
-      const k = ((parallaxPx(beyond, focus, aperture) - inside) * (len - edge)) / len;
-      dx += k * u;
-      dy += k * v;
-    }
+  if (!state.info.hasRaw) {
+    const inside = parallaxPx(alpha, focus, aperture);
+    return [inside * u, inside * v];
   }
-  return [dx, dy];
+  const detail = +$('detail').value;
+  const len = Math.hypot(u, v);
+  const edge = viewEdgeToward(u, v, aperture);
+  const k = len > edge ? edge / len : 1;
+  const ref = aperture > 0 ? focus : 0;
+  return [detail * (alpha * u * k + (beyond - ref) * u * (1 - k)), detail * (alpha * v * k + (beyond - ref) * v * (1 - k))];
 }
 // Where the views give out toward (u, v) (worker.js viewEdges: a refocused picture's edge, or a single view's in that direction); Infinity until the worker has said.
 function viewEdgeToward(u, v, aperture) {
@@ -2515,11 +2514,12 @@ function pivotAvailable() {
   return !!info && (!!info.hasRaw || !!(info.processed && info.processed.canDrag && info.processed.lambdaRange));
 }
 
-// Pixels a spot at depth `depth` (focus units) moves per unit of viewpoint: a raw photo keeps the focus still when rendered with an aperture, its camera focus otherwise
-// (`detail` pixels per unit); a processed picture keeps depth (lambda) 0 still and moves a point at lambda l by -l * pxPerLambda (core/processed.js warp).
+// Pixels a spot at depth `depth` (focus units) moves per unit of viewpoint: a processed picture keeps depth (lambda) 0 still and moves a point at lambda l by
+// -l * pxPerLambda (core/processed.js warp); a raw photo, the most it moves (`detail` pixels per unit; spotMove has how).
 function parallaxPx(depth, alpha, aperture) {
   const info = state.info;
-  if (info.hasRaw) return (depth - (aperture > 0 ? alpha : 0)) * +$('detail').value;
+  // (a raw photo: by the depth inside the lens, by its distance from the focus past the edge with the aperture open, spotMove; the larger, for the zoom's reach)
+  if (info.hasRaw) return Math.max(Math.abs(depth), Math.abs(depth - (aperture > 0 ? alpha : 0))) * +$('detail').value;
   const { lambdaRange: [lo, hi], pxPerLambda } = info.processed;
   return -((lo + hi) / 2 + (depth / 1.6) * ((hi - lo) / 2)) * pxPerLambda;
 }
@@ -2912,7 +2912,7 @@ const { showColorMatrix } = initColorMatrix({ $, state, applySettings: (...a) =>
 // local adjustments: ui/localadjust.js
 const { getMasks, setMasks, maskLabel, TRASH_ICON, renderMasks, localSettings, setDepthRange, pickDepthRange, selectedDepthMask } = initLocalAdjustments({ $, applySettingsSoon: (...a) => applySettingsSoon(...a), scheduleSave: (...a) => scheduleSave(...a), state, clearSelection: (...a) => clearSelection(...a), saveAnimation: (...a) => saveAnimation(...a), renderTimeline: (...a) => renderTimeline(...a), showMenu: (...a) => showMenu(...a), confirmInMenu: (...a) => confirmInMenu(...a), editName: (...a) => editName(...a), canRender: (...a) => canRender(...a), showSliderValue: (...a) => showSliderValue(...a), updateKeyButtons: (...a) => updateKeyButtons(...a), autoKey: (...a) => autoKey(...a), canvas, engine, sourceFraction: (...a) => sourceFraction(...a), stillDepth: () => (apertureFor(fNumber()).aperture > 0 ? +$('focus').value || 0 : 0), showError: (...a) => showError(...a), retouchTool: (t) => state.retouchUi && state.retouchUi.setTool(t) });
 // Retouch (spot removal): the spots over the picture, and the tool that places them.
-state.retouchUi = initRetouch({ $, state, canvas, engine, applySettingsSoon: (...a) => applySettingsSoon(...a), scheduleSave: (...a) => scheduleSave(...a), viewPoint: (...a) => viewPoint(...a), sourceFraction: (...a) => sourceFraction(...a), canRender: (...a) => canRender(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), applyMatrix, stillDepth: () => (!state.retouchTool && apertureFor(fNumber()).aperture > 0 ? +$('focus').value || 0 : 0), refocus: () => { if (state.fullRes) setFullRes(false, { restore: false }); if (!state.depthShown && canRender()) renderCamera(); } });
+state.retouchUi = initRetouch({ $, state, canvas, engine, applySettingsSoon: (...a) => applySettingsSoon(...a), scheduleSave: (...a) => scheduleSave(...a), viewPoint: (...a) => viewPoint(...a), sourceFraction: (...a) => sourceFraction(...a), canRender: (...a) => canRender(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), applyMatrix, stillDepth: () => (!state.retouchTool && apertureFor(fNumber()).aperture > 0 ? +$('focus').value || 0 : 0), viewOpen: () => !state.retouchTool && apertureFor(fNumber()).aperture > 0, refocus: () => { if (state.fullRes) setFullRes(false, { restore: false }); if (!state.depthShown && canRender()) renderCamera(); } });
 // Show pivot point: a mark on the picked spot, where it is from the viewpoint now (it stays put while Pivot depth is the depth picked there).
 state.retouchUi.setOverlay({
   wanted: () => $('pivot-show').checked && pivotAvailable() && state.mode === 'camera' && !state.depthShown && !state.fullRes

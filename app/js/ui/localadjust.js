@@ -1,7 +1,7 @@
 // local adjustments: moved out of main.js. initLocalAdjustments() runs where the section used to, with what it uses from the rest of the page.
 import { parseMasks, MAX_MASKS, MAX_STROKES, MAX_STROKE_POINTS, defaultMask } from '../core/local.js';
 import { tr } from '../i18n.js';
-import { sceneMove } from '../core/retouch.js';
+import { sceneMove, insideFrom } from '../core/retouch.js';
 
 export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state, clearSelection, saveAnimation, renderTimeline, showMenu, confirmInMenu, editName, canRender, showSliderValue, updateKeyButtons, autoKey, canvas, engine, sourceFraction, stillDepth, showError, retouchTool }) {
   // Masks (core/local.js) kept as JSON in a hidden field, so they are saved
@@ -252,7 +252,8 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     const m = (state.info && state.info.sceneMove) || {};
     const box = m.viewBox || 0;
     const hold = (q) => Math.max(-box, Math.min(box, q));
-    return { ...m, u: state.camera.u || 0, v: state.camera.v || 0, focus: stillDepth(), clamp: box > 0 ? (u, v) => [hold(u), hold(v)] : null };
+    const edges = state.viewEdges && state.info && state.viewEdges.photoId === state.info.photoId ? state.viewEdges : null;
+    return { ...m, u: state.camera.u || 0, v: state.camera.v || 0, focus: stillDepth(), clamp: box > 0 ? (u, v) => [hold(u), hold(v)] : null, inside: insideFrom(edges) };
   };
 
   // The stroke being painted, kept in the mask as it grows so that the picture shows it.

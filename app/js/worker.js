@@ -83,7 +83,8 @@ import { estimateVeil, subtractVeil } from './core/flare.js';
 import { lensParams, applyLens, withoutDistortion, fitDistortion, lensWarp } from './core/lens.js';
 import { parseMasks, activeMasks, packMasks, resolveMasks, hasSpatial, applySpatial } from './core/local.js';
 import { depthEditMasks, depthEditKey, editedDepth } from './core/depthedit.js';
-import { parseSpots, resolveSpots, packSpots, applySpots } from './core/retouch.js';
+import { parseSpots, resolveSpots, packSpots, applySpots, rebaseSpot } from './core/retouch.js';
+import { trackPoints, cropForModel, depthFromMoves, releaseTrackModel, SIZE as TRACK_SIZE, POINTS as TRACK_POINTS } from './core/trackmodel.js';
 import { GpuRenderer } from './gpu/renderer.js';
 import { renderL16Final } from './core/l16render.js';
 import { superpixelColor, depthAtSize, synthesize, fillFromBackground, backgroundDepth, fillFromDonors } from './core/l16view.js';
@@ -499,12 +500,13 @@ function spotsFor(ctx, w = 0, h = 0) {
 function sceneAnchor(ctx) {
   const view = (ctx && ctx.view) || {};
   const total = ctx && Array.isArray(ctx.total) ? ctx.total : [view.u || 0, view.v || 0];
-  return { u: total[0] || 0, v: total[1] || 0, focus: Number.isFinite(ctx && ctx.ref) ? ctx.ref : Number.isFinite(ctx && ctx.focus) ? ctx.focus : 0, ...sceneMoveScale() };
+  const focus = Number.isFinite(ctx && ctx.ref) ? ctx.ref : Number.isFinite(ctx && ctx.focus) ? ctx.focus : 0;
+  return { u: total[0] || 0, v: total[1] || 0, focus, open: ctx && typeof ctx.open === 'boolean' ? ctx.open : focus !== 0, ...sceneMoveScale() };
 }
 
-// How far a point of the scene moves per unit of viewpoint and of depth (focus units) from the depth that stays still, in fractions of the picture's width and height
-// (kx, ky; see core/retouch.js sceneMove). A light field: a view moved by (u, v) shows a point at depth alpha `detail` sampler pixels times alpha (u, v) away, the same
-// pixels across and down, so a fraction of each side. A processed photo moved by its depth (pp): a point at lambda shows lambda (u, v) pxPerLambda pixels the other way,
+// How far a point of the scene moves per unit of viewpoint and of depth (focus units), in fractions of the picture's width and height (kx, ky; see core/retouch.js
+// sceneMove). A light field: a view moved by (u, v) shows a point at depth alpha `detail` sampler pixels times alpha (u, v) away, the same pixels across and down, so a
+// fraction of each side; a refocused one too (its views are shifted against the aperture's middle); past the lens edge (`inside`) by its depth map value. A processed photo moved by its depth (pp): a point at lambda shows lambda (u, v) pxPerLambda pixels the other way,
 // whatever the focus, and lambda is linear in the focus value (toLambda), so the depth where lambda is 0 stays still (`still`); its viewpoints held to the picture's
 // (clamp, inView). Nothing moves for a photo that cannot change its viewpoint.
 function sceneMoveScale(pic = state.pp) {
@@ -516,7 +518,98 @@ function sceneMoveScale(pic = state.pp) {
     return { kx: k / pic.width, ky: k / pic.height, still: (-(lo + hi) / 2 / half) * FOCUS_RANGE, clamp: (u, v) => pic.inView(u, v), viewBox: pic.viewBox || 0 };
   }
   const s = state.sampler;
-  return s ? { kx: state.settings.detail / s.outW, ky: state.settings.detail / s.outH } : { kx: 0, ky: 0 };
+  if (!s) return { kx: 0, ky: 0 };
+  const inside = (u, v, open) => {
+    const len = Math.hypot(u, v);
+    const R = open ? viewEdge() : singleViewEdge(u, v);
+    return len > R && R > 0 ? [(u * R) / len, (v * R) / len] : [u, v];
+  };
+  return { kx: state.settings.detail / s.outW, ky: state.settings.detail / s.outH, inside };
+}
+
+// A light field retouching spot's depths measured with the tracking model (core/trackmodel.js). The depth map is a little off from the depth the views show (it is
+// placed for refocusing, and it is a measurement): the view the spot was made at and two far viewpoints are rendered, points about the blemish and the source (and along
+// a stroke) are followed between them, and the depth that explains how they moved is the one the spot moves by inside the lenses (core/retouch.js sceneMove), so it moves
+// as the scene does. Returns { depth, sdepth, pdepth (a stroke's, one per path point) }, each null where too few points were followed well; null for a photo that is not a
+// light field (a picture with a depth is moved by its depth map, so the map's value is exact there).
+async function trackSpot({ spot: s }) {
+  const move = sceneMoveScale();
+  if (!s || state.pp || !(state.lf && state.lf.raw && state.sampler) || !move.inside) return null;
+  const { outW: W, outH: H } = state.sampler;
+  // (the views inside the lenses, where the picture is the views themselves)
+  const clamp = (u, v) => move.inside(u, v, false);
+  // A light field's finished picture is lens corrected; its views are not: places are followed in the views (the movement there is the renderer's), as focusAt does.
+  const warp = lensWarp(state.lens, W, H);
+  const toView = (fx, fy) => (warp ? warp.source(fx * W, fy * H) : [fx * W, fy * H]);
+  // The single view the spot was made at (a refocused picture or one past the edge shows the scene elsewhere: where the spot is in that view, sceneMove)
+  const [uA, vA] = clamp(s.u0 || 0, s.v0 || 0);
+  const sharp = rebaseSpot(s, { ...move, u: uA, v: vA, focus: 0, open: false });
+  // The far viewpoints, well inside the lenses
+  const reach = 0.45 * apertureRadius();
+  const others = [clamp(reach, reach), clamp(-reach, -reach)];
+  const view = (u, v) => render(u, v);
+  const ref = 0;
+  // pixels a point moves per unit of depth from A to a view (u, v), and the rest
+  const per = ([u, v]) => ({ a: [move.kx * W * (u - uA), move.ky * H * (v - vA)], b: [-move.kx * W * (u - uA) * ref, -move.ky * H * (v - vA) * ref] });
+  const lin = others.map(per);
+  // the points: about the blemish, about the source, along a stroke
+  const side = Math.max(W, H);
+  const ring = Math.max(3, Math.min(40, 0.5 * (s.r || 0.03) * side));
+  const around = (fx, fy, group) => {
+    const [cx, cy] = toView(fx, fy);
+    const list = [{ x: cx, y: cy, group }];
+    for (let k = 0; k < 8; k++) list.push({ x: cx + ring * Math.cos((k * Math.PI) / 4), y: cy + ring * Math.sin((k * Math.PI) / 4), group });
+    return list;
+  };
+  const pts = [...around(sharp.x, sharp.y, 'depth')];
+  if (s.mode !== 'redeye') pts.push(...around(sharp.sx, sharp.sy, 'sdepth'));
+  const path = sharp.path && sharp.path.length > 1 ? sharp.path : null;
+  if (path) path.forEach(([px, py], i) => { const [x, y] = toView(px, py); pts.push({ x, y, group: `p${i}` }); });
+  // Squares of the model's size, at full resolution (twice for a small picture), each for the points that fit in it, following them by the depth they have now
+  const scale = side < 1000 ? 2 : 1;
+  const span = TRACK_SIZE / scale;
+  const pictures = [view(uA, vA), ...others.map(([u, v]) => view(u, v))];
+  const guess = { depth: s.depth || 0, sdepth: s.sdepth || 0 };
+  const groups = [];
+  for (const p of pts) {
+    const g = groups.find((q) => Math.abs(p.x - q.cx) < span * 0.4 && Math.abs(p.y - q.cy) < span * 0.4);
+    if (g) g.pts.push(p);
+    else groups.push({ cx: p.x, cy: p.y, pts: [p] });
+  }
+  const found = new Map();
+  for (const g of groups) {
+    const list = g.pts.slice(0, TRACK_POINTS);
+    const z0 = guess[list[0].group] ?? guess.depth;
+    const corners = [[0, 0], ...lin].map((l, j) => {
+      const [dx, dy] = j ? [l.a[0] * z0 + l.b[0], l.a[1] * z0 + l.b[1]] : [0, 0];
+      return [Math.round(g.cx + dx - span / 2), Math.round(g.cy + dy - span / 2)];
+    });
+    // (the same white for every picture: the bright end of the first square)
+    const lum = [];
+    const rgb0 = pictures[0];
+    for (let y = Math.max(0, corners[0][1]); y < Math.min(H, corners[0][1] + span); y += 2) for (let x = Math.max(0, corners[0][0]); x < Math.min(W, corners[0][0] + span); x += 2) lum.push(Math.max(rgb0[3 * (y * W + x)], rgb0[3 * (y * W + x) + 1], rgb0[3 * (y * W + x) + 2]));
+    lum.sort((p, q) => p - q);
+    const white = lum.length ? lum[Math.floor(lum.length * 0.995)] : 1;
+    const squares = pictures.map((rgb, j) => cropForModel(rgb, W, H, corners[j][0], corners[j][1], scale, white));
+    const asked = list.map((p) => [(p.x - corners[0][0]) * scale, (p.y - corners[0][1]) * scale]);
+    const [atA, ...atB] = await trackPoints(squares[0], squares.slice(1), asked);
+    list.forEach((p, i) => {
+      if (atA.seen[i] < 0.5 || atB.some((r) => r.seen[i] < 0.5)) return;
+      const a = [corners[0][0] + atA.at[i][0] / scale, corners[0][1] + atA.at[i][1] / scale];
+      const moves = atB.map((r, j) => ({ d: [corners[j + 1][0] + r.at[i][0] / scale - a[0], corners[j + 1][1] + r.at[i][1] / scale - a[1]], ...lin[j] }));
+      const fit = depthFromMoves(moves);
+      if (fit && fit.miss < 1.5) found.set(p, fit.z);
+    });
+  }
+  // each depth: the middle of its points' (at least 3 of the 9 about a place), a path point's its own
+  const middle = (group, least) => {
+    const zs = pts.filter((p) => p.group === group && found.has(p)).map((p) => found.get(p)).sort((p, q) => p - q);
+    return zs.length >= least ? zs[zs.length >> 1] : null;
+  };
+  const depth = middle('depth', 3);
+  const out = { depth, sdepth: s.mode === 'redeye' ? null : middle('sdepth', 3), pdepth: null };
+  if (path) out.pdepth = path.map((_, i) => middle(`p${i}`, 1) ?? depth ?? s.depth ?? 0);
+  return out;
 }
 
 // The same for the page (no function): { kx, ky, still, viewBox }.
@@ -1370,7 +1463,7 @@ async function frames({ id, job, path, alpha = 0, aperture = 0, dof = 0, bokeh, 
       await tick();
       if (state.jobs.frames !== job) return { cancelled: true };
       const unseen = holes ? await holesFor(id, split, f.aperture > 0 ? f.alpha : 0) : null;
-      await presentGpu(id, tex, outW, outH, { alpha: f.alpha, dof: f.dof, bokeh: f.bokeh, color: f.color, pxPerUnit: viewPxPerUnit(), parallax: true, masks: { focus: f.alpha, ref: f.aperture > 0 ? f.alpha : 0, total: [f.u, f.v], overrides: f.masks, view: viewOf(at.u, at.v) } }, { id, type: 'frame', index: i, ...(unseen ? { holes: unseen } : {}) });
+      await presentGpu(id, tex, outW, outH, { alpha: f.alpha, dof: f.dof, bokeh: f.bokeh, color: f.color, pxPerUnit: viewPxPerUnit(), parallax: true, masks: { focus: f.alpha, ref: f.aperture > 0 ? f.alpha : 0, open: f.aperture > 0, total: [f.u, f.v], overrides: f.masks, view: viewOf(at.u, at.v) } }, { id, type: 'frame', index: i, ...(unseen ? { holes: unseen } : {}) });
       await tick();
       continue;
     }
@@ -1381,7 +1474,7 @@ async function frames({ id, job, path, alpha = 0, aperture = 0, dof = 0, bokeh, 
     await tick();
     if (state.jobs.frames !== job) return { cancelled: true };
     rgb = await applyParallax(id, rgb, outW, outH, at.u, at.v);
-    frameMessage(id, i, await withDepthOfField(id, rgb, outW, outH, f.alpha, f.dof, 1, f.bokeh), { focus: f.alpha, ref: f.aperture > 0 ? f.alpha : 0, total: [f.u, f.v], overrides: f.masks, view: viewOf(at.u, at.v) }, colorState(f.color), holes ? await holesFor(id, split, f.aperture > 0 ? f.alpha : 0) : null);
+    frameMessage(id, i, await withDepthOfField(id, rgb, outW, outH, f.alpha, f.dof, 1, f.bokeh), { focus: f.alpha, ref: f.aperture > 0 ? f.alpha : 0, open: f.aperture > 0, total: [f.u, f.v], overrides: f.masks, view: viewOf(at.u, at.v) }, colorState(f.color), holes ? await holesFor(id, split, f.aperture > 0 ? f.alpha : 0) : null);
     await tick();
   }
   return { done: true };
@@ -1616,7 +1709,7 @@ async function refocusFrames({ id, job, alphas, u, v, aperture, dof = 0, bokeh, 
       const tex = await extendGpu(id, state.gpu.refocusTo(alphas[i], opts), outW, outH, split, alphas[i]);
       await tick();
       if (state.jobs.refocus !== job) return { cancelled: true };
-      await presentGpu(id, tex, outW, outH, { alpha: alphas[i], dof, bokeh, pxPerUnit: viewPxPerUnit(), parallax: true, masks: { focus: alphas[i], ref: alphas[i], total, view: viewOf(u, v) } }, { id, type: 'frame', index: i });
+      await presentGpu(id, tex, outW, outH, { alpha: alphas[i], dof, bokeh, pxPerUnit: viewPxPerUnit(), parallax: true, masks: { focus: alphas[i], ref: alphas[i], open: true, total, view: viewOf(u, v) } }, { id, type: 'frame', index: i });
       await tick();
       continue;
     }
@@ -1624,7 +1717,7 @@ async function refocusFrames({ id, job, alphas, u, v, aperture, dof = 0, bokeh, 
     await tick();
     if (state.jobs.refocus !== job) return { cancelled: true };
     rgb = await applyParallax(id, rgb, outW, outH, u, v);
-    frameMessage(id, i, await withDepthOfField(id, rgb, outW, outH, alphas[i], dof, 1, bokeh), { focus: alphas[i], ref: alphas[i], total, view: viewOf(u, v) });
+    frameMessage(id, i, await withDepthOfField(id, rgb, outW, outH, alphas[i], dof, 1, bokeh), { focus: alphas[i], ref: alphas[i], open: true, total, view: viewOf(u, v) });
     await tick();
   }
   return { done: true };
@@ -1687,7 +1780,7 @@ async function superResPreview({ id, job, alpha = 0, u = 0, v = 0, aperture = 0,
   });
   if (!tex) return { none: true };
   if (state.jobs.preview !== job) return { cancelled: true };
-  const stillCtx = { focus: alpha, ref: aperture > 0 ? alpha : 0, overrides: masks, view: viewOf(u, v) };
+  const stillCtx = { focus: alpha, ref: aperture > 0 ? alpha : 0, open: aperture > 0, overrides: masks, view: viewOf(u, v) };
   await presentGpu(id, tex, params.W, params.H, { alpha, dof, bokeh, color, pxPerUnit: 14, masks: stillCtx, distortionCorrected: true }, { id, type: 'result', preview: true });
   return undefined;
 }
@@ -2141,7 +2234,7 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
     if (state.jobs.superres !== job || samplerJob.stale()) return { cancelled: true };
   }
   // The same picture was made just before (only color settings changed since): its color pass again, from the kept picture.
-  const stillCtx = { focus: alpha, ref: aperture > 0 ? alpha : 0, overrides: masks, view: viewOf(u, v) };
+  const stillCtx = { focus: alpha, ref: aperture > 0 ? alpha : 0, open: aperture > 0, overrides: masks, view: viewOf(u, v) };
   let keepStill = null;
   let baseKey = null;
   let diskHash = null;
@@ -2228,14 +2321,14 @@ async function superRes({ id, job, alpha = 0, scale, u = 0, v = 0, aperture = 0,
   if (state.jobs.superres !== job) return { cancelled: true };
   if (state.gpu) {
     const tex = state.gpu.uploadRGB(sr.rgb, sr.width, sr.height, { full: bits16Ids.has(id) });
-    await presentGpu(id, tex, sr.width, sr.height, { alpha, dof, bokeh, color, pxPerUnit: 14 * scale, masks: { focus: alpha, ref: aperture > 0 ? alpha : 0, overrides: masks, view: viewOf(u, v) }, distortionCorrected: sr.distortionCorrected, sharpen: sharp }, { id, type: 'result' });
+    await presentGpu(id, tex, sr.width, sr.height, { alpha, dof, bokeh, color, pxPerUnit: 14 * scale, masks: { focus: alpha, ref: aperture > 0 ? alpha : 0, open: aperture > 0, overrides: masks, view: viewOf(u, v) }, distortionCorrected: sr.distortionCorrected, sharpen: sharp }, { id, type: 'result' });
     return undefined;
   }
   const notes = {};
   const srBase = sharp ? await sharpenedRgb(id, sr.rgb, sr.width, sr.height, sharp, notes) : sr.rgb;
   if (dof > 0) progress(tr('applying_depth_of_field'), 1);
   const rgb = await withDepthOfField(id, srBase, sr.width, sr.height, alpha, dof, scale / state.settings.detail, bokeh, sr.distortionCorrected);
-  const pixels = toPixels(rgb, sr.width, sr.height, { focus: alpha, ref: aperture > 0 ? alpha : 0, overrides: masks, view: viewOf(u, v) }, cs, sr.distortionCorrected);
+  const pixels = toPixels(rgb, sr.width, sr.height, { focus: alpha, ref: aperture > 0 ? alpha : 0, open: aperture > 0, overrides: masks, view: viewOf(u, v) }, cs, sr.distortionCorrected);
   post({ id, type: 'result', width: sr.width, height: sr.height, pixels: pixels.buffer, ...notes }, [pixels.buffer]);
   return undefined;
 }
@@ -2296,7 +2389,7 @@ async function lytroEdof({ id, job, scale = 3, color = null, masks = null, quiet
   // With a blur: the picture is blurred on the graphics card (its memory counts too), and the engine picture kept there, so a later focus or blur change only draws the blur again.
   if (blur && !checkRenderMemory(sampler, scale, { cpu: false, quiet })) return { cancelled: true };
   const blurBaseKey = blur ? stillKey(['srbase-engine', scale, state.detail, state.localTone, cs.lens ? [cs.lens.k || 0, cs.lens.k2 || 0, cs.lens.edge || 0, cs.lens.zoom || 1] : null]) : null;
-  const blurCtx = blur ? { focus: blur.alpha, ref: 0, overrides: masks, view: viewOf(0, 0) } : null;
+  const blurCtx = blur ? { focus: blur.alpha, ref: 0, open: false, overrides: masks, view: viewOf(0, 0) } : null;
   const presentBlur = (tex, w, h) => presentGpu(id, tex, w, h, { alpha: blur.alpha, dof: blur.dof, bokeh: blur.bokeh, color, pxPerUnit: 14 * scale, masks: blurCtx, distortionCorrected: true, sharpen: sharp }, { id, type: 'result' });
   if (blur && baseKept(state.keptBase, blurBaseKey)) {
     const { tex: baseTex, w: baseW, h: baseH } = state.keptBase;
@@ -2584,7 +2677,7 @@ async function view({ id, u, v, alpha = 0, aperture = 0, dof = 0, bokeh, draft =
   if (split) ({ u, v } = split);
   if (state.gpu) {
     const { outW, outH } = state.sampler;
-    const masks = { focus: alpha, ref: aperture > 0 ? alpha : 0, total: asked, view: viewOf(u, v) };
+    const masks = { focus: alpha, ref: aperture > 0 ? alpha : 0, open: aperture > 0, total: asked, view: viewOf(u, v) };
     // Everything that decides the picture before the color pass. When only
     // color settings changed since the last view, redraw from the kept
     // picture instead of rendering it again.
@@ -2631,7 +2724,7 @@ async function view({ id, u, v, alpha = 0, aperture = 0, dof = 0, bokeh, draft =
   if (sharp) rgb = await sharpenedRgb(id, rgb, state.sampler.outW, state.sampler.outH, sharp, notes);
   rgb = await withDepthOfField(id, rgb, state.sampler.outW, state.sampler.outH, alpha, dof, 1, bokeh);
   const skipNr = draft || deferNr;
-  const pixels = toPixels(rgb, state.sampler.outW, state.sampler.outH, { focus: alpha, ref: aperture > 0 ? alpha : 0, total: asked, view: viewOf(u, v) }, state, false, false, skipNr);
+  const pixels = toPixels(rgb, state.sampler.outW, state.sampler.outH, { focus: alpha, ref: aperture > 0 ? alpha : 0, open: aperture > 0, total: asked, view: viewOf(u, v) }, state, false, false, skipNr);
   const unseen = holes ? await holesFor(id, split, aperture > 0 ? alpha : 0) : null;
   post({ id, type: 'result', width: state.sampler.outW, height: state.sampler.outH, pixels: pixels.buffer, nrDeferred: deferNr && !draft && engineNrOn(state, state.sampler.outW), ...notes, ...(unseen ? { holes: unseen } : {}) }, [pixels.buffer]);
   return undefined;
@@ -4916,7 +5009,7 @@ async function loseGpu() {
   return { lost: !!ext };
 }
 
-const handlers = { l16Holes, l16Detail, release, releaseDepthModel: async ({ model }) => { await releaseDepthSession(model); return {}; }, measurePhotoDepth, viewEdges, loseGpu, stillStore, stillData, memoryLimits: (limits) => { setMemoryLimits(limits); return {}; }, setLut, setCalibrations, measureWhite: measureWhiteImage, open, frames, refocusFrames, superRes, lytroEdof, superResPreview, view, focusAt, depthMap, spreadMask, depthHistogram, speedFacts, whiteBalanceAt, prepare, settings, setGrid, rawCrop, outputToSensor, readSection,
+const handlers = { trackSpot, releaseTrackModel: async () => { await releaseTrackModel(); return {}; }, l16Holes, l16Detail, release, releaseDepthModel: async ({ model }) => { await releaseDepthSession(model); return {}; }, measurePhotoDepth, viewEdges, loseGpu, stillStore, stillData, memoryLimits: (limits) => { setMemoryLimits(limits); return {}; }, setLut, setCalibrations, measureWhite: measureWhiteImage, open, frames, refocusFrames, superRes, lytroEdof, superResPreview, view, focusAt, depthMap, spreadMask, depthHistogram, speedFacts, whiteBalanceAt, prepare, settings, setGrid, rawCrop, outputToSensor, readSection,
   cancel: async ({ kind }) => { state.jobs[kind] = null; return {}; } };
 
 self.onmessage = async (event) => {

@@ -8,6 +8,7 @@ import { aiUpscaleAvailable } from '../core/aiupscale.js';
 import { UPSCALE_MODELS, modelState, downloadModel, SHARPEN_MODELS, removeModel, modelMethod, sharpenMethod } from '../core/upscalemodels.js';
 import { setMemoryLimits } from '../core/memorybudget.js';
 import { fillModelList, modelRow, modelBox, showModelChoice, errorText } from './modellist.js';
+import { TRACK_MODELS, trackModelState, downloadTrackModel, removeTrackModel } from '../core/trackmodel.js';
 import { updateCheckOn } from './updates.js';
 import { VERSION } from '../version.js';
 import { tr } from '../i18n.js';
@@ -197,6 +198,25 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
   }
   refreshDepthModels().catch(() => {});
 
+  // Settings > Tracking model (core/trackmodel.js): while it is downloaded, a light field's retouching spots are measured with it (ui/retouch.js trackSpot).
+  const trackLock = { busy: false };
+  async function refreshTrackModel() {
+    const list = $('track-model-list');
+    fillModelList(list, TRACK_MODELS, {
+      lock: trackLock,
+      download: (m, onProgress) => downloadTrackModel(m, onProgress),
+      // (the worker keeps the model's sessions, hundreds of megabytes, until told to let them go)
+      remove: async () => { await removeTrackModel(); await engine.request('releaseTrackModel').catch(() => {}); },
+      done: () => refreshTrackModel(),
+    });
+    const have = (await trackModelState()) === 'ready';
+    const box = modelBox(list, TRACK_MODELS[0]);
+    box.checked = have;
+    box.disabled = false;
+    if (state.retouchUi) state.retouchUi.trackChanged();
+  }
+  refreshTrackModel().catch(() => {});
+
   // Settings > Fill model (core/fillmodel.js): ticking a model downloads it, unticking deletes it; while one is downloaded, Camera > Perspective > Fill with model can be
   // turned on. With both, "Use" says which one fills.
   const fillLock = { busy: false };
@@ -261,6 +281,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       { title: tr('depth_models'), where: tr('camera_depth_depth_method'), items: DEPTH_MODELS.map((m) => ({ m, have: () => depthModelState(m), get: (p) => downloadDepthModel(m, p) })), refresh: refreshDepthModels },
       { title: tr('upscaling_models'), where: tr('render_settings_upscaling_method'), gpu: true, items: UPSCALE_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshUpscaleModels },
       { title: tr('sharpening_models'), where: tr('render_settings_upscaling_sharpening_model'), gpu: true, items: SHARPEN_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshSharpenModels },
+      { title: tr('tracking_model'), where: tr('retouch'), items: TRACK_MODELS.map((m) => ({ m, have: () => trackModelState(), get: (p) => downloadTrackModel(m, p) })), refresh: refreshTrackModel },
       { title: tr('fill_model'), where: tr('camera_perspective_fill_with_ai'), items: FILL_MODELS.map((m) => ({ m, have: () => fillModelState(m), get: (p) => downloadFillModel(p, m) })), refresh: refreshFillModel },
     ];
     const rows = [];

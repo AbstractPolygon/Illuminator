@@ -13,6 +13,7 @@ used commercially; the leftover risk is low and the same for every app that ship
 |---|---|---|
 | Depth Anything V2 Small (onnx-community) | Apache 2.0 (only Small; Base, Large and Giant are CC BY-NC 4.0: never use those) | credit |
 | MiDaS v2.1 Small (Intel ISL's ONNX file, Heliosoph mirror) | MIT | credit |
+| BootsTAPIR (Google DeepMind's online checkpoint; an ONNX export pinned by revision and SHA-256) | Apache 2.0 | credit |
 | MobileSAM (Acly's ONNX) | Apache 2.0 (the GitHub repository) and MIT (the weights' card); its decoder is Segment Anything's, Apache 2.0 | credit |
 | MI-GAN, Places2 pipeline (only that file: the FFHQ models carry FFHQ's non-commercial terms) | MIT, © 2024 Picsart AI Research | credit |
 | LaMa (big-lama, ONNX port; optional download) | Apache 2.0, © 2021 Samsung AI Center | credit |

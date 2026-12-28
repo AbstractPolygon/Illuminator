@@ -366,6 +366,7 @@
           <label id="rt-sdepth-row" data-t-title="how_far_the_source_is_drag"><span data-t="source_depth"></span> <output for="rt-sdepth">0.00</output>
             <input id="rt-sdepth" type="range" min="-3" max="3" step="0.01" value="0">
           </label>
+          <p id="rt-tracking" class="hint" data-t="measuring_the_spot_with_the_tracking" hidden></p>
           <button id="rt-autosource" type="button" class="wide" data-t-title="looks_for_the_part_of_the" data-t="find_best_source"></button>
           <button id="rt-delete" type="button" class="wide" data-t-title="removes_the_selected_spot" data-t="delete_spot"></button>
         </div>
@@ -1751,6 +1752,11 @@
         <p class="hint" data-t="downloaded_models_appear_under_camera_depth"></p>
         <div id="depth-models-list" class="models-list"></div>
       </details>
+      <details class="setting model-group" id="track-model-setting">
+        <summary><h3 data-t="tracking_model"></h3></summary>
+        <p class="hint" data-t="keeps_retouching_spots_on_light_field"></p>
+        <div id="track-model-list" class="models-list"></div>
+      </details>
       <details class="setting model-group" id="fill-model-setting">
         <summary><h3 data-t="fill_model"></h3></summary>
         <p class="hint" data-t="turns_on_camera_perspective_fill_with"></p>
@@ -1991,6 +1997,13 @@
               <li><a href="https://github.com/ChaoningZhang/MobileSAM" target="_blank" rel="noopener" data-t="mobilesam"></a></li>
             </ul>
             <p class="hint about-copyright" data-t-html="by_chaoning_zhang_et_al_licensed"></p>
+            </details>
+            <details class="credit-group">
+              <summary><h3 class="credit-extra" data-t="tracking_model"></h3></summary>
+            <ul class="links">
+              <li><a href="https://github.com/google-deepmind/tapnet" target="_blank" rel="noopener" data-t="bootstapir"></a></li>
+            </ul>
+            <p class="hint about-copyright" data-t-html="by_google_deepmind_licensed_under_the"></p>
             </details>
             <details class="credit-group">
               <summary><h3 class="credit-extra" data-t="model_runtime"></h3></summary>

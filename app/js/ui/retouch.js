@@ -1,11 +1,12 @@
 // Retouch: spot removal, the healing brush and red-eye (core/retouch.js). The spots are kept as JSON in a hidden field, so they are saved with the photo's edits like every other
 // control. A tool places a spot where the picture is clicked (or a stroke where it is painted) and the spots are drawn over the picture (a circle on the blemish, a dashed one on
 // its source), which can be dragged.
-import { parseSpots, defaultSpot, MAX_SPOTS, rebaseSpot } from '../core/retouch.js';
+import { parseSpots, defaultSpot, MAX_SPOTS, rebaseSpot, insideFrom } from '../core/retouch.js';
+import { trackModelState } from '../core/trackmodel.js';
 import { bestSource } from '../core/autosource.js';
 import { tr } from '../i18n.js';
 
-export function initRetouch({ $, state, canvas, engine, applySettingsSoon, scheduleSave, viewPoint, sourceFraction, canRender, showError, showNotice, applyMatrix, stillDepth, refocus }) {
+export function initRetouch({ $, state, canvas, engine, applySettingsSoon, scheduleSave, viewPoint, sourceFraction, canRender, showError, showNotice, applyMatrix, stillDepth, viewOpen = () => false, refocus }) {
   const getSpots = () => parseSpots($('retouch-spots').value);
   // The picture on show's viewpoint and the depth that stays still in it, with how the photo's scene moves (worker.js sceneMoveScale): a spot made at another viewpoint or
   // focus is drawn, picked and moved where the picture shows it (rebaseSpot).
@@ -13,9 +14,67 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     const m = (state.info && state.info.sceneMove) || {};
     const box = m.viewBox || 0;
     const hold = (q) => Math.max(-box, Math.min(box, q));
-    return { ...m, u: state.camera.u || 0, v: state.camera.v || 0, focus: stillDepth(), clamp: box > 0 ? (u, v) => [hold(u), hold(v)] : null };
+    // (a light field's lens edges, past which its picture moves by the depth map: worker.js viewEdges, asked for once per photo)
+    const edges = state.viewEdges && state.info && state.viewEdges.photoId === state.info.photoId ? state.viewEdges : null;
+    if (!edges && state.info && state.info.hasRaw) loadEdges();
+    return { ...m, u: state.camera.u || 0, v: state.camera.v || 0, focus: stillDepth(), open: viewOpen(), clamp: box > 0 ? (u, v) => [hold(u), hold(v)] : null, inside: insideFrom(edges) };
   };
   const here = (s) => rebaseSpot(s, viewAnchor());
+  let edgesFor = null;
+  function loadEdges() {
+    const id = state.info.photoId;
+    if (edgesFor === id) return;
+    edgesFor = id;
+    engine.request('viewEdges').then((e) => {
+      if (e && state.info && e.photoId === state.info.photoId) {
+        state.viewEdges = e;
+        drawOverlay();
+      }
+    }).catch(() => { edgesFor = null; });
+  }
+
+  // The tracking model (Settings > Models): with it, a light field's spot is measured where it is put, so it moves exactly as the scene does (worker.js trackSpot).
+  let trackReady = null;
+  const canTrack = async () => {
+    if (!(state.info && state.info.hasRaw)) return false;
+    trackReady ??= trackModelState().then((s) => s === 'ready').catch(() => false);
+    return trackReady;
+  };
+  // (Settings tells the panel when the model was downloaded or removed)
+  const trackChanged = () => { trackReady = null; };
+  const placeOf = (s) => JSON.stringify([s.x, s.y, s.sx, s.sy, s.path || null, s.u0, s.v0, s.focus0]);
+  let tracking = 0;
+  async function trackSpot(id) {
+    if (!(await canTrack())) return;
+    const s = getSpots().find((x) => x.id === id);
+    if (!s) return;
+    const place = placeOf(s);
+    tracking++;
+    $('rt-tracking').hidden = false;
+    let res = null;
+    try {
+      res = await engine.request('trackSpot', { spot: s });
+    } catch {
+      res = null;
+    }
+    tracking--;
+    $('rt-tracking').hidden = tracking > 0 ? false : true;
+    const now = getSpots();
+    const mine = now.find((x) => x.id === id);
+    // (not if the spot was moved meanwhile: it is measured again where it went)
+    if (!res || !mine || placeOf(mine) !== place) return;
+    if (Number.isFinite(res.depth)) Object.assign(mine, { mdepth: mine.tracked && Number.isFinite(mine.mdepth) ? mine.mdepth : mine.depth, depth: res.depth });
+    if (Number.isFinite(res.sdepth)) Object.assign(mine, { smdepth: mine.tracked && Number.isFinite(mine.smdepth) ? mine.smdepth : mine.sdepth, sdepth: res.sdepth });
+    if (res.pdepth && mine.path && res.pdepth.length === mine.path.length) mine.pdepth = res.pdepth;
+    mine.tracked = Number.isFinite(res.depth);
+    setSpots(now);
+    renderList();
+  }
+  // A spot read again from the depth map: what the tracking model measured is for its old place.
+  const unmeasured = (s) => {
+    for (const k of ['mdepth', 'smdepth', 'pdepth']) delete s[k];
+    s.tracked = false;
+  };
 
   state.retouchSel = -1;
   state.retouchTool = null; // 'select' | 'spot' | 'brush' | 'fill' | 'redeye'
@@ -349,8 +408,10 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     if (mine) {
       mine.depth = depth;
       mine.sdepth = sdepth;
+      mine.open0 = viewOpen();
       setSpots(now);
       renderList();
+      trackSpot(spot.id);
     }
   }
 
@@ -410,8 +471,10 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     const mine = now[state.retouchSel];
     if (mine && mine.id === s.id) {
       now[state.retouchSel] = { ...here(mine), sx: s.sx, sy: s.sy, sdepth: s.sdepth };
+      delete now[state.retouchSel].smdepth;
       setSpots(now);
       renderList();
+      trackSpot(s.id);
     }
   };
 
@@ -565,13 +628,18 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     const d = await depthAt(grab === 'source' ? s.sx : s.x, grab === 'source' ? s.sy : s.y);
     const now = getSpots();
     if (!now[i]) return;
-    if (grab === 'source') now[i].sdepth = d;
-    else {
+    if (grab === 'source') {
+      delete now[i].smdepth;
+      now[i].sdepth = d;
+    } else {
+      unmeasured(now[i]);
       now[i].depth = d;
       if (now[i].mode !== 'redeye') now[i].sdepth = await depthAt(now[i].sx, now[i].sy);
     }
+    now[i].open0 = viewOpen();
     setSpots(now);
     renderList();
+    trackSpot(now[i].id);
   }, true);
 
   // Escape leaves the tool.
@@ -587,5 +655,5 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     drawOverlay();
   };
   const tools = { canvasToPicture, toCanvas, pictureSize: () => Math.max(srcW(), srcH()) * canvasScale(), depthAt, sourceGap, stillDepth };
-  return { getSpots, setSpots, renderList, drawOverlay, setTool, setOverlay, tools, localSpots: () => $('retouch-spots').value };
+  return { getSpots, setSpots, renderList, drawOverlay, setTool, setOverlay, tools, trackChanged, localSpots: () => $('retouch-spots').value };
 }

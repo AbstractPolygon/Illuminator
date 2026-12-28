@@ -143,3 +143,65 @@ test('retouch: a spot rebased to another picture is drawn in the same place ever
     assert.ok(Math.abs(first.x - moved.path[0][0]) < 1e-12 && Math.abs(first.y - moved.path[0][1]) < 1e-12);
   }
 });
+
+test('retouch: a light field spot moves by its depth inside the lens, whatever the focus', async () => {
+  const { resolveSpots } = await import('../app/js/core/retouch.js');
+  const s = { ...defaultSpot(), x: 0.5, y: 0.5, sx: 0.6, sy: 0.5, depth: 0.5, sdepth: 0.5, u0: 0, v0: 0, focus0: 0 };
+  const at = (focus, open) => resolveSpots([s], { u: 2, v: 0, focus, open, kx: 0.01, ky: 0.01 })[0].x;
+  assert.ok(Math.abs(at(0, false) - 0.51) < 1e-12);
+  // (a refocused picture moves the same: the focus does not stay still)
+  assert.ok(Math.abs(at(1.2, true) - 0.51) < 1e-12);
+  assert.ok(Math.abs(at(-0.8, true) - 0.51) < 1e-12);
+});
+
+test('retouch: past the lens edge a light field spot moves on by the depth map, the focus held still', async () => {
+  const { resolveSpots } = await import('../app/js/core/retouch.js');
+  const inside = (u, v) => { const len = Math.hypot(u, v); return len > 1 ? [u / len, v / len] : [u, v]; };
+  const s = { ...defaultSpot(), x: 0.5, y: 0.5, sx: 0.6, sy: 0.5, depth: 0.5, mdepth: 0.3, sdepth: 0.5, u0: 0, v0: 0, focus0: 0 };
+  const a = { u: 3, v: 0, kx: 0.01, ky: 0.01, inside };
+  // 1 unit inside at 0.5, 2 past at the map's 0.3
+  assert.ok(Math.abs(resolveSpots([s], { ...a, focus: 0, open: false })[0].x - (0.5 + 0.01 * (0.5 + 2 * 0.3))) < 1e-12);
+  // with the aperture open the focus stays still past the edge
+  assert.ok(Math.abs(resolveSpots([s], { ...a, focus: 0.2, open: true })[0].x - (0.5 + 0.01 * (0.5 + 2 * 0.1))) < 1e-12);
+  // made past the edge, seen there again: where it was made
+  const made = { ...s, u0: 3, v0: 0, focus0: 0.2, open0: true };
+  assert.ok(Math.abs(resolveSpots([made], { ...a, focus: 0.2, open: true })[0].x - 0.5) < 1e-12);
+});
+
+test('retouch: a stroke measured along its path moves each dab by the depth there', async () => {
+  const { resolveSpots, rebaseSpot } = await import('../app/js/core/retouch.js');
+  const s = { ...defaultSpot(), r: 0.02, x: 0.2, y: 0.5, sx: 0.2, sy: 0.6, path: [[0.2, 0.5], [0.8, 0.5]], depth: 0, sdepth: 0, pdepth: [0, 1], u0: 0, v0: 0, focus0: 0 };
+  const dabs = resolveSpots([s], { u: 1, v: 0, kx: 0.01, ky: 0.01 });
+  assert.ok(Math.abs(dabs[0].x - 0.2) < 1e-12);
+  assert.ok(Math.abs(dabs.at(-1).x - 0.81) < 1e-12);
+  // (each dab's source stays below it, moved by the source's depth)
+  for (const d of dabs) assert.ok(Math.abs(d.sy - 0.6) < 1e-12);
+  // the overlay's path is where the dabs are
+  const shown = rebaseSpot(s, { u: 1, v: 0, kx: 0.01, ky: 0.01 });
+  assert.ok(Math.abs(shown.path[1][0] - 0.81) < 1e-12 && Math.abs(shown.path[0][0] - 0.2) < 1e-12);
+});
+
+test('retouch: what the tracking model measured is kept with the spot', () => {
+  const [s] = parseSpots(JSON.stringify([{ x: 0.3, y: 0.3, path: [[0.3, 0.3], [0.4, 0.3]], depth: 0.4, mdepth: 0.2, smdepth: 'x', pdepth: [0.4, 0.5], open0: true, tracked: true }]));
+  assert.equal(s.mdepth, 0.2);
+  assert.equal(s.smdepth, undefined);
+  assert.deepEqual(s.pdepth, [0.4, 0.5]);
+  assert.equal(s.open0, true);
+  assert.equal(s.tracked, true);
+  // (a depth per path point only with one for each)
+  assert.equal(parseSpots(JSON.stringify([{ path: [[0.3, 0.3], [0.4, 0.3]], pdepth: [1] }]))[0].pdepth, undefined);
+});
+
+test('tracking: the depth that explains how points moved', async () => {
+  const { depthFromMoves, cropForModel, SIZE } = await import('../app/js/core/trackmodel.js');
+  // a point at depth 0.7 seen from two views, 6 and -4 pixels per unit across and down
+  const moves = [{ a: [6, 6], b: [0, 0] }, { a: [-4, -4], b: [0.5, 0] }].map((m) => ({ ...m, d: [m.a[0] * 0.7 + m.b[0], m.a[1] * 0.7 + m.b[1]] }));
+  const fit = depthFromMoves(moves);
+  assert.ok(Math.abs(fit.z - 0.7) < 1e-12 && fit.miss < 1e-9);
+  assert.equal(depthFromMoves([{ a: [0, 0], d: [1, 1] }]), null);
+  // a square of the model's size, display encoded, white at the given level
+  const rgb = new Float32Array(4 * 4 * 3).fill(0.25);
+  const sq = cropForModel(rgb, 4, 4, 0, 0, 1, 0.5);
+  assert.equal(sq.length, SIZE * SIZE * 3);
+  assert.ok(Math.abs(sq[0] - Math.pow(0.5, 1 / 2.2)) < 1e-6);
+});

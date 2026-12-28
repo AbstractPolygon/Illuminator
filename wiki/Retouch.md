@@ -29,6 +29,8 @@ Press the **Red-eye** icon (an eye) and click a red pupil. Red pixels inside the
 
 Spots belong to the scene, not only to the picture. When the viewpoint moves, or the focus changes, a spot follows the scene at its depth, so it stays on the blemish. Where the depth map is wrong (thin wires, glass), a spot can slip: drag **Depth** or **Source depth** until it stays put. Double-click a slider to reset it.
 
+**Tracking model.** On a Lytro photo, the depth map can be a little off from how the views really move, so a spot can slip a pixel or two at far viewpoints. With the tracking model downloaded (Settings > Models > *Tracking model*: BootsTAPIR, about 220 MB, Apache-2.0), each spot is measured where you put it or drop it: the photo is rendered from two far viewpoints, the model follows points around the blemish and around the source between them, and the spot's **Depth** and **Source depth** become the depths that explain that movement. A stroke is measured at each of its points. It takes a moment ("Measuring the spot with the tracking model…" shows in the panel), and runs on the graphics card where there is one. Light L16 photos and pictures with a depth are moved by their depth map, so the map's depth is already exact there and the model is not used.
+
 A photo can have up to 32 spots, strokes and eyes in all. They are saved with the photo's edits (not in looks, since a spot belongs to one photo).
 
 ## Content-aware fill
