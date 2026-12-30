@@ -1,7 +1,7 @@
 // core/retouch.js: spot removal (clone and heal) and the anchoring of spots to the scene.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultSpot, parseSpots, resolveSpots, packSpots, applySpots, MAX_SPOTS, MAX_DABS } from '../app/js/core/retouch.js';
+import { defaultSpot, parseSpots, resolveSpots, packSpots, applySpots, MAX_SPOTS, MAX_DABS, spotSettings, withSettings } from '../app/js/core/retouch.js';
 
 const W = 64;
 const H = 48;
@@ -204,4 +204,14 @@ test('tracking: the depth that explains how points moved', async () => {
   const sq = cropForModel(rgb, 4, 4, 0, 0, 1, 0.5);
   assert.equal(sq.length, SIZE * SIZE * 3);
   assert.ok(Math.abs(sq[0] - Math.pow(0.5, 1 / 2.2)) < 1e-6);
+});
+
+test("a spot's copied settings change another spot's type, size, feather and opacity, and nothing else", () => {
+  const from = { ...defaultSpot(), mode: 'clone', x: 0.1, y: 0.2, sx: 0.3, sy: 0.4, r: 0.07, feather: 0.9, opacity: 0.6, depth: 2, sdepth: 3 };
+  const to = { ...defaultSpot(), id: 'b', x: 0.7, y: 0.8, sx: 0.6, sy: 0.5, depth: -1, sdepth: -2, path: [[0.7, 0.8], [0.72, 0.8]] };
+  assert.deepEqual(withSettings(to, spotSettings(from)), { ...to, mode: 'clone', r: 0.07, feather: 0.9, opacity: 0.6 });
+  // red-eye stays red-eye, and does not turn another spot into one
+  const eye = { ...defaultSpot(), mode: 'redeye', r: 0.012, feather: 0.2, opacity: 1 };
+  assert.deepEqual([withSettings(eye, spotSettings(from)).mode, withSettings(eye, spotSettings(from)).r], ['redeye', 0.07]);
+  assert.deepEqual([withSettings(to, spotSettings(eye)).mode, withSettings(to, spotSettings(eye)).r], ['heal', 0.012]);
 });

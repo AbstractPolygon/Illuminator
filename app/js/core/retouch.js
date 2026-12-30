@@ -32,6 +32,17 @@ export function defaultSpot() {
   return { id: newId(), on: true, mode: 'heal', x: 0.5, y: 0.5, r: 0.03, feather: 0.5, opacity: 1, sx: 0.56, sy: 0.5, depth: 0, sdepth: 0, u0: 0, v0: 0, focus0: 0 };
 }
 
+// A spot's settings (Retouch's Copy and Paste): its type, size, feather and opacity, not where or how far it is. Red-eye is a different tool, so a red-eye spot stays one, and
+// a spot given a red-eye spot's settings keeps its type.
+export function spotSettings(s) {
+  return { mode: s.mode, r: s.r, feather: s.feather, opacity: s.opacity };
+}
+
+export function withSettings(s, settings) {
+  const eye = s.mode === 'redeye' || settings.mode === 'redeye';
+  return { ...s, ...settings, mode: eye ? s.mode : settings.mode };
+}
+
 export function parseSpots(text) {
   let list;
   try {

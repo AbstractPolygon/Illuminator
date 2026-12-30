@@ -1,7 +1,7 @@
 // Retouch: spot removal, the healing brush and red-eye (core/retouch.js). The spots are kept as JSON in a hidden field, so they are saved with the photo's edits like every other
 // control. A tool places a spot where the picture is clicked (or a stroke where it is painted) and the spots are drawn over the picture (a circle on the blemish, a dashed one on
 // its source), which can be dragged.
-import { parseSpots, defaultSpot, MAX_SPOTS, rebaseSpot, insideFrom } from '../core/retouch.js';
+import { parseSpots, defaultSpot, MAX_SPOTS, rebaseSpot, insideFrom, spotSettings, withSettings } from '../core/retouch.js';
 import { trackModelState } from '../core/trackmodel.js';
 import { bestSource } from '../core/autosource.js';
 import { tr } from '../i18n.js';
@@ -88,6 +88,7 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     $('retouch-spots').value = JSON.stringify(spots);
     applySettingsSoon();
     if (final) scheduleSave();
+    showClipboard();
     drawOverlay();
   }
 
@@ -123,6 +124,7 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
       $('rt-sdepth-row').hidden = s.mode === 'redeye';
       showOutputs();
     }
+    showClipboard();
     drawOverlay();
   }
 
@@ -478,42 +480,24 @@ export function initRetouch({ $, state, canvas, engine, applySettingsSoon, sched
     }
   };
 
-  // Copy and paste: the spots go to the clipboard (kept in the app, and in the browser's storage for the next start), and paste adds them to the photo that is open now.
-  const CLIP = 'illuminator.spotClipboard';
+  // Copy and paste: the selected spot's settings, for another spot (a new one is selected when it is made).
+  let copied = null;
+  // Copy needs a selected spot, Paste one whose settings are not the copied ones already.
+  function showClipboard() {
+    const s = getSpots()[state.retouchSel];
+    $('rt-copy').disabled = !s;
+    $('rt-paste').disabled = !s || !copied || JSON.stringify(withSettings(s, copied)) === JSON.stringify(s);
+  }
   $('rt-copy').onclick = () => {
-    const spots = getSpots();
-    if (!spots.length) return;
-    state.spotClipboard = spots;
-    try {
-      localStorage.setItem(CLIP, JSON.stringify(spots));
-    } catch {
-      // (not kept for the next start)
-    }
-    $('rt-paste').disabled = !canRender();
+    const s = getSpots()[state.retouchSel];
+    if (!s) return;
+    copied = spotSettings(s);
+    showClipboard();
   };
   $('rt-paste').onclick = () => {
-    let clip = state.spotClipboard;
-    if (!clip) {
-      try {
-        clip = parseSpots(localStorage.getItem(CLIP));
-      } catch {
-        clip = null;
-      }
-    }
-    if (!clip || !clip.length || !canRender()) return;
-    const spots = getSpots();
-    const room = MAX_SPOTS - spots.length;
-    if (room <= 0) {
-      showError(new Error(tr('a_photo_can_have_max_spots', { MAX_SPOTS })), tr('too_many_spots'));
-      return;
-    }
-    // new ids, so a spot pasted twice is two spots
-    const added = clip.slice(0, room).map((x) => ({ ...JSON.parse(JSON.stringify(x)), id: Math.random().toString(36).slice(2, 10) }));
-    spots.push(...added);
-    state.retouchSel = spots.length - 1;
-    setSpots(spots);
+    if (!copied) return;
+    edit((s) => withSettings(s, copied));
     renderList();
-    if (clip.length > room) showError(new Error(tr('only_room_of_the_value_spots', { room, value: clip.length, MAX_SPOTS })), tr('some_spots_left_out'));
   };
   $('rt-visualize').onchange = drawOverlay;
   $('rt-vis-gain').oninput = () => {

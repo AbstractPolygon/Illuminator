@@ -1,6 +1,6 @@
 # Retouch
 
-The **Retouch** section (below Crop) removes blemishes and red-eye: dust on the sensor, a spot on a face, a scratch or a wire, red pupils. It has five tools, as icons: select and move, spot removal, the healing brush, content-aware fill and red-eye. It can also visualize spots (to find dust) and copy and paste spots between photos. The select tool picks a spot or stroke and drags it or its dashed source. The brush mask and the adjustment brushes (soften skin, whiten teeth and others) are in Local Adjustments: see [Local Adjustments](Local-Adjustments). Its last part is [[Local Adjustments]].
+The **Retouch** section (below Crop) removes blemishes and red-eye: dust on the sensor, a spot on a face, a scratch or a wire, red pupils. It has five tools, as icons: select and move, spot removal, the healing brush, content-aware fill and red-eye. It can also visualize spots (to find dust) and copy the settings of one spot to another. The select tool picks a spot or stroke and drags it or its dashed source. The brush mask and the adjustment brushes (soften skin, whiten teeth and others) are in Local Adjustments: see [Local Adjustments](Local-Adjustments). Its last part is [[Local Adjustments]].
 
 ## Spot removal
 
@@ -41,9 +41,9 @@ Press the **Content-aware fill** icon and paint over an object or a blemish too 
 
 **Visualize spots** shows the picture as fine detail only, black where it is smooth, so dust, hairs and blemishes show up as bright dots and are easy to find. **Sensitivity** sets how bright. Untick it to see the picture again.
 
-## Copy and paste spots
+## Copy and paste a spot's settings
 
-The **Copy** icon keeps the spots of the photo; the **Paste** icon adds them to the photo that is open. Dust on the sensor is in the same place in every photo from one camera, so one set of spots can clean a whole series. The spots keep their positions and depths; check them (the select tool helps) and move any that land on something else. The copy is kept for the next start too.
+Select a spot and press the **Copy** icon, then select another spot (a new one is selected as soon as you make it) and press the **Paste** icon. The second spot gets the first one's type (heal or clone), size, feather and opacity; its position, source and depth stay as they are. Paste on as many spots as you like. It works for strokes too. Red-eye spots stay red-eye: they take only the size, feather and opacity.
 
 ## The picture while you retouch
 
