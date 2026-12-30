@@ -20,7 +20,7 @@ import { searchPlanner, DEPTH_FAST_SEARCH } from '../core/depth.js';
 
 import { ENGINE_USM, engineUsmMap, rangeSigma, chromaSigma, sharpenWindow, HALO_LIMIT, speckleThreshold, dustRadius, DUST_LOW, DUST_HIGH } from '../core/detail.js';
 import { LOCAL_TONE, textureGain } from '../core/localtone.js';
-import { MAX_MASKS } from '../core/local.js';
+import { MAX_MASKS, blurredBackdrop } from '../core/local.js';
 import { MAX_DABS, RING_RADIUS, RING_TAPS } from '../core/retouch.js';
 import { bokehKernel, BOKEH_IMAGE_SIZE, ONION_SIZE, PROFILE_CONST } from '../core/dof.js';
 import { FX_GAIN, FX_LIMIT, POINT_LOD, STAR_TAPS, GHOSTS, STREAK_TINT, DIRT_SIZE, fxGeometry, dirtMap } from '../core/bokehfx.js';
@@ -1643,7 +1643,15 @@ uniform int uMaskKind[${MAX_MASKS}];
 uniform vec4 uMaskShape[${MAX_MASKS}];
 uniform vec4 uMaskExtra[${MAX_MASKS}];
 uniform vec4 uMaskFx2[${MAX_MASKS}];  // tint, blur, pixelate, sketch
-uniform vec4 uMaskFx3[${MAX_MASKS}];  // denoise
+uniform vec4 uMaskFx3[${MAX_MASKS}];  // denoise, replace, picture (1) or color (0)
+uniform vec4 uMaskBg[${MAX_MASKS}];   // the color put behind (linear), the picture's blur
+uniform int uStage;         // 1: the (c k, k) a background estimate reads (core/local.js backgroundLevels); 0: the effects
+uniform sampler2D uBgMip;   // that, with its mipmaps
+uniform float uBgTop;       // its coarsest level
+uniform sampler2D uBackdrop; // the backdrop picture, linear RGB
+uniform int uBackdropOn;
+uniform float uBackdropAspect;
+uniform mat3 uToScene;      // display-linear RGB to the picture's colors here
 uniform sampler2D uBrush;  // painted masks' coverage, one per channel
 uniform highp sampler2D uDepth;
 uniform int uDepthOn;
@@ -1676,8 +1684,15 @@ void main() {
     if (i != uOnly) continue;
     vec4 e = uMaskFx2[i];
     float dn = uMaskFx3[i].x;
-    if (e.y <= 0.0 && e.z <= 0.0 && e.w <= 0.0 && dn <= 0.0) continue;
+    float rep = uMaskFx3[i].y;
+    if (e.y <= 0.0 && e.z <= 0.0 && e.w <= 0.0 && dn <= 0.0 && rep <= 0.0) continue;
     float w = maskWeight(i, n, aspect);
+    if (uStage == 1) {
+      float k = clamp((w - 0.85) / 0.15, 0.0, 1.0);
+      k *= k;
+      outColor = vec4(c * k, k);
+      return;
+    }
     if (w <= 0.0) continue;
     vec3 base = texelFetch(uSrc, p, 0).rgb;
     if (dn > 0.0) {
@@ -1712,6 +1727,24 @@ void main() {
       float edge = clamp((length(vec2(gx, gy)) / 4.0 - 0.15) / 0.6, 0.0, 1.0);
       vec3 fill = (0.65 * base + 0.35 * lum(base)) * 1.25 * (1.0 - 0.85 * edge);
       c = mix(c, fill, w * e.w);
+    }
+    if (rep > 0.0) {
+      // the old background taken out, the new one put in (core/local.js backgroundAt)
+      vec2 uv = (vec2(p) + 0.5) / vec2(size);
+      vec3 B = vec3(0.0);
+      for (int l = 15; l >= 0; l--) {
+        if (float(l) > uBgTop) continue;
+        vec4 s = textureLod(uBgMip, uv, float(l));
+        if (s.a <= 1e-6) continue;
+        float t = float(l) == uBgTop ? 1.0 : min(1.0, s.a * 4.0);
+        B = mix(B, s.rgb / s.a, t);
+      }
+      vec3 N = uMaskBg[i].rgb;
+      if (uBackdropOn == 1 && uMaskFx3[i].z > 0.5) {
+        vec2 bq = uBackdropAspect > aspect ? vec2(0.5 + (n.x - 0.5) * aspect / uBackdropAspect, n.y) : vec2(n.x, 0.5 + (n.y - 0.5) * uBackdropAspect / aspect);
+        N = texture(uBackdrop, bq).rgb;
+      }
+      c += w * rep * (uToScene * N - B);
     }
   }
   outColor = vec4(c, 1.0);
@@ -5695,7 +5728,7 @@ void main() {
     try {
       // (one mask after another, each on the last one's result, as core/local.js applySpatial; the last into the scratch texture the callers expect)
       const active = [];
-      for (let i = 0; i < local.count; i++) if (local.fx2[4 * i + 1] > 0 || local.fx2[4 * i + 2] > 0 || local.fx2[4 * i + 3] > 0 || local.fx3[4 * i] > 0) active.push(i);
+      for (let i = 0; i < local.count; i++) if (local.fx2[4 * i + 1] > 0 || local.fx2[4 * i + 2] > 0 || local.fx2[4 * i + 3] > 0 || local.fx3[4 * i] > 0 || local.fx3[4 * i + 1] > 0) active.push(i);
       for (const i of active) {
         const blur = local.fx2[4 * i + 1];
         const pixelate = local.fx2[4 * i + 2];
@@ -5731,9 +5764,8 @@ void main() {
             gl.uniform1i(u.uBlock, bs);
           });
         }
-        const out = i === active[active.length - 1] ? this.scratch(w, h, 'localSpatial') : tex();
         const from = cur;
-        run(this.programs.localSpatial, out, w, h, (u) => {
+        const common = (u) => {
           const P = this.programs.localSpatial;
           gl.uniform1i(u.uSrc, 1);
           this.bindTex(1, from);
@@ -5756,6 +5788,48 @@ void main() {
           this.bindTex(4, blocks);
           gl.uniform2i(u.uBlockOrigin, origin[0], origin[1]);
           gl.uniform1f(u.uBlock, bs);
+          gl.uniform4fv(u.uMaskBg, local.bg);
+          gl.uniformMatrix3fv(u.uToScene, true, local.toScene || [1, 0, 0, 0, 1, 0, 0, 0, 1]);
+        };
+        // Replace: the picture's (c k, k) and its mipmaps first, for the old background's estimate
+        let bgTop = 0;
+        let bgMip = from;
+        if (local.fx3[4 * i + 1] > 0) {
+          bgTop = Math.floor(Math.log2(Math.max(w, h)));
+          bgMip = gl.createTexture();
+          made.push(bgMip);
+          gl.activeTexture(gl.TEXTURE0 + SPARE_UNIT);
+          gl.bindTexture(gl.TEXTURE_2D, bgMip);
+          gl.texStorage2D(gl.TEXTURE_2D, bgTop + 1, gl.RGBA16F, w, h);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          run(this.programs.localSpatial, bgMip, w, h, (u) => {
+            common(u);
+            gl.uniform1i(u.uStage, 1);
+            gl.uniform1i(u.uBackdropOn, 0);
+            gl.uniform1i(u.uBgMip, 6);
+            this.bindTex(6, from);
+            gl.uniform1i(u.uBackdrop, 7);
+            this.bindTex(7, from);
+          });
+          gl.activeTexture(gl.TEXTURE0 + SPARE_UNIT);
+          gl.bindTexture(gl.TEXTURE_2D, bgMip);
+          gl.generateMipmap(gl.TEXTURE_2D);
+        }
+        const backdrop = local.fx3[4 * i + 1] > 0 && local.fx3[4 * i + 2] > 0.5 && local.backdrop ? this.backdropTexture(blurredBackdrop(local.backdrop, local.bg[4 * i + 3])) : null;
+        const out = i === active[active.length - 1] ? this.scratch(w, h, 'localSpatial') : tex();
+        run(this.programs.localSpatial, out, w, h, (u) => {
+          common(u);
+          gl.uniform1i(u.uStage, 0);
+          gl.uniform1i(u.uBgMip, 6);
+          this.bindTex(6, bgMip);
+          gl.uniform1f(u.uBgTop, bgTop);
+          gl.uniform1i(u.uBackdrop, 7);
+          this.bindTex(7, backdrop ? backdrop.tex : from);
+          gl.uniform1i(u.uBackdropOn, backdrop ? 1 : 0);
+          gl.uniform1f(u.uBackdropAspect, backdrop ? backdrop.w / backdrop.h : 1);
         });
         cur = out;
       }
@@ -5766,12 +5840,38 @@ void main() {
   }
 
 
+  // The backdrop picture a mask's Replace puts behind ({ w, h, data: linear RGB, serial }) as a texture, uploaded again only when it changes.
+  backdropTexture(bd) {
+    const gl = this.gl;
+    if (this.backdrop && this.backdrop.serial === bd.serial) return this.backdrop;
+    if (this.backdrop) gl.deleteTexture(this.backdrop.tex);
+    const rgba = new Float32Array(bd.w * bd.h * 4);
+    for (let i = 0; i < bd.w * bd.h; i++) {
+      rgba[4 * i] = bd.data[3 * i];
+      rgba[4 * i + 1] = bd.data[3 * i + 1];
+      rgba[4 * i + 2] = bd.data[3 * i + 2];
+      rgba[4 * i + 3] = 1;
+    }
+    const tex = this.texture(bd.w, bd.h, gl.RGBA16F, gl.LINEAR);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, bd.w, bd.h, gl.RGBA, gl.FLOAT, rgba);
+    this.backdrop = { serial: bd.serial, tex, w: bd.w, h: bd.h };
+    return this.backdrop;
+  }
+
   // The painted masks' coverage (`local.brush` from packMasks) on unit 5, uploaded again only when it changes (without any, `fallback` stands in).
   bindBrush(P, local, fallback) {
     const gl = this.gl;
     const b = local && local.brush;
     if (b && (!this.brushTex || this.brushKey !== b.key)) {
-      if (!this.brushTex) this.brushTex = this.texture(b.n, b.n, gl.RGBA8, gl.LINEAR);
+      // (made again at another size: a subject mask's coverage is finer than a brush's)
+      if (this.brushTex && this.brushN !== b.n) {
+        gl.deleteTexture(this.brushTex);
+        this.brushTex = null;
+      }
+      if (!this.brushTex) {
+        this.brushTex = this.texture(b.n, b.n, gl.RGBA8, gl.LINEAR);
+        this.brushN = b.n;
+      }
       gl.activeTexture(gl.TEXTURE0 + SPARE_UNIT);
       gl.bindTexture(gl.TEXTURE_2D, this.brushTex);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, b.n, b.n, gl.RGBA, gl.UNSIGNED_BYTE, b.data);

@@ -12,7 +12,14 @@ Masks that change part of the picture. A photo can have up to 16.
 
 **Brush:** paint where the effect goes. Add one with the brush button (or pick a ready-made one from *Brushes…*), then press *Paint* and drag over the picture; *Erase* takes away what you painted, *Undo stroke* removes the last stroke and *Clear* all of them. *Size* and *Feather* are the brush's for the strokes you paint next. Esc stops painting. The paint sticks to the scene, like a retouch spot: it moves with what you painted on when the viewpoint or the focus changes (paint it at one viewpoint for the best result). *Stay within depth* keeps the effect to what is near the depth you started painting on (*Depth range* is how far), so it does not spill onto the background. A photo can have up to four brush masks.
 
-The ready-made brushes are Soften skin, Reduce noise, Whiten teeth, Iris pop, Dodge, Burn, *Depth: move nearer* and *Depth: move farther*: each is a brush mask with its effect already set, which you can change like any other mask. (Soften skin and Reduce noise use the *Noise reduction* effect, which smooths noise but keeps edges; the two Depth brushes use the *Depth* effect, below.)
+The ready-made brushes are Soften skin, Reduce noise, Whiten teeth, Iris pop, Dodge, Burn, *Depth: move nearer*, *Depth: move farther*, *Depth: fix* and *Depth: smooth*: each is a brush mask with its effect already set, which you can change like any other mask. (Soften skin and Reduce noise use the *Noise reduction* effect, which smooths noise but keeps edges; the Depth brushes use the *Depth map* effects, below.)
+
+**Subject:** the photo's subject (people, animals, things in front), found for you. Adding one runs *Select subject*: a model on this computer finds the subject, with its fine edges (hair, fur, thin things). The first time it downloads the model (ISNet, 176 MB; also under *Settings > Models*). To pick something else, press *Click to add* and click it: the whole object you click is selected (the object model, as for *Find objects*); *Click to remove* leaves out what you click next (Alt-click does the opposite of the mode). *Undo click* and *Clear* take clicks back; *Select subject* goes back to the subject found for you. Esc stops clicking.
+- *Shift edge* moves the edge out (right) or in (left); *Soften edge* blurs it.
+- *Stay within depth* keeps the effect to what is near the subject's depth (*Depth range* is how far).
+- *Replace background* covers everything but the subject and puts a color or a picture behind it (see *Replace*, below).
+
+The subject sticks to the scene: it moves with the viewpoint by its depth, as painted masks do. A subject found once is kept for the photo, so opening it again does not search again. A photo can have up to four brush and subject masks together.
 
 Click a mask in the list to edit it.
 
@@ -38,7 +45,22 @@ Click a mask in the list to edit it.
 - *Sketch* turns it into a colored-pencil drawing.
 - *Noise reduction* smooths noise but keeps edges (a bilateral filter, up to 4 pixels wide).
 
-*Depth* changes the blur instead of the colors: it moves the depth under the mask nearer (left) or farther (right), so the depth of field treats it as closer or farther away, as a lens blur tool's refine brush does. Use it where the measured depth is wrong (glass, thin wires, hair against the background): paint a part that should be sharp toward the focus, or push a part that stays sharp into the blur. It works with every kind of mask: a *Gradient* with *Depth* makes the ground fall off into the distance, a *Depth* mask moves a whole range of depths. At 100 the depth moves by about a third of the depth ruler. The focus click, the depth ruler, *Show depth map* and the *Depth* masks see the changed depth; the viewpoint still moves by the depth as measured, and the measurement kept with the photo is not changed.
+### Replace background
+
+*Replace* puts a color, or a picture, where the mask covers: a new background behind the subject. Pick the *Color*, or choose a picture with *Choose picture…* and tick *Picture*; *Picture blur* softens it as if it were out of focus. The picture fills the frame (its middle, cut to the photo's shape) and is saved with the photo's edits (one picture a photo; *Remove picture* takes it away). It takes on the photo's colors and tone, so it fits in.
+
+At a soft edge (hair, fur, a blurred outline) a pixel is part subject, part old background: *Replace* takes the old background's share out and puts the new one's in, so no halo of the old background is left around the subject. The quickest way: add a *Subject* mask and press *Replace background*. The other effects of the mask (*Exposure*, *Blur*...) change the new background too.
+
+### Depth map
+
+These change the depth instead of the colors, where the measured depth is wrong (glass, thin wires, hair against the background, a sky with no detail). They work with every kind of mask, and everything that reads the depth uses the changed one: the depth of field, the focus click, the depth ruler, *Show depth map*, the *Depth* masks, and the viewpoint (a processed photo's parallax). The depth is changed in this order:
+
+- *Fill from around* rebuilds the depth under the mask from the depth around it (good for a hole or a wrong patch).
+- *Smooth* evens out the depth under the mask.
+- *Set to depth* takes the depth under the mask to the *Target depth* (negative is nearer than the camera's focus); *Pick depth from picture* sets the target from the depth you click.
+- *Move nearer/farther* moves the depth under the mask nearer (left) or farther (right), as a lens blur tool's refine brush does: paint a part that should be sharp toward the focus, or push a part that stays sharp into the blur. A *Gradient* with it makes the ground fall off into the distance. At 100 the depth moves by about a third of the depth ruler.
+
+The changes are saved with the photo's edits; the measurement kept with the photo is not changed. A light field's views still move by their real parallax.
 
 ## Filters
 

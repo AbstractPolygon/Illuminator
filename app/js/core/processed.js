@@ -439,8 +439,9 @@ export class ProcessedPicture {
 
   // The depth as viewextend.js wants it for this picture: a point at lambda l shows at c - l * du * pxPerLambda, so the value there is -l with no reference, and `detail` turns its
   // shift in depth map pixels into this picture's.
+  // (the depth with the depth edits, as everything else reads it: core/depthedit.js)
   extension() {
-    const d = this.depth;
+    const d = this.depthGrid();
     if (!this.ext || this.ext.of !== d.lambda) {
       // (moveFilter: a radius in depth pixels, set by the builder for a measured depth with small sure-looking errors: the depth the viewpoint moves by, median filtered)
       const by = this.moveFilter > 0 ? medianFilter(d.lambda, d.width, d.height, this.moveFilter) : d.lambda;
@@ -501,7 +502,7 @@ export class ProcessedPicture {
       }));
   }
 
-  // The depth the blur reads: the photo's, with Local Adjustments' Depth effect added when there is one (setDepthEdit). The viewpoint still moves by the photo's own depth.
+  // The depth everything reads (the blur, the focus, the depth view, the viewpoint): the photo's, with the depth edits added when there are some (setDepthEdit).
   depthGrid() {
     const d = this.depth;
     if (!this.depthEdit || !d) return d;

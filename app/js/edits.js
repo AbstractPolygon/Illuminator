@@ -34,7 +34,7 @@ export const EDIT_GROUPS = {
   defringe: ['lens-auto', 'lens-distortion', 'lens-vignetting', 'lens-midpoint', 'lens-softness', 'flare-on', 'flare-amount', 'fringe-on', 'fringe-auto', 'fringe-radius', 'fringe-threshold', ...FRINGES.flatMap((k) => [`fringe-${k}`, `fringe-${k}-hue`])],
   animation: ['anim-on', 'fps', 'anim', 'anim-keys', 'frame-zoom', 'frame-pan-x', 'frame-pan-y', 'path', 'amount', 'frames', 'near', 'far', 'steps'],
   rendering: ['detail', 'fullres-on', 'still-scale', 'lens-centres', 'still-passes', 'lattice-on', 'lattice-strength', 'lattice-detect', 'auto-render', 'stereo-on', 'stereo-mode', 'stereo-baseline', 'stereo-pivot-on', 'stereo-pivot', 'lent-type', 'lent-tilt', 'lent-depth', 'lent-focus', 'photo-format', 'photo-colorspace', 'photo-quality', 'photo-size', 'video-format', 'video-codec', 'video-quality', 'video-size', 'video-rate', 'video-cq', 'video-profile', 'video-keyframes', 'video-encoder', 'upscale-method', 'upscale-sharpen', 'upscale-lobes', 'upscale-strength', 'upscale-denoise', 'upscale-grain', 'upscale-params'],
-  local: ['local-masks'],
+  local: ['local-masks', 'local-backdrop'],
   retouch: ['retouch-spots'],
   geometry: ['orientation', 'straighten', 'crop-aspect', 'crop-x', 'crop-y', 'crop-w', 'crop-h'],
 };

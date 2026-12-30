@@ -9,6 +9,7 @@ import { UPSCALE_MODELS, modelState, downloadModel, SHARPEN_MODELS, removeModel,
 import { setMemoryLimits } from '../core/memorybudget.js';
 import { fillModelList, modelRow, modelBox, showModelChoice, errorText } from './modellist.js';
 import { TRACK_MODELS, trackModelState, downloadTrackModel, removeTrackModel } from '../core/trackmodel.js';
+import { SUBJECT_MODELS, subjectModelState, downloadSubjectModel, removeSubjectModel } from '../core/subjectmodel.js';
 import { updateCheckOn } from './updates.js';
 import { VERSION } from '../version.js';
 import { tr } from '../i18n.js';
@@ -217,6 +218,22 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
   }
   refreshTrackModel().catch(() => {});
 
+  // Settings > Subject model (core/subjectmodel.js): Local Adjustments' subject masks find the subject with it (downloaded there too, when first needed).
+  const subjectLock = { busy: false };
+  async function refreshSubjectModel() {
+    const list = $('subject-model-list');
+    fillModelList(list, SUBJECT_MODELS, {
+      lock: subjectLock,
+      download: (m, onProgress) => downloadSubjectModel(m, onProgress),
+      remove: async () => { await removeSubjectModel(); await engine.request('releaseSubjectModel').catch(() => {}); },
+      done: () => refreshSubjectModel(),
+    });
+    const box = modelBox(list, SUBJECT_MODELS[0]);
+    box.checked = (await subjectModelState()) === 'ready';
+    box.disabled = false;
+  }
+  refreshSubjectModel().catch(() => {});
+
   // Settings > Fill model (core/fillmodel.js): ticking a model downloads it, unticking deletes it; while one is downloaded, Camera > Perspective > Fill with model can be
   // turned on. With both, "Use" says which one fills.
   const fillLock = { busy: false };
@@ -282,6 +299,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       { title: tr('upscaling_models'), where: tr('render_settings_upscaling_method'), gpu: true, items: UPSCALE_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshUpscaleModels },
       { title: tr('sharpening_models'), where: tr('render_settings_upscaling_sharpening_model'), gpu: true, items: SHARPEN_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshSharpenModels },
       { title: tr('tracking_model'), where: tr('retouch'), items: TRACK_MODELS.map((m) => ({ m, have: () => trackModelState(), get: (p) => downloadTrackModel(m, p) })), refresh: refreshTrackModel },
+      { title: tr('subject_model'), where: tr('local_adjustments_subject'), items: SUBJECT_MODELS.map((m) => ({ m, have: () => subjectModelState(), get: (p) => downloadSubjectModel(m, p) })), refresh: refreshSubjectModel },
       { title: tr('fill_model'), where: tr('camera_perspective_fill_with_ai'), items: FILL_MODELS.map((m) => ({ m, have: () => fillModelState(m), get: (p) => downloadFillModel(p, m) })), refresh: refreshFillModel },
     ];
     const rows = [];

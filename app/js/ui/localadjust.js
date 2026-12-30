@@ -1,20 +1,22 @@
 // local adjustments: moved out of main.js. initLocalAdjustments() runs where the section used to, with what it uses from the rest of the page.
-import { parseMasks, MAX_MASKS, MAX_STROKES, MAX_STROKE_POINTS, defaultMask } from '../core/local.js';
+import { parseMasks, MAX_MASKS, MAX_STROKES, MAX_STROKE_POINTS, MAX_SUBJECT_POINTS, defaultMask } from '../core/local.js';
+import { subjectModelState, downloadSubjectModel } from '../core/subjectmodel.js';
 import { tr } from '../i18n.js';
 import { sceneMove, insideFrom } from '../core/retouch.js';
 
-export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state, clearSelection, saveAnimation, renderTimeline, showMenu, confirmInMenu, editName, canRender, showSliderValue, updateKeyButtons, autoKey, canvas, engine, sourceFraction, stillDepth, showError, retouchTool }) {
+export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state, clearSelection, saveAnimation, renderTimeline, showMenu, confirmInMenu, editName, canRender, showSliderValue, updateKeyButtons, autoKey, canvas, engine, sourceFraction, stillDepth, showError, retouchTool, progressFor = null, hideProgress = () => {}, openSeq = null }) {
   // Masks (core/local.js) kept as JSON in a hidden field, so they are saved
   // with the photo's edits like every other control. The editor shows the
   // selected mask.
-  const MASK_NAMES = { radial: tr('radial'), linear: tr('gradient'), depth: tr('depth'), brush: tr('brush') };
+  const MASK_NAMES = { radial: tr('radial'), linear: tr('gradient'), depth: tr('depth'), brush: tr('brush'), subject: tr('subject') };
   const SHAPE_SLIDERS = {
     radial: { x: ['mr-x', 100], y: ['mr-y', 100], w: ['mr-w', 100], h: ['mr-h', 100], feather: ['mr-feather', 100] },
     linear: { x: ['ml-x', 100], y: ['ml-y', 100], angle: ['ml-angle', 1], width: ['ml-width', 100] },
     depth: { near: ['md-near', 100], far: ['md-far', 100], feather: ['md-feather', 100] },
     brush: { size: ['mb-size', 100], feather: ['mb-feather', 100], tol: ['mb-tol', 100] },
+    subject: { grow: ['ms-grow', 100], soft: ['ms-soft', 100], tol: ['ms-tol', 100] },
   };
-  const FX_SLIDERS = { exposure: 'mx-exposure', contrast: 'mx-contrast', saturation: 'mx-saturation', temperature: 'mx-temperature', tint: 'mx-tint', haze: 'mx-haze', blur: 'mx-blur', pixelate: 'mx-pixelate', sketch: 'mx-sketch', denoise: 'mx-denoise', depth: 'mx-depth' };
+  const FX_SLIDERS = { exposure: 'mx-exposure', contrast: 'mx-contrast', saturation: 'mx-saturation', temperature: 'mx-temperature', tint: 'mx-tint', haze: 'mx-haze', blur: 'mx-blur', pixelate: 'mx-pixelate', sketch: 'mx-sketch', denoise: 'mx-denoise', depthFill: 'mx-depthFill', depthSmooth: 'mx-depthSmooth', depthSet: 'mx-depthSet', depth: 'mx-depth', replace: 'mx-replace' };
 
   function getMasks() {
     return parseMasks($('local-masks').value);
@@ -113,8 +115,9 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     $('mask-brushes').disabled = masks.length >= MAX_MASKS || !canRender();
     const m = masks[state.maskSel];
     $('mask-editor').hidden = !m;
-    // Painting belongs to the selected brush mask.
+    // Painting belongs to the selected brush mask, clicking to the selected subject mask.
     if (state.maskPaint && (!m || m.kind !== 'brush')) setPaint(null);
+    if (state.subjectClick && (!m || m.kind !== 'subject')) setSubjectClick(null);
     if (!m) {
       $('mask-show').checked = false;
       return;
@@ -122,6 +125,11 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     for (const kind of Object.keys(SHAPE_SLIDERS)) $(`mask-shape-${kind}`).hidden = kind !== m.kind;
     for (const [key, [id, k]] of Object.entries(SHAPE_SLIDERS[m.kind])) $(id).value = Math.round(m[key] * k);
     for (const [key, id] of Object.entries(FX_SLIDERS)) $(id).value = Math.round(m.fx[key] * 100);
+    $('mx-depthTo').value = Math.round((m.depthTo || 0) * 100);
+    $('mx-bg').value = m.bg;
+    $('mx-bgPicture').checked = !!m.bgPicture;
+    $('mx-bgBlur').value = Math.round((m.bgBlur || 0) * 100);
+    showBackdrop();
     $('mask-on').checked = m.on;
     // Disabled: only Enabled (and Delete) show.
     $('mask-editor').classList.toggle('off', !m.on);
@@ -129,6 +137,8 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     $('mx-strength').value = Math.round((m.strength ?? 1) * 100);
     $('mask-follow').checked = !!m.follow;
     $('mb-limit').checked = !!m.limit;
+    $('ms-limit').checked = !!m.limit;
+    if (m.kind === 'subject') syncSubject(m);
     $('mb-undo').disabled = $('mb-clear').disabled = m.kind !== 'brush' || !m.strokes.length;
     syncPaintButtons();
     for (const input of document.querySelectorAll('.local-panel input[type=range]')) showSliderValue(input);
@@ -142,12 +152,17 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     if (!m) return;
     for (const [key, [id, k]] of Object.entries(SHAPE_SLIDERS[m.kind])) m[key] = +$(id).value / k;
     for (const [key, id] of Object.entries(FX_SLIDERS)) m.fx[key] = +$(id).value / 100;
+    m.depthTo = +$('mx-depthTo').value / 100;
+    m.bg = $('mx-bg').value;
+    m.bgPicture = $('mx-bgPicture').checked;
+    m.bgBlur = +$('mx-bgBlur').value / 100;
     // Turned off: its keyframes leave the editor, so nothing hidden stays selected.
     if (m.on && !$('mask-on').checked) clearSelection();
     m.on = $('mask-on').checked;
     if (!m.on && $('mask-show').checked) $('mask-show').checked = false;
     m.invert = $('mask-invert').checked;
     if (m.kind === 'brush') m.limit = $('mb-limit').checked;
+    if (m.kind === 'subject') m.limit = $('ms-limit').checked;
     m.strength = +$('mx-strength').value / 100;
     // Following the focus from where it is now.
     const follow = $('mask-follow').checked;
@@ -165,13 +180,122 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     $(`mask-add-${kind}`).onclick = () => {
       const masks = getMasks();
       if (masks.length >= MAX_MASKS || !canRender()) return;
-      masks.push(defaultMask(kind));
+      const m = defaultMask(kind);
+      masks.push(m);
       state.maskSel = masks.length - 1;
       $('mask-show').checked = true;
       setMasks(masks);
       renderMasks();
+      // (a subject mask finds the photo's subject at once)
+      if (kind === 'subject') findSubject(m.id);
     };
   }
+
+  // ---------------------------------------------------------------- subject masks
+  // The subject a subject mask asks for, found in the worker (worker.js subjectCover; the subject model downloaded here first when it is needed), and where it is: its
+  // depth, so it sticks to the scene, from the middle viewpoint it was found in.
+  let finding = 0;
+  async function findSubject(id) {
+    const m = getMasks().find((x) => x.id === id);
+    if (!m || !state.info) return;
+    const my = ++finding;
+    const gen = openSeq ? openSeq.current() : 0;
+    const progress = progressFor ? progressFor(gen) : () => {};
+    const stale = () => my !== finding || (openSeq && openSeq.superseded(gen));
+    $('ms-status').textContent = tr('finding');
+    try {
+      if (m.source !== 'points' && (await subjectModelState()) !== 'ready') {
+        await downloadSubjectModel(undefined, (p) => progress(tr('downloading_the_subject_model'), p));
+      }
+      if (stale()) return;
+      const res = await engine.request('subjectCover', { mask: m }, { onProgress: progress });
+      if (stale()) return;
+      hideProgress();
+      const list = getMasks();
+      const now = list.find((x) => x.id === id);
+      if (!now) return;
+      Object.assign(now, { depth: Number.isFinite(res && res.depth) ? res.depth : stillDepth(), u0: 0, v0: 0, focus0: 0 });
+      setMasks(list);
+      const empty = !(res && res.cover > 0.001);
+      $('ms-status').textContent = empty ? (now.source === 'points' && now.points.length ? '' : tr('no_subject_was_found_try_clicking')) : tr('subject_covers_percent', { percent: Math.round(res.cover * 100) });
+    } catch (err) {
+      if (stale()) return;
+      hideProgress();
+      $('ms-status').textContent = '';
+      showError(err, tr('the_subject_could_not_be_found', { message: '' }).replace(/:\s*$/, ''));
+    }
+  }
+
+  function syncSubject(m) {
+    $('ms-undo').disabled = $('ms-clear').disabled = m.source !== 'points' || !m.points.length;
+    for (const [id, mode] of [['ms-add', 1], ['ms-remove', 0]]) {
+      $(id).classList.toggle('active', state.subjectClick === mode);
+      $(id).setAttribute('aria-pressed', String(state.subjectClick === mode));
+    }
+    $('ms-auto').classList.toggle('active', m.source !== 'points');
+  }
+
+  // 1 (add) | 0 (remove) | null: what a click on the picture does to the selected subject mask.
+  state.subjectClick = null;
+  function setSubjectClick(mode) {
+    const m = getMasks()[state.maskSel];
+    state.subjectClick = mode != null && m && m.kind === 'subject' && state.info && state.mode === 'camera' ? mode : null;
+    if (state.subjectClick != null) {
+      setPaint(null);
+      retouchTool(null);
+      canvas.style.cursor = 'crosshair';
+      $('mask-show').checked = true;
+      applySettingsSoon();
+    } else if (!state.retouchTool && !state.maskPaint) canvas.style.cursor = '';
+    if (m && m.kind === 'subject') syncSubject(m);
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.subjectClick != null) setSubjectClick(null);
+  });
+  $('ms-add').onclick = () => setSubjectClick(state.subjectClick === 1 ? null : 1);
+  $('ms-remove').onclick = () => setSubjectClick(state.subjectClick === 0 ? null : 0);
+  // (the clicks of a subject found for you start from it: the first click to add picks what was clicked instead)
+  $('ms-auto').onclick = () => {
+    const list = getMasks();
+    const m = list[state.maskSel];
+    if (!m || m.kind !== 'subject') return;
+    Object.assign(m, { source: 'auto', points: [] });
+    setMasks(list);
+    renderMasks();
+    findSubject(m.id);
+  };
+  const editPoints = (change) => {
+    const list = getMasks();
+    const m = list[state.maskSel];
+    if (!m || m.kind !== 'subject') return;
+    change(m);
+    m.source = 'points';
+    setMasks(list);
+    renderMasks();
+    findSubject(m.id);
+  };
+  $('ms-undo').onclick = () => editPoints((m) => m.points.pop());
+  $('ms-clear').onclick = () => editPoints((m) => {
+    m.points = [];
+  });
+  window.addEventListener('pointerdown', (event) => {
+    if (state.subjectClick == null || event.target !== canvas || event.button !== 0) return;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    const [fx, fy] = sourceFraction(event);
+    // (a click at another viewpoint is moved back to the middle one, where the subject is found, by the depth of what was clicked)
+    const label = event.altKey ? 1 - state.subjectClick : state.subjectClick;
+    const at = [Math.min(1, Math.max(0, fx)), Math.min(1, Math.max(0, fy))];
+    (async () => {
+      const depth = state.camera.u || state.camera.v ? await depthAt(at[0], at[1]) : 0;
+      const [dx, dy] = sceneMove(viewAnchor(), depth, { u0: 0, v0: 0, focus0: 0 });
+      editPoints((m) => {
+        if (m.source !== 'points') m.points = [];
+        if (m.points.length >= MAX_SUBJECT_POINTS) m.points.shift();
+        m.points.push([Math.min(1, Math.max(0, at[0] - dx)), Math.min(1, Math.max(0, at[1] - dy)), label]);
+      });
+    })();
+  }, true);
 
   // ---------------------------------------------------------------- brush masks
   // Adjustment brushes: a brush mask with its effect already set (the Brushes menu).
@@ -185,6 +309,9 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     // (refine brushes: the depth under the paint moved, so the blur treats it as nearer or farther, core/depthedit.js)
     nearer: { name: tr('depth_nearer'), fx: { depth: -0.5 } },
     farther: { name: tr('depth_farther'), fx: { depth: 0.5 } },
+    // (depth fixes: the depth under the paint made again from around it, for glass and thin wires the measurement got wrong, or evened out)
+    fix: { name: tr('depth_fix'), fx: { depthFill: 1 } },
+    even: { name: tr('depth_smooth'), fx: { depthSmooth: 0.6 } },
   };
 
   const srcW = () => (state.info && state.info.width) || canvas.width;
@@ -359,7 +486,87 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
       maskFromEditor(true);
     });
   }
-  for (const id of ['mask-on', 'mask-invert', 'mask-follow']) $(id).addEventListener('change', () => maskFromEditor(true));
+  for (const id of ['mask-on', 'mask-invert', 'mask-follow', 'ms-limit', 'mx-bgPicture', 'mx-bg']) $(id).addEventListener('change', () => maskFromEditor(true));
+  $('mx-bg').addEventListener('input', () => maskFromEditor(false));
+
+  // ---------------------------------------------------------------- backdrop
+  // The picture a mask's Replace can put behind: one per photo, kept with its edits (#local-backdrop: { name, width, height, url }, a JPEG at most BACKDROP_SIZE on its
+  // longer side), sent to the worker when it changes (as the LUT is: it is large).
+  const BACKDROP_SIZE = 2048;
+  function savedBackdrop() {
+    try {
+      const b = JSON.parse($('local-backdrop').value || 'null');
+      return b && typeof b.url === 'string' && b.url.startsWith('data:image/') ? b : null;
+    } catch {
+      return null;
+    }
+  }
+  function showBackdrop() {
+    const b = savedBackdrop();
+    $('mask-backdrop-name').textContent = b ? tr('backdrop_name', { name: b.name || '', width: b.width, height: b.height }) : tr('no_backdrop_picture');
+    $('mask-backdrop-remove').disabled = !b;
+    $('mx-bgPicture').disabled = !b;
+  }
+  let backdropSent = null;
+  async function sendBackdrop() {
+    const text = $('local-backdrop').value;
+    if (text === backdropSent) return;
+    const b = savedBackdrop();
+    // (a picture the worker cannot read is not sent again)
+    backdropSent = text;
+    await engine.request('setBackdrop', { url: b ? b.url : null });
+  }
+  $('mask-backdrop-choose').onclick = () => $('mask-backdrop-file').click();
+  $('mask-backdrop-file').onchange = async () => {
+    const file = $('mask-backdrop-file').files[0];
+    $('mask-backdrop-file').value = '';
+    if (!file) return;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, BACKDROP_SIZE / Math.max(bitmap.width, bitmap.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bitmap.width * scale));
+      c.height = Math.max(1, Math.round(bitmap.height * scale));
+      c.getContext('2d').drawImage(bitmap, 0, 0, c.width, c.height);
+      bitmap.close();
+      $('local-backdrop').value = JSON.stringify({ name: file.name, width: c.width, height: c.height, url: c.toDataURL('image/jpeg', 0.9) });
+    } catch (err) {
+      showError(err, tr('the_picture_could_not_be_read', { message: '' }).replace(/:\s*$/, ''));
+      return;
+    }
+    // (the selected mask puts it behind)
+    const list = getMasks();
+    const m = list[state.maskSel];
+    if (m) {
+      m.bgPicture = true;
+      if (!(m.fx.replace > 0)) m.fx.replace = 1;
+      setMasks(list);
+    }
+    renderMasks();
+    scheduleSave();
+    applySettingsSoon();
+  };
+  $('mask-backdrop-remove').onclick = () => {
+    $('local-backdrop').value = '';
+    const list = getMasks();
+    for (const m of list) m.bgPicture = false;
+    setMasks(list);
+    renderMasks();
+    scheduleSave();
+    applySettingsSoon();
+  };
+  // A subject mask: everything but the subject replaced.
+  $('ms-replace').onclick = () => {
+    const list = getMasks();
+    const m = list[state.maskSel];
+    if (!m || m.kind !== 'subject') return;
+    m.invert = true;
+    if (!(m.fx.replace > 0)) m.fx.replace = 1;
+    m.bgPicture = !!savedBackdrop();
+    $('mask-show').checked = false;
+    setMasks(list);
+    renderMasks();
+  };
   $('mask-show').addEventListener('change', () => applySettingsSoon());
   $('mask-delete').onclick = () => askDeleteMask(state.maskSel, $('mask-delete'));
 
@@ -384,6 +591,19 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     return setDepthRange(depth - half, depth + half);
   }
 
+  // The selected mask's target depth (Set to depth) from outside (picking on the picture). Returns false when no mask is selected.
+  function setDepthTarget(depth) {
+    const m = getMasks()[state.maskSel];
+    if (!m || !Number.isFinite(depth)) return false;
+    $('mx-depthTo').value = Math.round(Math.max(-1.6, Math.min(1.6, depth)) * 100);
+    // (picking a target with Set at 0 means it is wanted: Set goes to full)
+    if (!(+$('mx-depthSet').value > 0)) $('mx-depthSet').value = 100;
+    showSliderValue($('mx-depthTo'));
+    showSliderValue($('mx-depthSet'));
+    maskFromEditor(true);
+    return true;
+  }
+
   const selectedDepthMask = () => {
     const m = getMasks()[state.maskSel];
     return m && m.kind === 'depth' ? m : null;
@@ -394,5 +614,5 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
   function localSettings() {
     return { masks: $('local-masks').value, show: $('mask-show').checked ? state.maskSel : -1 };
   }
-  return { getMasks, setMasks, maskLabel, TRASH_ICON, renderMasks, localSettings, setDepthRange, pickDepthRange, selectedDepthMask };
+  return { getMasks, setMasks, maskLabel, TRASH_ICON, renderMasks, localSettings, setDepthRange, pickDepthRange, selectedDepthMask, setDepthTarget, sendBackdrop };
 }

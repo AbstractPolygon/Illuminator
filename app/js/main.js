@@ -1806,10 +1806,13 @@ function viewPoint(event) {
 }
 
 
-// Depth mask > Pick range from picture: the next click on the picture centers the selected depth mask's range on the depth there.
-function setDepthPick(on) {
-  state.depthPick = on && !!selectedDepthMask() && hasDepth();
-  $('mask-pick-depth').classList.toggle('active', state.depthPick);
+// Depth mask > Pick range from picture: the next click on the picture centers the selected depth mask's range on the depth there. Pick depth from picture
+// (what = 'to'): the next click sets the selected mask's target depth (Set to depth, core/depthedit.js).
+function setDepthPick(on, what = 'range') {
+  const can = what === 'to' ? getMasks()[state.maskSel] != null : !!selectedDepthMask();
+  state.depthPick = on && can && hasDepth() ? what : false;
+  $('mask-pick-depth').classList.toggle('active', state.depthPick === 'range');
+  $('mask-pick-to').classList.toggle('active', state.depthPick === 'to');
   canvas.style.cursor = state.depthPick ? 'crosshair' : '';
 }
 async function pickDepthFromClick(event) {
@@ -1819,13 +1822,17 @@ async function pickDepthFromClick(event) {
     const res = await engine.request('focusAt', { x, y, u: state.camera.u, v: state.camera.v, depth: true }, { onProgress: progressFor(gen) });
     if (openSeq.superseded(gen)) return;
     hideProgress();
-    if (res && typeof res.alpha === 'number') pickDepthRange(res.alpha);
+    if (res && typeof res.alpha === 'number') {
+      if (state.depthPick === 'to') setDepthTarget(res.alpha);
+      else pickDepthRange(res.alpha);
+    }
   } catch (err) {
     if (!openSeq.superseded(gen)) showError(err, tr('could_not_pick_the_depth'));
   }
   setDepthPick(false);
 }
-$('mask-pick-depth').onclick = () => setDepthPick(!state.depthPick);
+$('mask-pick-depth').onclick = () => setDepthPick(state.depthPick !== 'range');
+$('mask-pick-to').onclick = () => setDepthPick(state.depthPick !== 'to', 'to');
 
 // Perspective > Pick on picture: the next click on the picture sets Pivot depth to the depth there, so what was clicked stays still.
 // The depth is measured from the views around the click, as the picture moves when the viewpoint does: the depth map at one pixel can be a mix of a thin
@@ -2029,7 +2036,7 @@ window.addEventListener('pointercancel', () => {
 canvas.addEventListener('click', (event) => {
   const press = pressed;
   pressed = null;
-  if (cropState.editing || state.retouchTool || state.maskPaint) return;
+  if (cropState.editing || state.retouchTool || state.maskPaint || state.subjectClick != null) return;
   if (state.picking) {
     pickWhiteBalance(event);
     return;
@@ -2917,7 +2924,7 @@ document.addEventListener('keydown', (e) => {
 const { showColorMatrix } = initColorMatrix({ $, state, applySettings: (...a) => applySettings(...a), applySettingsSoon: (...a) => applySettingsSoon(...a) });
 
 // local adjustments: ui/localadjust.js
-const { getMasks, setMasks, maskLabel, TRASH_ICON, renderMasks, localSettings, setDepthRange, pickDepthRange, selectedDepthMask } = initLocalAdjustments({ $, applySettingsSoon: (...a) => applySettingsSoon(...a), scheduleSave: (...a) => scheduleSave(...a), state, clearSelection: (...a) => clearSelection(...a), saveAnimation: (...a) => saveAnimation(...a), renderTimeline: (...a) => renderTimeline(...a), showMenu: (...a) => showMenu(...a), confirmInMenu: (...a) => confirmInMenu(...a), editName: (...a) => editName(...a), canRender: (...a) => canRender(...a), showSliderValue: (...a) => showSliderValue(...a), updateKeyButtons: (...a) => updateKeyButtons(...a), autoKey: (...a) => autoKey(...a), canvas, engine, sourceFraction: (...a) => sourceFraction(...a), stillDepth: () => (apertureFor(fNumber()).aperture > 0 ? +$('focus').value || 0 : 0), showError: (...a) => showError(...a), retouchTool: (t) => state.retouchUi && state.retouchUi.setTool(t) });
+const { getMasks, setMasks, maskLabel, TRASH_ICON, renderMasks, localSettings, setDepthRange, pickDepthRange, selectedDepthMask, setDepthTarget, sendBackdrop } = initLocalAdjustments({ $, applySettingsSoon: (...a) => applySettingsSoon(...a), scheduleSave: (...a) => scheduleSave(...a), state, clearSelection: (...a) => clearSelection(...a), saveAnimation: (...a) => saveAnimation(...a), renderTimeline: (...a) => renderTimeline(...a), showMenu: (...a) => showMenu(...a), confirmInMenu: (...a) => confirmInMenu(...a), editName: (...a) => editName(...a), canRender: (...a) => canRender(...a), showSliderValue: (...a) => showSliderValue(...a), updateKeyButtons: (...a) => updateKeyButtons(...a), autoKey: (...a) => autoKey(...a), canvas, engine, sourceFraction: (...a) => sourceFraction(...a), stillDepth: () => (apertureFor(fNumber()).aperture > 0 ? +$('focus').value || 0 : 0), showError: (...a) => showError(...a), retouchTool: (t) => state.retouchUi && state.retouchUi.setTool(t), progressFor: (...a) => progressFor(...a), hideProgress: (...a) => hideProgress(...a), openSeq });
 // Retouch (spot removal): the spots over the picture, and the tool that places them.
 state.retouchUi = initRetouch({ $, state, canvas, engine, applySettingsSoon: (...a) => applySettingsSoon(...a), scheduleSave: (...a) => scheduleSave(...a), viewPoint: (...a) => viewPoint(...a), sourceFraction: (...a) => sourceFraction(...a), canRender: (...a) => canRender(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), applyMatrix, stillDepth: () => (!state.retouchTool && apertureFor(fNumber()).aperture > 0 ? +$('focus').value || 0 : 0), viewOpen: () => !state.retouchTool && apertureFor(fNumber()).aperture > 0, refocus: () => { if (state.fullRes) setFullRes(false, { restore: false }); if (!state.depthShown && canRender()) renderCamera(); } });
 // Show pivot point: a mark on the picked spot, where it is from the viewpoint now (it stays put while Pivot depth is the depth picked there).
@@ -3623,6 +3630,7 @@ async function applySettings() {
 
 async function applySettingsNow(gen) {
   await sendLut();
+  await sendBackdrop().catch((err) => showError(err, tr('the_picture_could_not_be_read', { message: '' }).replace(/:\s*$/, '')));
   const settings = buildRenderSettings({ el: $, num: (id) => +$(id).value }, { ...localSettings(), spots: $('retouch-spots').value });
   setHook('appliedSettings', settings); // for tests: what the page sends the engine
   $('fringe-controls').disabled = !settings.defringe.on;

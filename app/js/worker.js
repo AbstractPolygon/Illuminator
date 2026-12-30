@@ -39,7 +39,8 @@ import { makeSyntheticLfr } from './core/synthetic.js';
 import { userDepthAlpha, userDepthAlphaUpscaled, engineDepthInFrame, dilateNearest, DEPTH_MAP_PLACE } from './core/userdepth.js';
 import { LAMBDA_TO_ALPHA } from './core/recipe.js';
 import { LYTRO_EXPOSURE, lytroBalance } from './core/base.js';
-import { loadSegModel, findObjectMasks } from './core/segmodel.js';
+import { loadSegModel, findObjectMasks, pointMask, forgetPointEncoding } from './core/segmodel.js';
+import { findSubject, subjectModelState, refineEdges, solidify, releaseSubjectModel, SUBJECT_MODEL } from './core/subjectmodel.js';
 import { pickObjects, signatures, upsampleLabels } from './core/objects.js';
 import { DEPTH_PASSES, measureMatch, viewColors } from './core/depthmatch.js';
 import { measureMatchGpu, engineSolveGpu } from './gpu/depthmatch.js';
@@ -81,8 +82,8 @@ import { parseHotPixels, measureWhite, measureWhiteRaw, whiteOffsets } from './c
 import { engineLensShift } from './core/lensshift.js';
 import { estimateVeil, subtractVeil } from './core/flare.js';
 import { lensParams, applyLens, withoutDistortion, fitDistortion, lensWarp } from './core/lens.js';
-import { parseMasks, activeMasks, packMasks, resolveMasks, hasSpatial, applySpatial } from './core/local.js';
-import { depthEditMasks, depthEditKey, editedDepth } from './core/depthedit.js';
+import { parseMasks, activeMasks, packMasks, resolveMasks, hasSpatial, applySpatial, subjectSourceKey, subjectBase, setSubjectBase, clearSubjectBases, SUBJECT_RES } from './core/local.js';
+import { depthEditMasks, depthEditKey, editedDepth, wholeDepthChange } from './core/depthedit.js';
 import { parseSpots, resolveSpots, packSpots, applySpots, rebaseSpot } from './core/retouch.js';
 import { trackPoints, cropForModel, depthFromMoves, releaseTrackModel, SIZE as TRACK_SIZE, POINTS as TRACK_POINTS } from './core/trackmodel.js';
 import { GpuRenderer } from './gpu/renderer.js';
@@ -623,7 +624,57 @@ function localFor(w, h, ctx) {
   const d = state.depth && state.sampler ? { depth: state.depth.alpha, dw: state.sampler.outW, dh: state.sampler.outH } : processedMaskDepth();
   // (a tile of a bigger picture, ctx.window: the masks are placed on the whole picture)
   const frame = ctx && ctx.window ? ctx.window : null;
-  return { masks: resolveMasks(state.masks, { ...ctx, anchor: sceneAnchor(ctx) }), w, h, show: state.maskShow, ...d, ...(frame ? { frame } : {}) };
+  return { masks: resolveMasks(state.masks, { ...ctx, anchor: sceneAnchor(ctx) }), w, h, show: state.maskShow, ...d, ...(frame ? { frame } : {}), ...backdropParts() };
+}
+
+// What a mask's Replace needs (core/local.js applySpatial): the photo's backdrop picture, and the matrix from display-linear RGB to the colors the masks' spatial effects
+// work in (the inverse of the color matrix and exposure the picture gets after them), so the backdrop looks as it is.
+function backdropParts(cs = state) {
+  if (!state.masks || !state.masks.some((m) => m.fx.replace > 0)) return {};
+  const exposure = (cs.baseExposure || 1) * Math.pow(2, (cs.settings && cs.settings.ev) || 0);
+  const m = cs.matrix || [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const key = `${m.join(',')}|${exposure}`;
+  if (!state.toScene || state.toScene.key !== key) state.toScene = { key, matrix: invert3(m).map((v) => v / exposure) };
+  return { toScene: state.toScene.matrix, backdrop: state.backdrop || null };
+}
+function invert3([a, b, c, d, e, f, g, h, i]) {
+  const A = e * i - f * h;
+  const B = f * g - d * i;
+  const C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  if (!(Math.abs(det) > 1e-12)) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map((v) => v / det);
+}
+
+// The backdrop picture saved with the photo's edits (a JPEG data address, Local Adjustments): linear RGB, at most BACKDROP_SIZE pixels on its longer side.
+const BACKDROP_SIZE = 2048;
+let backdropSerial = 0;
+async function setBackdrop({ url }) {
+  state.backdrop = null;
+  if (url) {
+    const bitmap = await createImageBitmap(await (await fetch(url)).blob());
+    const scale = Math.min(1, BACKDROP_SIZE / Math.max(bitmap.width, bitmap.height));
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = new OffscreenCanvas(w, h).getContext('2d');
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    bitmap.close();
+    const px = ctx.getImageData(0, 0, w, h).data;
+    const lin = new Float32Array(256);
+    for (let v = 0; v < 256; v++) lin[v] = v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+    const data = new Float32Array(w * h * 3);
+    for (let i = 0; i < w * h; i++) {
+      data[3 * i] = lin[px[4 * i]];
+      data[3 * i + 1] = lin[px[4 * i + 1]];
+      data[3 * i + 2] = lin[px[4 * i + 2]];
+    }
+    // (named by its serial in the cache keys, which are JSON)
+    state.backdrop = { w, h, data, serial: `backdrop${++backdropSerial}`, toJSON() {
+      return this.serial;
+    } };
+  }
+  state.gen++;
+  return {};
 }
 
 // A processed photo's depth (Light L16 photos and .lfp files with a depth map) in focus units, for the depth masks: {} when it has none.
@@ -927,7 +978,7 @@ async function presentGpu(id, tex, w, h, { alpha = 0, dof = 0, bokeh = {}, pxPer
 // Local adjustments resolved for a picture, packed for the GPU, or null.
 function packedMasks(ctx) {
   const resolved = state.masks && state.masks.length ? resolveMasks(state.masks, { ...ctx, anchor: sceneAnchor(ctx) }) : null;
-  return resolved ? { ...packMasks(resolved), show: state.maskShow, spatial: hasSpatial(resolved) } : null;
+  return resolved ? { ...packMasks(resolved), show: state.maskShow, spatial: hasSpatial(resolved), ...backdropParts() } : null;
 }
 
 // The color pass: color, defringing, local adjustments and tone mapping.
@@ -1192,6 +1243,11 @@ function releasePhoto({ all = false } = {}) {
     'lensOffsets', 'lensShiftFor', 'lensOut', 'lensCacheIn', 'depthCacheIn', 'depthCacheOut', 'openOut', 'usmDepth', 'usmMap', 'engineScale', 'engineWb', 'scratch', 'ppGpuFailed', 'ppDepthOnGpu']) state[k] = null;
   if (state.ppSrcTex && state.gpu) state.gpu.gl.deleteTexture(state.ppSrcTex.tex);
   state.ppSrcTex = null;
+  // (the subjects found belong to the photo: core/local.js)
+  clearSubjectBases();
+  forgetPointEncoding();
+  state.subjectPic = null;
+  state.wholeDepthEdit = null;
   if (state.blendViews && state.blendViews.gpu === state.gpu) state.blendViews.run.release();
   processedBase = null;
   state.engineViews = undefined;
@@ -3106,6 +3162,8 @@ async function settings({ id, settings: s }) {
   }
   // A depth mask needs the depth map.
   if (state.lf && state.lf.raw && !state.depth && parseMasks(s.local && s.local.masks).some((m) => m.kind === 'depth')) await ensureDepth(id);
+  // A subject mask needs its subject found (kept from the last time when it was: subjectCover).
+  await ensureSubjectCovers(id, parseMasks(s.local && s.local.masks));
   if (state.pp) {
     // Remove hot pixels on a processed photo: a Light L16 photo's cameras are merged again with or without them; another processed photo's pictures are filtered again
     if (hotChanged && state.lf) {
@@ -3351,6 +3409,140 @@ async function outputToSensor({ x, y }) {
   const dx = x - ax;
   const dy = y - ay;
   return { x: (dx * (cy - ay) - dy * (cx - ax)) / det, y: ((bx - ax) * dy - (by - ay) * dx) / det };
+}
+
+// ---------------------------------------------------------------- subject masks
+// The picture a subject is found in (core/local.js subject masks): the middle view, linear RGB { rgb, w, h }, the same array each time for the photo open (the object
+// model keeps its reading of it for the next click).
+function subjectPicture() {
+  if (state.pp) {
+    const pp = state.pp;
+    const img = pp.images.length > 1 && pp.nearestImage ? pp.nearestImage(0, 0) : pp.images[0];
+    if (!state.subjectPic || state.subjectPic.of !== img) state.subjectPic = { of: img, rgb: pp.linear(img), w: pp.width, h: pp.height };
+    return state.subjectPic;
+  }
+  requireRaw();
+  const { outW, outH } = state.sampler;
+  const rgb = centerView();
+  if (!state.subjectPic || state.subjectPic.of !== rgb) state.subjectPic = { of: rgb, rgb, w: outW, h: outH };
+  return state.subjectPic;
+}
+
+// The subjects found are kept between visits (Cache Storage, compressed): found again only when the photo, the question or the model is new.
+const SUBJECT_CACHE = 'illuminator-subjects-v1';
+const SUBJECT_KEEP = 400;
+const SUBJECT_REV = 1;
+function subjectCacheUrl(key) {
+  let h = 0x811c9dc5;
+  // (SUBJECT_REV: raised when the way a subject is made changes)
+  const text = `${key}|${SUBJECT_MODEL.files[0].sha256}|${SUBJECT_RES}|${SUBJECT_REV}`;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return `https://illuminator.local/subjects/${encodeURIComponent(String(state.lf && state.lf.photoId))}/${h.toString(16)}/${text.length}`;
+}
+async function keptSubject(key) {
+  try {
+    if (!state.lf || !state.lf.photoId || typeof caches === 'undefined' || typeof DecompressionStream === 'undefined') return null;
+    const hit = await (await caches.open(SUBJECT_CACHE)).match(subjectCacheUrl(key));
+    if (!hit) return null;
+    const data = new Uint8Array(await new Response(hit.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    return data.length === SUBJECT_RES * SUBJECT_RES ? data : null;
+  } catch {
+    return null;
+  }
+}
+async function keepSubject(key, data) {
+  try {
+    if (!state.lf || !state.lf.photoId || typeof caches === 'undefined' || typeof CompressionStream === 'undefined') return;
+    const cache = await caches.open(SUBJECT_CACHE);
+    const packed = await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    await cache.put(subjectCacheUrl(key), new Response(packed));
+    // (the oldest dropped past SUBJECT_KEEP)
+    const keys = await cache.keys();
+    for (let i = 0; i < keys.length - SUBJECT_KEEP; i++) await cache.delete(keys[i]);
+  } catch {
+    // (found again next time)
+  }
+}
+
+// Finds the subject a subject mask asks for (core/local.js; its coverage kept there for rendering) when it is not found yet. Returns { depth (the depth most of it is at,
+// focus units, or null when the photo has no depth yet), cover (how much of the picture it covers, 0..1) }.
+// (one search a subject at a time: the render waiting for it and the page asking for it share it)
+const subjectSearches = new Map();
+async function subjectCover(id, m) {
+  const key = subjectSourceKey(m);
+  if (!subjectBase(key)) {
+    if (!subjectSearches.has(key)) subjectSearches.set(key, findSubjectFor(id, m, key).finally(() => subjectSearches.delete(key)));
+    await subjectSearches.get(key);
+  }
+  const base = subjectBase(key);
+  if (!base) return { depth: null, cover: 0 };
+  let covered = 0;
+  for (let i = 0; i < base.data.length; i++) covered += base.data[i];
+  return { depth: subjectDepth(base), cover: covered / 255 / base.data.length };
+}
+
+async function findSubjectFor(id, m, key) {
+  const progress = (stage, p) => post({ id, type: 'progress', stage, progress: p });
+  const photo = state.lf;
+  {
+    let data = await keptSubject(key);
+    if (!data) {
+      const { rgb, w, h } = subjectPicture();
+      if (m.source === 'points') {
+        if (!m.points.some((p) => p[2] !== 0)) data = new Uint8Array(SUBJECT_RES * SUBJECT_RES);
+        else {
+          const model = await loadSegModel(progress);
+          const f = await pointMask(model, rgb, w, h, m.points, { n: SUBJECT_RES, onProgress: progress });
+          // (the object model's edge follows the picture's: core/subjectmodel.js refineEdges)
+          data = solidify(refineEdges(f, rgb, w, h, SUBJECT_RES), SUBJECT_RES);
+        }
+      } else {
+        if ((await subjectModelState()) !== 'ready') throw Object.assign(new Error(tr('name_is_not_downloaded_settings_models', { name: SUBJECT_MODEL.name })), { code: 'not-downloaded' });
+        data = await findSubject(rgb, w, h, { n: SUBJECT_RES, onProgress: progress });
+      }
+      await keepSubject(key, data);
+    }
+    // (a photo opened since keeps none of it)
+    if (state.lf !== photo) return;
+    setSubjectBase(key, { n: SUBJECT_RES, data });
+    state.gen++;
+    // (the depth edits made with it are made again)
+    applyDepthEdits({ notify: false });
+  }
+}
+
+// The depth most of a subject is at (the median of the depth where it is more than half covered), focus units; null when the photo has no depth yet.
+function subjectDepth(base) {
+  let depth = null;
+  let dw = 0;
+  let dh = 0;
+  if (state.pp) ({ depth, dw, dh } = processedMaskDepth());
+  else if (state.depth && state.sampler) [depth, dw, dh] = [state.depth.alpha, state.sampler.outW, state.sampler.outH];
+  if (!depth) return null;
+  const N = base.n;
+  const vals = [];
+  for (let y = 0; y < dh; y++) {
+    const by = Math.min(N - 1, Math.floor(((y + 0.5) / dh) * N));
+    for (let x = 0; x < dw; x++) {
+      if (base.data[by * N + Math.min(N - 1, Math.floor(((x + 0.5) / dw) * N))] > 127 && Number.isFinite(depth[y * dw + x])) vals.push(depth[y * dw + x]);
+    }
+  }
+  if (!vals.length) return null;
+  vals.sort((a, b) => a - b);
+  return vals[vals.length >> 1];
+}
+
+// The subject masks' subjects found before the picture is drawn (a model that is not downloaded is said once, as a notice: the mask covers nothing until it is).
+async function ensureSubjectCovers(id, masks) {
+  const want = new Map();
+  for (const m of masks || []) if (m.kind === 'subject' && m.on && !subjectBase(subjectSourceKey(m))) want.set(subjectSourceKey(m), m);
+  for (const m of want.values()) {
+    try {
+      await subjectCover(id, m);
+    } catch (e) {
+      post({ id, type: 'notice', message: tr('the_subject_could_not_be_found', { message: e.message }) });
+    }
+  }
 }
 
 // One label per pixel for the objects in the photo (core/segmodel.js), or
@@ -4173,8 +4365,8 @@ function applyDepthSmoothing() {
   }
 }
 
-// Local Adjustments' Depth effect (core/depthedit.js): the masks with a Depth effect move the depth the blur reads (and the focus click, the depth ruler, the depth view and
-// the depth masks with it). A raw photo's depth as measured and shaped is kept (state.depthEdit.base) and the edit added to a copy; a processed photo's goes through
+// The depth edits (core/depthedit.js): the masks with a depth effect change the depth the blur reads (and the focus click, the depth ruler, the depth view, the depth masks
+// and a processed photo's viewpoint with it). A raw photo's depth as measured and shaped is kept (state.depthEdit.base) and the edit added to a copy; a processed photo's goes through
 // ProcessedPicture.setDepthEdit. Done again only when those masks change. `notify`: tell the page the depth changed (its depth ruler). Returns whether it changed.
 function applyDepthEdits({ upload = true, notify = true } = {}) {
   const masks = state.depthEdits || [];
@@ -4205,7 +4397,18 @@ function applyDepthEdits({ upload = true, notify = true } = {}) {
 
 // The edit of a processed photo's depth (lambda) for ProcessedPicture.setDepthEdit: `frame`, where a tile sits in the whole picture (null for the whole picture).
 function depthEditFor(masks, frame) {
-  return (d, pic) => editedDepth(masks, d.lambda, d.width, d.height, { frame, move: sceneMoveScale(pic), scale: (pic.lambdaRange[1] - pic.lambdaRange[0]) / 2 / FOCUS_RANGE, toFocus: (l) => pic.toAlpha(l) });
+  // (a tile whose masks look around, Fill and Smooth, takes its change from the whole picture's: worked out once per edit, on the photo's depth)
+  let whole;
+  const wholeOf = () => {
+    if (whole !== undefined) return whole;
+    const pp = state.pp;
+    const key = depthEditKey(masks);
+    if (pp && pp.depth && state.wholeDepthEdit && state.wholeDepthEdit.key === key && state.wholeDepthEdit.of === pp.depth) return (whole = state.wholeDepthEdit.change);
+    whole = pp && pp.depth ? wholeDepthChange(masks, pp.depth.lambda, pp.depth.width, pp.depth.height, { move: sceneMoveScale(pp), toFocus: (l) => pp.toAlpha(l) }) : null;
+    if (pp && pp.depth) state.wholeDepthEdit = { key, of: pp.depth, change: whole };
+    return whole;
+  };
+  return (d, pic) => editedDepth(masks, d.lambda, d.width, d.height, { frame, move: sceneMoveScale(pic), scale: (pic.lambdaRange[1] - pic.lambdaRange[0]) / 2 / FOCUS_RANGE, toFocus: (l) => pic.toAlpha(l), whole: frame ? wholeOf() : null });
 }
 
 // Color-coded depth map: near is warm, far is cool.
@@ -5009,7 +5212,7 @@ async function loseGpu() {
   return { lost: !!ext };
 }
 
-const handlers = { trackSpot, releaseTrackModel: async () => { await releaseTrackModel(); return {}; }, l16Holes, l16Detail, release, releaseDepthModel: async ({ model }) => { await releaseDepthSession(model); return {}; }, measurePhotoDepth, viewEdges, loseGpu, stillStore, stillData, memoryLimits: (limits) => { setMemoryLimits(limits); return {}; }, setLut, setCalibrations, measureWhite: measureWhiteImage, open, frames, refocusFrames, superRes, lytroEdof, superResPreview, view, focusAt, depthMap, spreadMask, depthHistogram, speedFacts, whiteBalanceAt, prepare, settings, setGrid, rawCrop, outputToSensor, readSection,
+const handlers = { releaseSubjectModel: async () => { await releaseSubjectModel(); return {}; }, setBackdrop, subjectCover: ({ id, mask }) => subjectCover(id, parseMasks(JSON.stringify([mask]))[0]), trackSpot, releaseTrackModel: async () => { await releaseTrackModel(); return {}; }, l16Holes, l16Detail, release, releaseDepthModel: async ({ model }) => { await releaseDepthSession(model); return {}; }, measurePhotoDepth, viewEdges, loseGpu, stillStore, stillData, memoryLimits: (limits) => { setMemoryLimits(limits); return {}; }, setLut, setCalibrations, measureWhite: measureWhiteImage, open, frames, refocusFrames, superRes, lytroEdof, superResPreview, view, focusAt, depthMap, spreadMask, depthHistogram, speedFacts, whiteBalanceAt, prepare, settings, setGrid, rawCrop, outputToSensor, readSection,
   cancel: async ({ kind }) => { state.jobs[kind] = null; return {}; } };
 
 self.onmessage = async (event) => {

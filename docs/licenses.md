@@ -6,7 +6,7 @@ each part, as listed here.
 ## Models
 
 The code and weights of every model are under a permissive license. Several were trained on datasets whose terms say research only or non-commercial (SA-1B,
-DIV2K, Virtual KITTI 2, Places). Those terms bind whoever uses the dataset, and the model authors chose permissive licenses for the weights, so the models can be
+DIV2K, Virtual KITTI 2, Places, DIS5K). Those terms bind whoever uses the dataset, and the model authors chose permissive licenses for the weights, so the models can be
 used commercially; the leftover risk is low and the same for every app that ships them.
 
 | Model | License | With the app (the models are downloaded from their source when first used) |
@@ -15,6 +15,7 @@ used commercially; the leftover risk is low and the same for every app that ship
 | MiDaS v2.1 Small (Intel ISL's ONNX file, Heliosoph mirror) | MIT | credit |
 | BootsTAPIR (Google DeepMind's online checkpoint; an ONNX export pinned by revision and SHA-256) | Apache 2.0 | credit |
 | MobileSAM (Acly's ONNX) | Apache 2.0 (the GitHub repository) and MIT (the weights' card); its decoder is Segment Anything's, Apache 2.0 | credit |
+| ISNet general-use (DIS, Xuebin Qin et al.; img.ly's ONNX file, pinned by revision and SHA-256) | Apache 2.0 (the DIS repository, weights included); img.ly's card says MIT. Trained on DIS5K, whose terms are research only (see above). Avoid onnx-community/ISNet-ONNX: its card says AGPL. | credit |
 | MI-GAN, Places2 pipeline (only that file: the FFHQ models carry FFHQ's non-commercial terms) | MIT, © 2024 Picsart AI Research | credit |
 | LaMa (big-lama, ONNX port; optional download) | Apache 2.0, © 2021 Samsung AI Center | credit |
 | Real-ESRGAN general, x4plus, x2plus | BSD 3-Clause, © 2021 Xintao Wang (do not use the authors' names to endorse the app) | `models/LICENSE-Real-ESRGAN.txt` |

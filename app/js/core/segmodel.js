@@ -199,3 +199,66 @@ export async function findObjectMasks(model, rgb, w, h, { cols = 9, rows = 6, sc
     disposeTensor(embeddings);
   }
 }
+
+// What clicked points belong to (a subject mask's 'points', core/local.js): `points` [[x, y, label], ...] in fractions of the picture, label 1 for a part of it and 0 for
+// a part to leave out. Returns how much each pixel of an n x n square over the picture (rows top to bottom) belongs to it, 0..1 (the model's sureness, the edge soft over
+// about a pixel of its answer). The picture's encoding is kept for the next click on the same picture (`rgb`, the same array).
+let lastEncoding = null;
+export async function pointMask(model, rgb, w, h, points, { n = 1024, onProgress = () => {} } = {}) {
+  const { ort, encoder, decoder } = model;
+  const { input, nw, nh, scale } = segmentInput(rgb, w, h);
+  if (!lastEncoding || lastEncoding.rgb !== rgb) {
+    onProgress(tr('finding_objects'), 0);
+    if (lastEncoding) disposeTensor(lastEncoding.embeddings);
+    lastEncoding = null;
+    const enc = (await encoder.run({ input_image: new ort.Tensor('float32', input, [nh, nw, 3]) })).image_embeddings;
+    // (on the processor: the decoder is quick, and one that cannot run on the card would need it there anyway)
+    const data = typeof enc.getData === 'function' ? await enc.getData() : enc.data;
+    const embeddings = new ort.Tensor('float32', Float32Array.from(data), enc.dims);
+    disposeTensor(enc);
+    lastEncoding = { rgb, embeddings };
+  }
+  model.cpuDecoder ??= model.device === 'gpu' ? await ort.InferenceSession.create(model.decoderBytes, { executionProviders: ['wasm'] }) : decoder;
+  const k = Math.max(1, points.length);
+  const coords = new Float32Array(2 * k);
+  const labels = new Float32Array(k);
+  points.forEach(([x, y, label], i) => {
+    coords[2 * i] = x * w * scale;
+    coords[2 * i + 1] = y * h * scale;
+    labels[i] = label === 0 ? 0 : 1;
+  });
+  // (the answer at the picture's shape, its longer side 1024, then squeezed into the square)
+  const mw = Math.max(8, Math.round(nw));
+  const mh = Math.max(8, Math.round(nh));
+  const out = await model.cpuDecoder.run({
+    image_embeddings: lastEncoding.embeddings,
+    point_coords: new ort.Tensor('float32', coords, [1, k, 2]),
+    point_labels: new ort.Tensor('float32', labels, [1, k]),
+    mask_input: new ort.Tensor('float32', new Float32Array(256 * 256), [1, 1, 256, 256]),
+    has_mask_input: new ort.Tensor('float32', new Float32Array([0]), [1]),
+    orig_im_size: new ort.Tensor('float32', new Float32Array([mh, mw]), [2]),
+  });
+  const logits = out.masks.data;
+  const cover = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) {
+    const sy = Math.min(mh - 1, Math.max(0, ((y + 0.5) / n) * mh - 0.5));
+    const y0 = Math.floor(sy);
+    const y1 = Math.min(mh - 1, y0 + 1);
+    const ay = sy - y0;
+    for (let x = 0; x < n; x++) {
+      const sx = Math.min(mw - 1, Math.max(0, ((x + 0.5) / n) * mw - 0.5));
+      const x0 = Math.floor(sx);
+      const x1 = Math.min(mw - 1, x0 + 1);
+      const ax = sx - x0;
+      const v = (logits[y0 * mw + x0] * (1 - ax) + logits[y0 * mw + x1] * ax) * (1 - ay) + (logits[y1 * mw + x0] * (1 - ax) + logits[y1 * mw + x1] * ax) * ay;
+      cover[y * n + x] = 1 / (1 + Math.exp(-2 * v));
+    }
+  }
+  return cover;
+}
+
+// Forgets the picture kept for the next click (a new photo).
+export function forgetPointEncoding() {
+  if (lastEncoding) disposeTensor(lastEncoding.embeddings);
+  lastEncoding = null;
+}
