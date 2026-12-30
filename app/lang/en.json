@@ -2084,7 +2084,7 @@
  "finds_the_subject_for_local_adjustments": "Finds the photo's subject for Local Adjustments' subject masks (Select subject). BiRefNet lite has cleaner edges, but is slower and needs about 2 GB of memory.",
  "isnet_dis": "ISNet (DIS)",
  "by_xuebin_qin_et_al_licensed": "By Xuebin Qin et al. Licensed under the <a href=\"https://github.com/xuebinqin/DIS/blob/main/LICENSE.md\" target=\"_blank\" rel=\"noopener\">Apache License 2.0</a>.",
- "local_adjustments_subject": "Local Adjustments > Subject",
+ "local_adjustments_subject": "Retouch > Local Adjustments > Subject",
  "zheng_et_al_mit": "Zheng et al. · MIT",
  "the_model_select_subject_uses": "The model that Select subject finds the subject with",
  "birefnet": "BiRefNet",

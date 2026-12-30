@@ -30,6 +30,8 @@ const OFF = 'iface-off';
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+    // (Local Adjustments was a panel, and is a section of Retouch now)
+    if (s && Array.isArray(s.custom) && s.custom.includes('p:local-adjustments')) s.custom = [...new Set([...s.custom.filter((x) => x !== 'p:local-adjustments'), 'p:retouch', 's:retouch/local-adjustments'])];
     if (s && typeof s === 'object') return { purpose: typeof s.purpose === 'string' ? s.purpose : null, level: Number.isInteger(s.level) ? s.level : 1, custom: Array.isArray(s.custom) ? s.custom : null };
   } catch {
     // (nothing kept)
@@ -193,6 +195,11 @@ export async function initInterface({ $ }) {
   const list = $('interface-sections');
   const OTHER = ':other';
   const openGroups = readOpen();
+  // (a panel's sections, in the page's order)
+  const inOrder = (ids) => {
+    const where = new Map(ids.map((id) => [id, targets((data.boxes[id] || data.leaves[id] || {}).at)[0]]));
+    return [...ids].sort((a, b) => (where.get(a) && where.get(b) && where.get(a) !== where.get(b) ? (where.get(a).compareDocumentPosition(where.get(b)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1) : 0));
+  };
   const headingOf = (id) => {
     const b = data.boxes[id] || data.leaves[id];
     for (const el of targets(b && b.at)) {
@@ -247,7 +254,7 @@ export async function initInterface({ $ }) {
       if (!(s.subs || []).length) {
         head.classList.add('no-subs');
         rows.push(head);
-      } else rows.push(group(s.id, head, s.subs.map((u) => row(u, headingOf(u), 1, s.id))));
+      } else rows.push(group(s.id, head, inOrder(s.subs).map((u) => row(u, headingOf(u), 1, s.id))));
     }
     if (others.length) {
       const head = Object.assign(document.createElement('p'), { className: 'interface-other', textContent: tr('interface_other_areas') });

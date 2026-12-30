@@ -40,3 +40,15 @@ test('the Settings button, the Settings dialog and the Interface tab are never h
     for (const [sel] of e.at || []) assert.ok(!/settings-(btn|dialog|interface)|welcome-dialog/.test(sel), sel);
   }
 });
+
+test('Local Adjustments is the last section of Retouch, and Render Settings starts with Quality, Upscaling and 3D', () => {
+  const at = (key) => html.indexOf(`<summary><h3 data-t="${key}">`);
+  const panel = (key) => html.indexOf(`<summary><h2 data-t="${key}">`);
+  assert.ok(panel('crop') < panel('retouch') && panel('retouch') < at('local_adjustments') && at('local_adjustments') < panel('camera'));
+  if (at('blemish_removal') >= 0) assert.ok(at('blemish_removal') < at('local_adjustments'));
+  assert.ok(at('quality') < at('upscaling') && at('upscaling') < at('3d'));
+  const base = data[0];
+  assert.deepEqual(base.sections.find((s) => s.id === 'p:retouch').subs, ['s:retouch/local-adjustments']);
+  const local = base.boxes['s:retouch/local-adjustments'].leaves;
+  assert.ok(local.length > 30 && local.every((l) => base.boxes['p:retouch'].leaves.includes(l)));
+});

@@ -724,8 +724,8 @@ li:hover > .more, .more:focus-visible, .more[aria-expanded="true"] { opacity: 1;
 .mask-add { margin: 2px 0 8px; }
 .mask-add { gap: 4px; }
 .mask-add .mask-icon { padding: 5px; border-radius: 6px; }
-#retouch-panel .mask-add { gap: 1px; }
-#retouch-panel .mask-add .mask-icon { padding: 4px; }
+#retouch-panel > .mask-add { gap: 1px; }
+#retouch-panel > .mask-add .mask-icon { padding: 4px; }
 .mask-add .mask-icon svg { width: 20px; height: 20px; display: block; }
 .mask-add .mask-icon:hover:not(:disabled) { background: #22262c; }
 .mask-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -733,7 +733,7 @@ li:hover > .more, .more:focus-visible, .more[aria-expanded="true"] { opacity: 1;
 .mask-list li.current { border-color: var(--accent); }
 .mask-list li.off .mask-name { color: var(--muted); text-decoration: line-through; }
 .mask-name { flex: 1; text-align: left; background: none; border: 0; padding: 4px 6px; font-size: 12.5px; }
-.mask-fx-title { margin: 8px 0 4px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.mask-fx-title, .mask-fx-sub { margin: 8px 0 4px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .mask-del { padding: 4px 6px; color: var(--muted); }
 .mask-rename { padding: 4px 6px; color: var(--muted); }
 .mask-rename:hover { color: var(--text); }

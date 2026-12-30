@@ -1,6 +1,6 @@
 # Local Adjustments
 
-Masks that change part of the picture. A photo can have up to 16.
+Masks that change part of the picture, in **Retouch → Local Adjustments**. A photo can have up to 16.
 
 ## Masks
 
