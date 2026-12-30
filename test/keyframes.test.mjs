@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAnimation, emptyAnimation, setKey, valueAt, sample, frameCount, cubicBezier, FPS } from '../app/js/core/keyframes.js';
+import { parseAnimation, emptyAnimation, setKey, valueAt, sample, frameCount, cubicBezier, FPS, MASK_SHAPE } from '../app/js/core/keyframes.js';
+import { MASK_KINDS, defaultMask } from '../app/js/core/local.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
@@ -118,4 +119,9 @@ test('copy and paste keyframes: from the playhead on with their spacing, values 
   // the clipboard is a copy: changing a pasted key leaves it alone
   anim.tracks.focus[0].ease.type = 'easeOut';
   assert.equal(clip[0].ease.type !== 'easeOut', true);
+});
+
+test('every kind of mask has its list of shape tracks, each a setting the mask has', () => {
+  assert.deepEqual(Object.keys(MASK_SHAPE).sort(), [...MASK_KINDS].sort());
+  for (const kind of MASK_KINDS) for (const a of MASK_SHAPE[kind]) assert.equal(typeof defaultMask(kind)[a], 'number', `${kind}: ${a}`);
 });

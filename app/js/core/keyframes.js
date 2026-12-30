@@ -36,6 +36,8 @@
 export const TRACKS = ['aperture', 'depth', 'focus', 'view', 'zoom', 'panX', 'panY', 'pivot', 'pointX', 'pointY', 'spread', 'spreadSmooth', 'spreadBlur', 'tilt', 'tiltRotation', 'highlights', 'bokehBlades', 'bokehOval', 'bokehRotation', 'bokehOnion', 'bokehPoints', 'bokehInner', 'bokehWidth', 'bokehIrregular', 'bokehRingBlur', 'bokehWarp', 'bokehSize', 'bokehSpots', 'bokehCat', 'bokehSwirl', 'bokehEdge', 'bokehEdgeFB', 'bokehBubble', 'bokehHole', 'bokehFringe', 'bokehHot', 'bokehGrain', 'bokehDiffraction', 'bokehStreak', 'bokehStreakLen', 'bokehStreakThreshold', 'bokehOuter', 'bokehStar', 'bokehSpikes', 'bokehGhosts', 'bokehFog', 'bokehDirt', 'amount', 'near', 'far'];
 // Besides those, 'mask:<id>:<attr>': a setting of local adjustment <id>
 // (its strength, a shape setting or an effect; see core/local.js).
+// The shape settings each kind of mask has tracks for (a brush and a subject have none: what they cover is painted or found).
+export const MASK_SHAPE = { radial: ['x', 'y', 'w', 'h', 'feather'], linear: ['x', 'y', 'angle', 'width'], depth: ['near', 'far', 'feather'], brush: [], subject: [] };
 export const isMaskTrack = (k) => /^mask:[\w-]+:[a-z]+$/.test(k);
 // And 'set:<control id>': a Process or Optics slider (its value as the
 // slider shows it).

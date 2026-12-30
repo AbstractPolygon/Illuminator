@@ -2,7 +2,7 @@
 import { cameraMove } from '../core/camerapresets.js';
 import { setSliderExact } from './exactslider.js';
 import { fNumberAt, stopPosition } from '../core/fstops.js';
-import { setKey, isSettingTrack, isMaskTrack, emptyAnimation, parseAnimation, valueAt, PRESETS, cubicBezier, frameCount, hasKeys, sample, copyKeys, pasteKeys } from '../core/keyframes.js';
+import { setKey, isSettingTrack, isMaskTrack, MASK_SHAPE, emptyAnimation, parseAnimation, valueAt, PRESETS, cubicBezier, frameCount, hasKeys, sample, copyKeys, pasteKeys } from '../core/keyframes.js';
 import { tr } from '../i18n.js';
 
 // Registers a drag on the window and ends it on pointerup, pointercancel (a
@@ -65,13 +65,12 @@ export function initKeyframes({ $, getMasks, maskLabel, state, canRender, F_STOP
   // Every setting of a local adjustment (living filters included) has a
   // track too: 'mask:<id>:<attr>'.
   const MASK_FX = ['exposure', 'contrast', 'saturation', 'temperature', 'tint', 'haze', 'blur', 'pixelate', 'sketch', 'denoise'];
-  const MASK_SHAPE = { radial: ['x', 'y', 'w', 'h', 'feather'], linear: ['x', 'y', 'angle', 'width'], depth: ['near', 'far', 'feather'], brush: [] };
   const MASK_ATTR_NAMES = {
     strength: tr('strength'), exposure: tr('exposure'), contrast: tr('contrast'), saturation: tr('saturation'), temperature: tr('temperature'), tint: tr('tint'), haze: tr('haze'), blur: tr('blur'), pixelate: tr('pixelate'), sketch: tr('sketch'), denoise: tr('noise_reduction_2'),
     x: tr('center_x'), y: tr('center_y'), w: tr('width'), h: tr('height'), feather: tr('feather'), angle: tr('angle'), width: tr('width'), near: tr('near'), far: tr('far'),
   };
   const MASK_LIMITS = { strength: [0, 1], blur: [0, 1], pixelate: [0, 1], sketch: [0, 1], denoise: [0, 1], exposure: [-2, 2], x: [0, 1], y: [0, 1], w: [0.01, 1], h: [0.01, 1], feather: [0, 1], angle: [-180, 180], width: [0.01, 1], near: [-1.6, 1.6], far: [-1.6, 1.6] };
-  const maskAttrs = (m) => ['strength', ...MASK_SHAPE[m.kind], ...MASK_FX];
+  const maskAttrs = (m) => ['strength', ...(MASK_SHAPE[m.kind] || []), ...MASK_FX];
 
   function parseMaskTrack(k) {
     const [, id, attr] = k.split(':');
