@@ -37,7 +37,7 @@ In the keyframe editor:
 
 The desktop app has a menu bar (on macOS, at the top of the screen):
 
-- **File:** Import File…, Import Existing Library…, Quit (on macOS, Quit is in the Illuminator menu)
+- **File:** Import File…, Import Existing Library…, Quit (on macOS, Quit is in the Illuminator LF menu)
 - **Edit:** *Undo* and *Redo* step through the photo's edits (in a text field, its typing); Cut, Copy, Paste and Select All for text fields
 - **View:** Actual Size, Zoom In and Zoom Out (the size of the whole window's contents), and Toggle Full Screen
 - **Window:** Minimize, Zoom and Close
@@ -67,4 +67,4 @@ Connected directly, each control does this:
 
 Each click of the knob moves the slider a 200th of its length; each click of the dial, a 20th.
 
-**With TourBox Console instead** (or a Stream Deck, a macro keypad, any controller whose software sends keys): add a preset for Illuminator (the desktop app, or your browser for the web app) and give each control the key in the right-hand column above, as you would for Lightroom.
+**With TourBox Console instead** (or a Stream Deck, a macro keypad, any controller whose software sends keys): add a preset for Illuminator LF (the desktop app, or your browser for the web app) and give each control the key in the right-hand column above, as you would for Lightroom.

@@ -1,6 +1,6 @@
 {
   "name": "illuminator",
-  "productName": "Illuminator",
+  "productName": "Illuminator LF",
   "version": "0.7.87",
   "description": "Photo editor: refocus photos, change their viewpoint and animate them",
   "license": "PolyForm-Shield-1.0.0",
@@ -25,7 +25,7 @@
   },
   "build": {
     "appId": "com.illuminator.app",
-    "productName": "Illuminator",
+    "productName": "Illuminator LF",
     "copyright": "Copyright © AbstractPolygon, LLC",
     "files": [
       "app/**/*",
@@ -85,7 +85,7 @@
       "vendor": "AbstractPolygon, LLC",
       "desktop": {
         "entry": {
-          "Name": "Illuminator",
+          "Name": "Illuminator LF",
           "Comment": "Photo editor",
           "Categories": "Graphics;Photography;"
         }
@@ -96,7 +96,7 @@
       "buildResources": "build"
     },
     "dmg": {
-      "title": "Illuminator ${version}"
+      "title": "Illuminator LF ${version}"
     },
     "nsis": {
       "oneClick": false,
@@ -106,10 +106,10 @@
       "createStartMenuShortcut": true,
       "createDesktopShortcut": false,
       "include": "build/installer.nsh",
-      "shortcutName": "Illuminator",
+      "shortcutName": "Illuminator LF",
       "menuCategory": false
     },
-    "artifactName": "Illuminator-${version}-${os}-${arch}.${ext}",
+    "artifactName": "Illuminator-LF-${version}-${os}-${arch}.${ext}",
     "npmRebuild": false
   },
   "devDependencies": {

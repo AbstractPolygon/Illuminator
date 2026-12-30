@@ -1,3 +1,4 @@
+import { subjectModelChoice } from './core/subjectmodel.js';
 import { RESOLUTION_PRESETS, presetPlan, sizePlan } from './core/resolution.js';
 import { VERSION } from './version.js';
 import { readEdits, writeEdits, editsStore, EDITS_FORMAT, EDITS_VERSION, EDIT_GROUPS } from './edits.js';
@@ -97,8 +98,11 @@ engine.onWorkerLost = () => {
   hideProgress();
   showNotice(tr('the_rendering_stopped_unexpectedly'), tr('open_the_photo_again_to_keep'));
 };
-// (the new worker is told again to keep full sensor pictures)
-engine.onRecreate = () => { if (native) engine.request('stillStore', { on: true }).catch(() => {}); };
+// (the new worker is told again to keep full sensor pictures, and which subject model is chosen)
+engine.onRecreate = () => {
+  if (native) engine.request('stillStore', { on: true }).catch(() => {});
+  engine.request('setSubjectModel', { model: subjectModelChoice() }).catch(() => {});
+};
 const canvas = $('view');
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
@@ -2463,7 +2467,7 @@ $('tilt-preset').onchange = () => {
 };
 
 // settings: ui/settings.js
-const { importFolder, sendCalibrations } = initSettings({ state, $: (...a) => $(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), startNoticeTimer: (...a) => startNoticeTimer(...a), importPhotos: (...a) => importPhotos(...a), showGrid: (...a) => showGrid(...a), engine, showDepthBlend: (...a) => showDepthBlend(...a), showDepthMethods: (...a) => showDepthMethods(...a), showUpscaleControls: (...a) => showUpscaleControls(...a), scheduleSave: (...a) => scheduleSave(...a), useLibrary: (...a) => useLibrary(...a), depthModelAdded: () => depthModelAdded() });
+const { importFolder, sendCalibrations } = initSettings({ state, applySettingsSoon: (...a) => applySettingsSoon(...a), $: (...a) => $(...a), showError: (...a) => showError(...a), showNotice: (...a) => showNotice(...a), startNoticeTimer: (...a) => startNoticeTimer(...a), importPhotos: (...a) => importPhotos(...a), showGrid: (...a) => showGrid(...a), engine, showDepthBlend: (...a) => showDepthBlend(...a), showDepthMethods: (...a) => showDepthMethods(...a), showUpscaleControls: (...a) => showUpscaleControls(...a), scheduleSave: (...a) => scheduleSave(...a), useLibrary: (...a) => useLibrary(...a), depthModelAdded: () => depthModelAdded() });
 
 // ---------------------------------------------------------------- crop, straighten, orientation
 

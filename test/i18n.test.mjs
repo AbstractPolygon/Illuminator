@@ -1,4 +1,4 @@
-// The app's words (app/js/i18n.js): the page carries keys, the words are in app/lang/en.json (and, for words only Illuminator has, app/js/extra/lang/en.json,
+// The app's words (app/js/i18n.js): the page carries keys, the words are in app/lang/en.json (and, for words only Illuminator LF has, app/js/extra/lang/en.json,
 // which the public app does not have). Every key the page uses has words, the shared file holds every key outside the Pro-only parts of the page, no words are left
 // in the page itself, and t() fills in values and falls back to English, then to the key.
 import test from 'node:test';
@@ -43,7 +43,7 @@ test('t(): values filled in, English under another language, the key when there 
   assert.equal(t('app_name').startsWith('Illuminator'), true);
 });
 
-test("every key the code uses has words: shared code's in the shared file, Illuminator's code's in either", () => {
+test("every key the code uses has words: shared code's in the shared file, Illuminator LF's code's in either", () => {
   const root = new URL('../app/js/', import.meta.url);
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'vendor' ? [] : walk(new URL(`${e.name}/`, dir))) : e.name.endsWith('.js') ? [new URL(e.name, dir)] : []));
   const missing = [];
@@ -64,10 +64,10 @@ test("a readout's first value in the page is a number with its unit, never words
   assert.deepEqual(words, [], 'readouts that start with words: give them a data-t key');
 });
 
-test("every key the desktop app's code uses has words (electron/, Illuminator's photoformats.cjs in either file)", () => {
+test("every key the desktop app's code uses has words (electron/, Illuminator LF's photoformats.cjs in either file)", () => {
   const dir = new URL('../electron/', import.meta.url);
   const missing = [];
-  // (and the files only Illuminator has: the private paths of scripts/public-sync.mjs, which the public tree does not have)
+  // (and the files only Illuminator LF has: the private paths of scripts/public-sync.mjs, which the public tree does not have)
   const sync = new URL('../scripts/public-sync.mjs', import.meta.url);
   const privatePaths = fs.existsSync(sync) ? fs.readFileSync(sync, 'utf8') : '';
   for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.cjs'))) {

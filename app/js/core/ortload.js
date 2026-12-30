@@ -3,7 +3,7 @@
 import { fetchBig } from './bigfile.js';
 
 const BASE = new URL('../../vendor/ort/', import.meta.url).href;
-const WASM = 'ort-wasm-simd-threaded.jsep.wasm';
+const WASM = 'ort-wasm-simd-threaded.asyncify.wasm';
 let loading = null;
 
 export function loadOrt() {

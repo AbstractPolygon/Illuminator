@@ -94,7 +94,7 @@ jobs:
 
       - uses: actions/upload-artifact@v6
         with:
-          name: Illuminator-${{ steps.version.outputs.version }}-${{ matrix.name }}
+          name: Illuminator-LF-${{ steps.version.outputs.version }}-${{ matrix.name }}
           # (kept a week, long enough to re-run the release job; the release keeps the files after that, and storage counts toward Actions billing)
           retention-days: 7
           path: |
@@ -136,7 +136,7 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tag="$GITHUB_REF_NAME"; else tag="v$(node -p "require('./package.json').version")"; fi
           version="${tag#v}"
-          echo "Illuminator ${version}." > notes.md
+          echo "Illuminator LF ${version}." > notes.md
           # The short summary the app's update pop-up shows: docs/release-notes/<version>.md (bullets with a bold lead and one plain sentence each).
           if [ -f "docs/release-notes/${version}.md" ]; then
             { printf "\n## What's new\n\n"; cat "docs/release-notes/${version}.md"; } >> notes.md
@@ -145,9 +145,9 @@ jobs:
 
           ## Downloads
 
-          - **Windows:** \`Illuminator-${version}-win-x64.exe\` (Intel and AMD) or \`Illuminator-${version}-win-arm64.exe\` (ARM, such as Snapdragon)
-          - **macOS:** \`Illuminator-${version}-mac-universal.dmg\` (Apple Silicon and Intel; the \`-mac-arm64.dmg\` and \`-mac-x64.dmg\` files are the same app, for the update check of version 0.7.71 and earlier)
-          - **Linux:** \`Illuminator-${version}-linux-x86_64.AppImage\`
+          - **Windows:** \`Illuminator-LF-${version}-win-x64.exe\` (Intel and AMD) or \`Illuminator-LF-${version}-win-arm64.exe\` (ARM, such as Snapdragon)
+          - **macOS:** \`Illuminator-LF-${version}-mac-universal.dmg\` (Apple Silicon and Intel; the \`-mac-arm64.dmg\` and \`-mac-x64.dmg\` files are the same app, for the update check of version 0.7.71 and earlier)
+          - **Linux:** \`Illuminator-LF-${version}-linux-x86_64.AppImage\`
 
           The installers are not code signed. On Windows, choose *More info → Run anyway* if SmartScreen warns. On macOS, open the app once; if macOS says it cannot check it, open System Settings → Privacy & Security and choose *Open Anyway*. On Linux, make the AppImage executable (\`chmod +x\`) before running it.
           NOTES
@@ -163,6 +163,6 @@ jobs:
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
           else
             gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" \
-              --repo "$GITHUB_REPOSITORY" --title "Illuminator ${version}" \
+              --repo "$GITHUB_REPOSITORY" --title "Illuminator LF ${version}" \
               --notes-file notes.md --generate-notes
           fi

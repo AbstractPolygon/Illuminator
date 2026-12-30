@@ -1,10 +1,10 @@
-# Illuminator
+# Illuminator LF
 
 **Latest version: {{version}}**
 
-<img width="1920" alt="Illuminator with a photo open and keyframes in the keyframe editor" src="https://github.com/user-attachments/assets/5b8ec554-7b05-4de3-8464-a2a44a2cd03e" />
+<img width="1920" alt="Illuminator LF with a photo open and keyframes in the keyframe editor" src="https://github.com/user-attachments/assets/5b8ec554-7b05-4de3-8464-a2a44a2cd03e" />
 
-Illuminator is a photo editor for Lytro ILLUM and first generation Lytro cameras. It can import libraries from Lytro Desktop. It runs as a desktop app (Windows, macOS, Linux) and in a web browser.
+Illuminator LF is a photo editor for Lytro ILLUM and first generation Lytro cameras. It can import libraries from Lytro Desktop. It runs as a desktop app (Windows, macOS, Linux) and in a web browser.
 
 Because a Lytro photo is a light field, it keeps working like a camera after the shot: you can refocus, change the aperture, move the viewpoint and tilt the plane of focus, then develop the picture and export stills or animations.
 
@@ -33,7 +33,7 @@ Because a Lytro photo is a light field, it keeps working like a camera after the
 
 ## Supported files
 
-| File | From | What Illuminator does with it |
+| File | From | What Illuminator LF does with it |
 | --- | --- | --- |
 | `.LFR` | Lytro ILLUM | Process full light field |
 | `.LFP` (raw) | First generation Lytro | Process full light field |
@@ -42,4 +42,4 @@ Because a Lytro photo is a light field, it keeps working like a camera after the
 
 ## License
 
-Illuminator is licensed under [PolyForm Shield 1.0.0](https://github.com/AbstractPolygon/Illuminator/blob/main/LICENSE.md): free to use for any purpose, including commercial work, but not to sell the software or build a competing product from it. Copyright © AbstractPolygon, LLC.
+Illuminator LF is licensed under [PolyForm Shield 1.0.0](https://github.com/AbstractPolygon/Illuminator/blob/main/LICENSE.md): free to use for any purpose, including commercial work, but not to sell the software or build a competing product from it. Copyright © AbstractPolygon, LLC.

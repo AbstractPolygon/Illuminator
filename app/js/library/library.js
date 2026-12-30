@@ -120,7 +120,7 @@ export class Library {
     if (index && index.format && index.format !== LIBRARY_FORMAT) index = null;
     if (index && Number(index.version) > LIBRARY_VERSION) {
       problem = 'newer';
-      console.warn(`library.json was written by a newer version of Illuminator (format ${index.version}); a copy is kept as library.json.bak`);
+      console.warn(`library.json was written by a newer version of Illuminator LF (format ${index.version}); a copy is kept as library.json.bak`);
     }
     if (problem && text) {
       try {

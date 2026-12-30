@@ -1,6 +1,6 @@
 // local adjustments: moved out of main.js. initLocalAdjustments() runs where the section used to, with what it uses from the rest of the page.
 import { parseMasks, MAX_MASKS, MAX_STROKES, MAX_STROKE_POINTS, MAX_SUBJECT_POINTS, defaultMask } from '../core/local.js';
-import { subjectModelState, downloadSubjectModel } from '../core/subjectmodel.js';
+import { activeSubjectModel, downloadSubjectModel } from '../core/subjectmodel.js';
 import { tr } from '../i18n.js';
 import { sceneMove, insideFrom } from '../core/retouch.js';
 
@@ -204,7 +204,7 @@ export function initLocalAdjustments({ $, applySettingsSoon, scheduleSave, state
     const stale = () => my !== finding || (openSeq && openSeq.superseded(gen));
     $('ms-status').textContent = tr('finding');
     try {
-      if (m.source !== 'points' && (await subjectModelState()) !== 'ready') {
+      if (m.source !== 'points' && !(await activeSubjectModel())) {
         await downloadSubjectModel(undefined, (p) => progress(tr('downloading_the_subject_model'), p));
       }
       if (stale()) return;

@@ -40,7 +40,7 @@ import { userDepthAlpha, userDepthAlphaUpscaled, engineDepthInFrame, dilateNeare
 import { LAMBDA_TO_ALPHA } from './core/recipe.js';
 import { LYTRO_EXPOSURE, lytroBalance } from './core/base.js';
 import { loadSegModel, findObjectMasks, pointMask, forgetPointEncoding } from './core/segmodel.js';
-import { findSubject, subjectModelState, refineEdges, solidify, releaseSubjectModel, SUBJECT_MODEL } from './core/subjectmodel.js';
+import { findSubject, activeSubjectModel, subjectModelState, setSubjectModelChoice, refineEdges, solidify, releaseSubjectModel, ISNET, SUBJECT_MODELS } from './core/subjectmodel.js';
 import { pickObjects, signatures, upsampleLabels } from './core/objects.js';
 import { DEPTH_PASSES, measureMatch, viewColors } from './core/depthmatch.js';
 import { measureMatchGpu, engineSolveGpu } from './gpu/depthmatch.js';
@@ -3431,18 +3431,19 @@ function subjectPicture() {
 // The subjects found are kept between visits (Cache Storage, compressed): found again only when the photo, the question or the model is new.
 const SUBJECT_CACHE = 'illuminator-subjects-v1';
 const SUBJECT_KEEP = 400;
-const SUBJECT_REV = 1;
-function subjectCacheUrl(key) {
+const SUBJECT_REV = 2;
+// (`by`: the model's hash; the object model's answers to clicks are the same whichever finds the subject)
+function subjectCacheUrl(key, by) {
   let h = 0x811c9dc5;
   // (SUBJECT_REV: raised when the way a subject is made changes)
-  const text = `${key}|${SUBJECT_MODEL.files[0].sha256}|${SUBJECT_RES}|${SUBJECT_REV}`;
+  const text = `${key}|${by}|${SUBJECT_RES}|${SUBJECT_REV}`;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
   return `https://illuminator.local/subjects/${encodeURIComponent(String(state.lf && state.lf.photoId))}/${h.toString(16)}/${text.length}`;
 }
-async function keptSubject(key) {
+async function keptSubject(key, by) {
   try {
     if (!state.lf || !state.lf.photoId || typeof caches === 'undefined' || typeof DecompressionStream === 'undefined') return null;
-    const hit = await (await caches.open(SUBJECT_CACHE)).match(subjectCacheUrl(key));
+    const hit = await (await caches.open(SUBJECT_CACHE)).match(subjectCacheUrl(key, by));
     if (!hit) return null;
     const data = new Uint8Array(await new Response(hit.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     return data.length === SUBJECT_RES * SUBJECT_RES ? data : null;
@@ -3450,12 +3451,12 @@ async function keptSubject(key) {
     return null;
   }
 }
-async function keepSubject(key, data) {
+async function keepSubject(key, by, data) {
   try {
     if (!state.lf || !state.lf.photoId || typeof caches === 'undefined' || typeof CompressionStream === 'undefined') return;
     const cache = await caches.open(SUBJECT_CACHE);
     const packed = await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-    await cache.put(subjectCacheUrl(key), new Response(packed));
+    await cache.put(subjectCacheUrl(key, by), new Response(packed));
     // (the oldest dropped past SUBJECT_KEEP)
     const keys = await cache.keys();
     for (let i = 0; i < keys.length - SUBJECT_KEEP; i++) await cache.delete(keys[i]);
@@ -3481,34 +3482,84 @@ async function subjectCover(id, m) {
   return { depth: subjectDepth(base), cover: covered / 255 / base.data.length };
 }
 
+// The subject models that failed here (too little memory): not tried again in this visit where the light one can do it.
+const subjectModelsFailed = new Set();
+async function subjectModelNow() {
+  const model = await activeSubjectModel();
+  return model && subjectModelsFailed.has(model.id) && (await subjectModelState(ISNET)) === 'ready' ? ISNET : model;
+}
+
 async function findSubjectFor(id, m, key) {
   const progress = (stage, p) => post({ id, type: 'progress', stage, progress: p });
   const photo = state.lf;
-  {
-    let data = await keptSubject(key);
-    if (!data) {
-      const { rgb, w, h } = subjectPicture();
-      if (m.source === 'points') {
-        if (!m.points.some((p) => p[2] !== 0)) data = new Uint8Array(SUBJECT_RES * SUBJECT_RES);
-        else {
-          const model = await loadSegModel(progress);
-          const f = await pointMask(model, rgb, w, h, m.points, { n: SUBJECT_RES, onProgress: progress });
-          // (the object model's edge follows the picture's: core/subjectmodel.js refineEdges)
-          data = solidify(refineEdges(f, rgb, w, h, SUBJECT_RES), SUBJECT_RES);
-        }
-      } else {
-        if ((await subjectModelState()) !== 'ready') throw Object.assign(new Error(tr('name_is_not_downloaded_settings_models', { name: SUBJECT_MODEL.name })), { code: 'not-downloaded' });
-        data = await findSubject(rgb, w, h, { n: SUBJECT_RES, onProgress: progress });
+  const gone = () => state.lf !== photo;
+  // (the preview worker asks for the same subject: one of the two finds it, the other waits and reads what was kept)
+  const find = async () => {
+    if (m.source === 'points') {
+      const kept = await keptSubject(key, 'points');
+      if (kept || gone()) return kept;
+      let data = new Uint8Array(SUBJECT_RES * SUBJECT_RES);
+      if (m.points.some((p) => p[2] !== 0)) {
+        const { rgb, w, h } = subjectPicture();
+        const f = await pointMask(await loadSegModel(progress), rgb, w, h, m.points, { n: SUBJECT_RES, onProgress: progress });
+        // (the object model's edge follows the picture's: core/subjectmodel.js refineEdges)
+        data = solidify(refineEdges(f, rgb, w, h, SUBJECT_RES), SUBJECT_RES);
       }
-      await keepSubject(key, data);
+      if (!gone()) await keepSubject(key, 'points', data);
+      return data;
     }
-    // (a photo opened since keeps none of it)
-    if (state.lf !== photo) return;
-    setSubjectBase(key, { n: SUBJECT_RES, data });
-    state.gen++;
-    // (the depth edits made with it are made again)
-    applyDepthEdits({ notify: false });
+    let model = await subjectModelNow();
+    // (without a model here, one found before still serves)
+    for (const k of model ? [model] : SUBJECT_MODELS) {
+      const kept = await keptSubject(key, k.sha256);
+      if (kept) return kept;
+    }
+    if (!model) throw Object.assign(new Error(tr('name_is_not_downloaded_settings_models', { name: ISNET.name })), { code: 'not-downloaded' });
+    if (gone()) return null;
+    const { rgb, w, h } = subjectPicture();
+    let data;
+    try {
+      data = await findSubject(rgb, w, h, { model, n: SUBJECT_RES, onProgress: progress });
+    } catch (err) {
+      if (model === ISNET) throw err;
+      const failed = model.name;
+      subjectModelsFailed.add(model.id);
+      if ((await subjectModelState(ISNET)) !== 'ready') throw new Error(tr('name_could_not_run_here_try', { name: failed, other: ISNET.name }), { cause: err });
+      model = ISNET;
+      data = await findSubject(rgb, w, h, { model, n: SUBJECT_RES, onProgress: progress });
+      post({ id, type: 'notice', message: tr('name_could_not_run_here_other', { name: failed, other: ISNET.name }) });
+    }
+    if (!gone()) await keepSubject(key, model.sha256, data);
+    return data;
+  };
+  let started = false;
+  const once = () => {
+    started = true;
+    return find();
+  };
+  let data;
+  try {
+    data = await navigator.locks.request('illuminator-subject', once);
+  } catch (err) {
+    // (no locks here, such as in a sandboxed page: no waiting)
+    if (started) throw err;
+    data = await once();
   }
+  // (a photo opened since keeps none of it)
+  if (!data || gone()) return;
+  setSubjectBase(key, { n: SUBJECT_RES, data });
+  state.gen++;
+  // (the depth edits made with it are made again)
+  applyDepthEdits({ notify: false });
+}
+
+// The subject model chosen in Settings: another one finds the subjects again.
+function setSubjectModel({ model }) {
+  setSubjectModelChoice(model);
+  subjectModelsFailed.clear();
+  clearSubjectBases();
+  state.gen++;
+  return {};
 }
 
 // The depth most of a subject is at (the median of the depth where it is more than half covered), focus units; null when the photo has no depth yet.
@@ -5212,7 +5263,7 @@ async function loseGpu() {
   return { lost: !!ext };
 }
 
-const handlers = { releaseSubjectModel: async () => { await releaseSubjectModel(); return {}; }, setBackdrop, subjectCover: ({ id, mask }) => subjectCover(id, parseMasks(JSON.stringify([mask]))[0]), trackSpot, releaseTrackModel: async () => { await releaseTrackModel(); return {}; }, l16Holes, l16Detail, release, releaseDepthModel: async ({ model }) => { await releaseDepthSession(model); return {}; }, measurePhotoDepth, viewEdges, loseGpu, stillStore, stillData, memoryLimits: (limits) => { setMemoryLimits(limits); return {}; }, setLut, setCalibrations, measureWhite: measureWhiteImage, open, frames, refocusFrames, superRes, lytroEdof, superResPreview, view, focusAt, depthMap, spreadMask, depthHistogram, speedFacts, whiteBalanceAt, prepare, settings, setGrid, rawCrop, outputToSensor, readSection,
+const handlers = { setSubjectModel, releaseSubjectModel: () => { releaseSubjectModel(); return {}; }, setBackdrop, subjectCover: ({ id, mask }) => subjectCover(id, parseMasks(JSON.stringify([mask]))[0]), trackSpot, releaseTrackModel: async () => { await releaseTrackModel(); return {}; }, l16Holes, l16Detail, release, releaseDepthModel: async ({ model }) => { await releaseDepthSession(model); return {}; }, measurePhotoDepth, viewEdges, loseGpu, stillStore, stillData, memoryLimits: (limits) => { setMemoryLimits(limits); return {}; }, setLut, setCalibrations, measureWhite: measureWhiteImage, open, frames, refocusFrames, superRes, lytroEdof, superResPreview, view, focusAt, depthMap, spreadMask, depthHistogram, speedFacts, whiteBalanceAt, prepare, settings, setGrid, rawCrop, outputToSensor, readSection,
   cancel: async ({ kind }) => { state.jobs[kind] = null; return {}; } };
 
 self.onmessage = async (event) => {

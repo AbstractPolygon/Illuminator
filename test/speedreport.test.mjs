@@ -42,5 +42,5 @@ test('the report text carries the facts, the stages and the limits', () => {
   const t = new Timings();
   t.record('superRes', 24000, 'graphics card');
   const text = reportText({ version: '0.5.87', platform: 'Linux x86_64', facts: { renderer: 'GPU (RTX 4070)', hardware: true, cores: 16, memoryGB: 8 }, rows: t.rows(), gpuMs: 4.2, photo: 'IMG_0001.lfp' });
-  for (const want of ['Illuminator 0.5.87 speed report', 'Rendering: GPU (RTX 4070)', 'Processor cores: 16', 'Full sensor render: 24 s, 24 s, 1×, on the graphics card', 'Graphics time per camera view: 4.2 ms', 'What limits it']) assert.ok(text.includes(want), want);
+  for (const want of ['Illuminator LF 0.5.87 speed report', 'Rendering: GPU (RTX 4070)', 'Processor cores: 16', 'Full sensor render: 24 s, 24 s, 1×, on the graphics card', 'Graphics time per camera view: 4.2 ms', 'What limits it']) assert.ok(text.includes(want), want);
 });

@@ -16,6 +16,7 @@ used commercially; the leftover risk is low and the same for every app that ship
 | BootsTAPIR (Google DeepMind's online checkpoint; an ONNX export pinned by revision and SHA-256) | Apache 2.0 | credit |
 | MobileSAM (Acly's ONNX) | Apache 2.0 (the GitHub repository) and MIT (the weights' card); its decoder is Segment Anything's, Apache 2.0 | credit |
 | ISNet general-use (DIS, Xuebin Qin et al.; img.ly's ONNX file, pinned by revision and SHA-256) | Apache 2.0 (the DIS repository, weights included); img.ly's card says MIT. Trained on DIS5K, whose terms are research only (see above). Avoid onnx-community/ISNet-ONNX: its card says AGPL. | credit |
+| BiRefNet lite (Peng Zheng et al.; onnx-community's ONNX file, pinned by revision and SHA-256; optional download) | MIT (the BiRefNet repository, the weights' card and the ONNX file's card). The app rewrites some of its steps on the user's computer (`app/js/core/onnxrewrite.js`). Trained on DIS5K, whose terms are research only (see above). | credit |
 | MI-GAN, Places2 pipeline (only that file: the FFHQ models carry FFHQ's non-commercial terms) | MIT, © 2024 Picsart AI Research | credit |
 | LaMa (big-lama, ONNX port; optional download) | Apache 2.0, © 2021 Samsung AI Center | credit |
 | Real-ESRGAN general, x4plus, x2plus | BSD 3-Clause, © 2021 Xintao Wang (do not use the authors' names to endorse the app) | `models/LICENSE-Real-ESRGAN.txt` |
@@ -34,7 +35,7 @@ mirror had, so the hosted ONNX file did not change).
 
 | Part | License | Ships with the app |
 |---|---|---|
-| ONNX Runtime Web 1.22.0 | MIT, © Microsoft, with third-party code (protobuf, abseil, XNNPACK, RE2, Eigen under MPL 2.0: its source is at gitlab.com/libeigen/eigen, unmodified) | `app/vendor/ort/LICENSE`, `ThirdPartyNotices.txt` (from the 1.22.0 release) |
+| ONNX Runtime Web 1.31.1 | MIT, © Microsoft, with third-party code (protobuf, abseil, XNNPACK, RE2, Eigen under MPL 2.0: its source is at gitlab.com/libeigen/eigen, unmodified) | `app/vendor/ort/LICENSE`, `ThirdPartyNotices.txt` (from the 1.31.1 release) |
 | mp4-muxer and webm-muxer (Vanilagy) | MIT | `app/vendor/mp4-muxer/LICENSE`, `app/vendor/webm-muxer/LICENSE` |
 | AMD FSR 1 (the app's version of it) | MIT, © 2021 AMD | notice in `core/fsr.js`, `gpu/upscale.js` |
 | Film looks (296 LUTs from G'MIC) | 269 by Pat David et al.: CC BY-SA 4.0 (the resampled LUTs are shared under it too; no added terms or locks on that data). 15 Fujifilm X-Trans III by Stuart Sowerby and 12 print films by Juan Melara: no license given | `app/luts/LICENSE-film-luts.txt` |

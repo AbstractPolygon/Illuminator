@@ -40,9 +40,11 @@ function createIpc(deps) {
   // Where the library lives (the user can choose it in Settings).
   function libraryDir() {
     if (settings().libraryDir) return settings().libraryDir;
-    // The app was called ILLUMinator: a library already made under that name stays there (a case-sensitive file system tells the two apart).
-    const legacy = path.join(app.getPath('pictures'), 'ILLUMinator');
-    return fs.existsSync(legacy) ? legacy : path.join(app.getPath('pictures'), 'Illuminator');
+    // A library already made under an earlier name of the app stays there: ILLUMinator (a case-sensitive file system tells the two apart), or Illuminator for
+    // Illuminator LF.
+    const name = 'Illuminator LF';
+    const earlier = ['ILLUMinator', ...(name === 'Illuminator LF' ? ['Illuminator'] : [])].map((n) => path.join(app.getPath('pictures'), n));
+    return earlier.find((dir) => fs.existsSync(dir)) || path.join(app.getPath('pictures'), name);
   }
 
   // The libraries the person has added: { dir, name } in settings.libraries. The one in use is always listed.

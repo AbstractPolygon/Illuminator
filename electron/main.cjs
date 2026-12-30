@@ -23,10 +23,12 @@ const { tr, setLanguage } = require('./i18n.cjs');
 const { isFullHdKey, sizeToFullHd } = require('./windowsize.cjs');
 const { createWorking } = require('./working.cjs');
 
-// The app was called ILLUMinator: the settings and library state kept under that name stay in use (a case-sensitive file system, as on Linux, tells the two names apart).
-if (app.getName() === 'Illuminator') {
-  const legacy = path.join(app.getPath('appData'), 'ILLUMinator');
-  if (fs.existsSync(legacy) && !fs.existsSync(path.join(app.getPath('appData'), 'Illuminator'))) app.setPath('userData', legacy);
+// Illuminator LF was called Illuminator, and ILLUMinator before that: its settings and library state stay in the folder of the earlier name (a case-sensitive file
+// system, as on Linux, tells the two apart).
+if (app.getName() === 'Illuminator LF') {
+  const dir = path.join(app.getPath('appData'), 'Illuminator');
+  const first = path.join(app.getPath('appData'), 'ILLUMinator');
+  app.setPath('userData', fs.existsSync(first) && !fs.existsSync(dir) ? first : dir);
 }
 
 // The memory limits chosen in Settings (the app's own settings.json, read now because Chromium's switches are set before the app is ready): the JavaScript heap of the
@@ -326,14 +328,14 @@ async function offerLinuxMenuEntry() {
     const entry = [
       '[Desktop Entry]',
       'Type=Application',
-      'Name=Illuminator',
+      'Name=Illuminator LF',
       'Comment=Photo editor',
       `Exec="${appImage}" %F`,
       'Icon=illuminator',
       'Terminal=false',
       'Categories=Graphics;Photography;',
       'MimeType=image/x-lytro-lfr;image/x-lytro-lfp;',
-      'StartupWMClass=Illuminator',
+      'StartupWMClass=Illuminator LF',
       '',
     ].join('\n');
     const appsDir = path.join(dataHome, 'applications');
@@ -342,7 +344,7 @@ async function offerLinuxMenuEntry() {
     if (res.checkboxChecked) {
       const desktop = app.getPath('desktop');
       await fsp.mkdir(desktop, { recursive: true });
-      await fsp.writeFile(path.join(desktop, 'Illuminator.desktop'), entry, { mode: 0o755 });
+      await fsp.writeFile(path.join(desktop, 'Illuminator-LF.desktop'), entry, { mode: 0o755 });
     }
     settings.menuEntry = 'added';
     await saveSettings();

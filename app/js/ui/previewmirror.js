@@ -3,14 +3,14 @@
 // The engine runs on one thread, so while it renders something long (a full sensor picture, Detail recovery, a preview's frames) a newer quick preview, made while the time slider
 // or playhead is dragged, waits for it. This keeps a second engine (worker) with the same photo and settings, only while Animation is enabled; quick previews go to it whenever the
 // main engine is busy, and to the main engine otherwise (which has the depth and kept pictures already). It is a mirror: every request that changes what the worker holds (opening
-// the photo, settings, the LUT, calibrations, memory limits) is repeated on it, in order, and the main engine stays the one the page works with.
+// the photo, settings, the LUT, the backdrop, the subject model, calibrations, memory limits) is repeated on it, in order, and the main engine stays the one the page works with.
 //
 // It also renders the preview's frames of a raw photo when Animation > Preview > Resolution is below Full: the mirror is then set to that share of the Resolution (`setScale`),
 // so the frames are made small instead of made at the full size and reduced. While it is scaled, quick previews of the live picture go to the main engine.
 import { Engine } from '../engine.js';
 
 // The requests that change what a worker holds.
-const MIRRORED = new Set(['open', 'prepare', 'setCalibrations', 'memoryLimits', 'setGrid', 'settings', 'setLut', 'measurePhotoDepth']);
+const MIRRORED = new Set(['open', 'prepare', 'setCalibrations', 'memoryLimits', 'setGrid', 'settings', 'setLut', 'setBackdrop', 'setSubjectModel', 'measurePhotoDepth']);
 // What keeps the main engine busy for a long time (a quick request is marked `quick` and does not count).
 const HEAVY = new Set(['superRes', 'superResPreview', 'lytroEdof', 'refocusFrames', 'frames', 'open', 'prepare', 'depthMap', 'depthHistogram', 'measurePhotoDepth']);
 
@@ -121,7 +121,7 @@ export class PreviewMirror {
   photoCopy() {
     if (!this.hasOpen) return null;
     const blob = this.openBlob;
-    const after = ['memoryLimits', 'setCalibrations', 'setLut', 'setGrid', 'settings'].filter((t) => this.last.has(t)).map((t) => [t, copy(this.last.get(t))]);
+    const after = ['memoryLimits', 'setCalibrations', 'setLut', 'setBackdrop', 'setSubjectModel', 'setGrid', 'settings'].filter((t) => this.last.has(t)).map((t) => [t, copy(this.last.get(t))]);
     return { bytes: async () => (blob ? blob.arrayBuffer() : undefined), open: copy(this.openRest), after };
   }
 
@@ -161,7 +161,7 @@ export class PreviewMirror {
         const info = await e.request('open', { ...copy(this.openRest), ...(bytes ? { bytes } : {}) }, { transfer: bytes ? [bytes] : [] });
         if (generation !== this.generation) return;
         if (info && info.hasRaw === false && !info.processed) throw new Error('no light field image');
-        for (const type of ['memoryLimits', 'setCalibrations', 'setLut', 'setGrid', 'settings']) {
+        for (const type of ['memoryLimits', 'setCalibrations', 'setLut', 'setBackdrop', 'setSubjectModel', 'setGrid', 'settings']) {
           if (!this.last.has(type)) continue;
           if (generation !== this.generation) return;
           await e.request(type, this.scaled(type, copy(this.last.get(type))));

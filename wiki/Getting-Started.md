@@ -4,8 +4,8 @@
 
 **Desktop app.** Download an installer from [Releases](https://github.com/AbstractPolygon/Illuminator/releases/latest):
 
-- **Windows:** the `-x64.exe` for most PCs (Intel and AMD), the `-arm64.exe` for ARM PCs (such as Snapdragon). It installs into Program Files, adds Illuminator to the Start menu, and the installer's last page has an **Add Illuminator to the desktop** checkbox (ticked by default) next to *Run Illuminator*.
-- **macOS:** the `.dmg`, one app for both Apple Silicon and Intel Macs. The app has no Developer ID signature, so the first time macOS may say it cannot check it: open System Settings → Privacy & Security and choose *Open Anyway*. If a copy downloaded before 0.6.4 says it is damaged, run `xattr -cr /Applications/Illuminator.app` in Terminal, or install 0.6.4 or later.
+- **Windows:** the `-x64.exe` for most PCs (Intel and AMD), the `-arm64.exe` for ARM PCs (such as Snapdragon). It installs into Program Files, adds Illuminator LF to the Start menu, and the installer's last page has an **Add Illuminator LF to the desktop** checkbox (ticked by default) next to *Run Illuminator LF*.
+- **macOS:** the `.dmg`, one app for both Apple Silicon and Intel Macs. The app has no Developer ID signature, so the first time macOS may say it cannot check it: open System Settings → Privacy & Security and choose *Open Anyway*. If a copy downloaded before 0.6.4 says it is damaged, run `xattr -cr "/Applications/Illuminator LF.app"` in Terminal, or install 0.6.4 or later.
 - **Linux:** the `.AppImage` (`chmod +x` it, then run it). The first time it runs it asks whether to add itself to the applications menu, with an **Add to desktop** checkbox (ticked by default); it only writes into your home folder.
 
 Or run it from source (Node.js 20 or newer):
@@ -26,7 +26,7 @@ npm run web            # http://localhost:8080
 npm run build:web      # a static copy in dist/web, for any web server
 ```
 
-Illuminator needs a browser with WebGL 2 for fast rendering (any current Chrome, Edge, Firefox or Safari). Without it, everything still works on the CPU, more slowly.
+Illuminator LF needs a browser with WebGL 2 for fast rendering (any current Chrome, Edge, Firefox or Safari). Without it, everything still works on the CPU, more slowly.
 
 ## Open a photo
 
@@ -44,7 +44,7 @@ Every photo you open is added to your library, so it is there next time ([[Libra
 
 <img src="images/fullscreen.png" width="20" height="20" alt="Full screen"> **Full screen** (click again or press Esc to leave)
 
-<img src="images/about.png" width="20" height="20" alt="About"> **About** (the version, who made Illuminator, and the credits and licenses of the code, film looks and optional models it uses; the credits scroll while the title and buttons stay in place)
+<img src="images/about.png" width="20" height="20" alt="About"> **About** (the version, who made Illuminator LF, and the credits and licenses of the code, film looks and optional models it uses; the credits scroll while the title and buttons stay in place)
 
 <img src="images/settings.png" width="20" height="20" alt="Settings"> **Settings**
 

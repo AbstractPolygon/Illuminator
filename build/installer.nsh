@@ -1,6 +1,6 @@
 ; Extra steps for the Windows installer (electron-builder includes this).
-; The Start menu entry is always made. The desktop shortcut is a checkbox, "Add Illuminator to the desktop", on the last page
-; beside "Run Illuminator" (both ticked by default). Updates and silent installs never show that page, so they keep what is there.
+; The Start menu entry is always made. The desktop shortcut is a checkbox, "Add (the app) to the desktop", on the last page
+; beside "Run (the app)" (both ticked by default). Updates and silent installs never show that page, so they keep what is there.
 
 !include nsDialogs.nsh
 
@@ -23,7 +23,7 @@
     !define MUI_FINISHPAGE_RUN
     !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"
     !define MUI_FINISHPAGE_SHOWREADME
-    !define MUI_FINISHPAGE_SHOWREADME_TEXT "Add Illuminator to the desktop"
+    !define MUI_FINISHPAGE_SHOWREADME_TEXT "Add ${PRODUCT_NAME} to the desktop"
     !define MUI_FINISHPAGE_SHOWREADME_FUNCTION AddToDesktop
     !insertmacro MUI_PAGE_FINISH
   !macroend
@@ -40,4 +40,10 @@
   ${OrIf} $INSTDIR == "$LOCALAPPDATA\Programs\${PRODUCT_FILENAME}"
     StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCT_FILENAME}"
   ${EndIf}
+  ; Illuminator LF was called Illuminator: an update of that one (which is uninstalled first) goes into a folder of the new name.
+  !if "${PRODUCT_FILENAME}" == "Illuminator LF"
+    ${If} $INSTDIR == "$PROGRAMFILES64\Illuminator"
+      StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCT_FILENAME}"
+    ${EndIf}
+  !endif
 !macroend

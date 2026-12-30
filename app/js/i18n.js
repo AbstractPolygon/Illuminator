@@ -1,4 +1,4 @@
-// The app's words, kept apart from the code and the page (app/lang/<language>.json, and in Illuminator the words only it has, app/js/extra/lang/<language>.json)
+// The app's words, kept apart from the code and the page (app/lang/<language>.json, and in Illuminator LF the words only it has, app/js/extra/lang/<language>.json)
 // so the app can be translated: a new language is a new file with the same keys; a key it does not have is shown in English.
 //
 // The page (index.html) carries keys instead of text: data-t="key" (the element's text), data-t-html="key" (its HTML: a string with links or bold words in it),
@@ -38,7 +38,7 @@ export function pickLanguage(wanted = typeof navigator !== 'undefined' ? navigat
   return 'en';
 }
 
-// Loads the words: English, then the chosen language over it; `extra` (Illuminator): the URL of its folder of language files, read the same way over them.
+// Loads the words: English, then the chosen language over it; `extra` (Illuminator LF): the URL of its folder of language files, read the same way over them.
 export async function loadStrings({ extra = null, lang = pickLanguage() } = {}) {
   const here = (file) => new URL(`../lang/${file}`, import.meta.url);
   english = (await readJson(here('en.json'))) || {};

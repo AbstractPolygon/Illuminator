@@ -1,5 +1,5 @@
 // The desktop app's words (its menus, dialogs and the messages of its camera and file code), from the same language files as the page: app/lang/<language>.json, and in
-// Illuminator also app/js/extra/lang/<language>.json (see docs/translations.md). English is read at once; setLanguage() puts the system's language over it once the app
+// Illuminator LF also app/js/extra/lang/<language>.json (see docs/translations.md). English is read at once; setLanguage() puts the system's language over it once the app
 // knows it (main.cjs, when Electron is ready), when there is a file for that language. A key a language leaves out is shown in English.
 const fs = require('fs');
 const path = require('path');

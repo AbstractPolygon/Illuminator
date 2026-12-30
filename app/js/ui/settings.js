@@ -9,13 +9,13 @@ import { UPSCALE_MODELS, modelState, downloadModel, SHARPEN_MODELS, removeModel,
 import { setMemoryLimits } from '../core/memorybudget.js';
 import { fillModelList, modelRow, modelBox, showModelChoice, errorText } from './modellist.js';
 import { TRACK_MODELS, trackModelState, downloadTrackModel, removeTrackModel } from '../core/trackmodel.js';
-import { SUBJECT_MODELS, subjectModelState, downloadSubjectModel, removeSubjectModel } from '../core/subjectmodel.js';
+import { SUBJECT_MODELS, subjectModelState, activeSubjectModel, subjectModelChoice, setSubjectModelChoice, downloadSubjectModel, removeSubjectModel } from '../core/subjectmodel.js';
 import { updateCheckOn } from './updates.js';
 import { VERSION } from '../version.js';
 import { tr } from '../i18n.js';
 import { EXTRA } from '../extra.js';
 
-export function initSettings({ state, $, showError, showNotice, startNoticeTimer, importPhotos, showGrid, engine, showDepthBlend, showDepthMethods, showUpscaleControls, scheduleSave, useLibrary, depthModelAdded = () => {} }) {
+export function initSettings({ applySettingsSoon, state, $, showError, showNotice, startNoticeTimer, importPhotos, showGrid, engine, showDepthBlend, showDepthMethods, showUpscaleControls, scheduleSave, useLibrary, depthModelAdded = () => {} }) {
 
   // Settings window (gear at the right of the top bar).
   async function showLibraryLocation() {
@@ -218,19 +218,37 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
   }
   refreshTrackModel().catch(() => {});
 
-  // Settings > Subject model (core/subjectmodel.js): Local Adjustments' subject masks find the subject with it (downloaded there too, when first needed).
+  // Settings > Subject model (core/subjectmodel.js): Local Adjustments' subject masks find the subject with it (ISNet is downloaded there too, when first needed). With
+  // both, "Use" says which one finds it.
   const subjectLock = { busy: false };
+  const useSubjectModel = async (id) => {
+    setSubjectModelChoice(id);
+    await engine.request('setSubjectModel', { model: id }).catch(() => {});
+    if (state.info && $('local-masks').value.includes('"kind":"subject"')) applySettingsSoon();
+  };
+  engine.request('setSubjectModel', { model: subjectModelChoice() }).catch(() => {});
   async function refreshSubjectModel() {
     const list = $('subject-model-list');
+    if (!list.children.length) $('subject-model-use').onchange = () => useSubjectModel($('subject-model-use').value);
     fillModelList(list, SUBJECT_MODELS, {
       lock: subjectLock,
-      download: (m, onProgress) => downloadSubjectModel(m, onProgress),
-      remove: async () => { await removeSubjectModel(); await engine.request('releaseSubjectModel').catch(() => {}); },
+      // (the model just downloaded is the one used)
+      download: async (m, onProgress) => { await downloadSubjectModel(m, onProgress); await useSubjectModel(m.id); },
+      remove: async (m) => { await engine.request('releaseSubjectModel').catch(() => {}); await removeSubjectModel(m); await useSubjectModel(subjectModelChoice()); },
       done: () => refreshSubjectModel(),
     });
-    const box = modelBox(list, SUBJECT_MODELS[0]);
-    box.checked = (await subjectModelState()) === 'ready';
-    box.disabled = false;
+    const ready = [];
+    for (const m of SUBJECT_MODELS) {
+      const box = modelBox(list, m);
+      box.checked = (await subjectModelState(m)) === 'ready';
+      box.disabled = false;
+      if (box.checked) ready.push(m);
+    }
+    const use = $('subject-model-use');
+    use.replaceChildren(...ready.map((m) => Object.assign(document.createElement('option'), { value: m.id, textContent: m.name })));
+    const active = await activeSubjectModel();
+    if (active) use.value = active.id;
+    $('subject-model-use-row').hidden = ready.length < 2;
   }
   refreshSubjectModel().catch(() => {});
 
@@ -299,7 +317,7 @@ export function initSettings({ state, $, showError, showNotice, startNoticeTimer
       { title: tr('upscaling_models'), where: tr('render_settings_upscaling_method'), gpu: true, items: UPSCALE_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshUpscaleModels },
       { title: tr('sharpening_models'), where: tr('render_settings_upscaling_sharpening_model'), gpu: true, items: SHARPEN_MODELS.map((m) => ({ m, have: () => modelState(m), get: (p) => downloadModel(m, p) })), refresh: refreshSharpenModels },
       { title: tr('tracking_model'), where: tr('retouch'), items: TRACK_MODELS.map((m) => ({ m, have: () => trackModelState(), get: (p) => downloadTrackModel(m, p) })), refresh: refreshTrackModel },
-      { title: tr('subject_model'), where: tr('local_adjustments_subject'), items: SUBJECT_MODELS.map((m) => ({ m, have: () => subjectModelState(), get: (p) => downloadSubjectModel(m, p) })), refresh: refreshSubjectModel },
+      { title: tr('subject_model'), where: tr('local_adjustments_subject'), items: SUBJECT_MODELS.map((m) => ({ m, have: () => subjectModelState(m), get: (p) => downloadSubjectModel(m, p) })), refresh: refreshSubjectModel },
       { title: tr('fill_model'), where: tr('camera_perspective_fill_with_ai'), items: FILL_MODELS.map((m) => ({ m, have: () => fillModelState(m), get: (p) => downloadFillModel(p, m) })), refresh: refreshFillModel },
     ];
     const rows = [];

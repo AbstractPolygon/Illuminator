@@ -48,4 +48,4 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(data);
   });
-}).listen(port, host, () => console.log(`Illuminator: http://${host === '0.0.0.0' ? 'localhost' : host}:${port}/`));
+}).listen(port, host, () => console.log(`Illuminator LF: http://${host === '0.0.0.0' ? 'localhost' : host}:${port}/`));

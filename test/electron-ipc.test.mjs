@@ -93,7 +93,7 @@ test('read-file and read-range: library files and chosen files only', async () =
   const t = await setup();
   await t.h['lib-write']('p.bin', 'abcdefghij');
   assert.equal(text(await t.h['read-file'](path.join(t.lib, 'p.bin'))), 'abcdefghij');
-  await assert.rejects(t.h['read-file'](path.join(t.base, 'secret.txt')), /This file was not opened in Illuminator\./);
+  await assert.rejects(t.h['read-file'](path.join(t.base, 'secret.txt')), /This file was not opened in Illuminator LF\./);
   await assert.rejects(t.h['read-file'](path.join(t.lib, '..', 'secret.txt')), /not opened/);
   await assert.rejects(t.h['read-range'](path.join(t.base, 'secret.txt'), 0, 3), /not opened/);
   // A file the person chose in a dialog becomes readable.
@@ -331,7 +331,7 @@ test('lib-remove: trash first, a clear message when the trash fails, permanent o
 test('library-dir falls back to the legacy folder only when it exists; choose-library-dir saves', async () => {
   const t = await setup();
   t.settings.libraryDir = null;
-  assert.equal(await t.h['library-dir'](), path.join(t.base, 'pictures', 'Illuminator'));
+  assert.equal(await t.h['library-dir'](), path.join(t.base, 'pictures', 'Illuminator LF'));
   await fsp.mkdir(path.join(t.base, 'pictures', 'ILLUMinator'), { recursive: true });
   assert.equal(await t.h['library-dir'](), path.join(t.base, 'pictures', 'ILLUMinator'));
   assert.equal(await t.h['choose-library-dir'](), null); // cancelled

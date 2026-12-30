@@ -1,14 +1,14 @@
 # Command line and scripting
 
-Illuminator can be run from a terminal or a script to make pictures without opening a window: batch renders, conversions, and repeatable test pictures. It runs the app itself in a hidden window, so what it makes is what the app makes. The desktop app has it built in; there is no separate program to install.
+Illuminator LF can be run from a terminal or a script to make pictures without opening a window: batch renders, conversions, and repeatable test pictures. It runs the app itself in a hidden window, so what it makes is what the app makes. The desktop app has it built in; there is no separate program to install.
 
 ## Running it
 
 Add `--cli` and a command to the desktop app's program:
 
-- **Windows:** `"C:\Program Files\Illuminator\Illuminator.exe" --cli render photo.lfr -o photo.png`. Windows does not show a program's text in the terminal for an app like this, so use `--exit-file result.txt` to learn how it went, and look at the files it makes.
-- **macOS:** `/Applications/Illuminator.app/Contents/MacOS/Illuminator --cli render photo.lfr -o photo.png`
-- **Linux:** `Illuminator --cli render photo.lfr -o photo.png` (the AppImage, or the installed program). On a computer with no screen, run it under `xvfb-run`.
+- **Windows:** `"C:\Program Files\Illuminator LF\Illuminator LF.exe" --cli render photo.lfr -o photo.png`. Windows does not show a program's text in the terminal for an app like this, so use `--exit-file result.txt` to learn how it went, and look at the files it makes.
+- **macOS:** `"/Applications/Illuminator LF.app/Contents/MacOS/Illuminator LF" --cli render photo.lfr -o photo.png`
+- **Linux:** `"Illuminator LF" --cli render photo.lfr -o photo.png` (the AppImage, or the installed program). On a computer with no screen, run it under `xvfb-run`.
 - **From a source checkout:** `npm run cli -- render photo.lfr -o photo.png`. On Linux without a display it uses `xvfb-run` when that is installed.
 
 Photos are made on the graphics card when the computer has one, as in the app; without one the processor does the work, much more slowly (*Info* in the app shows which, and [[Histogram and Info]] has the speed report).
@@ -35,7 +35,7 @@ Photos are made on the graphics card when the computer has one, as in the app; w
 | `--focus 0.2` | The focus depth, -1.6 (near) to 1.6 (far) |
 | `--view u,v` | The viewpoint, in sensor pixels within the lens |
 | `--set setting=value` | Any setting from `controls`, for example `--set ev=0.5 --set tone-contrast=20`. Repeat for more. |
-| `--edits file.json` | An edits document saved by Illuminator, applied on top |
+| `--edits file.json` | An edits document saved by Illuminator LF, applied on top |
 | `--full-sensor`, `--scale`, `--passes` | Render from every sensor pixel, with its *Scale* and *Detail recovery* |
 | `--script file.js` | Runs a script in the app once the photo is open (see below). Without `-o` or `--format` it makes no picture. |
 | `--timeout seconds` | Gives up on a photo after this long (1200 by default) |
@@ -49,10 +49,10 @@ Photos are made from the settings in the file (Lytro Desktop's), not the ones sa
 ### Examples
 
 ```
-Illuminator --cli render IMG_0001.lfr -o IMG_0001.jpg --f-number 2.8 --focus -0.3 --quality 90
-Illuminator --cli render *.lfr -o pictures --format png16 --color-space p3
-Illuminator --cli render IMG_0001.lfr -o big.png --full-sensor --scale 2 --size 2
-Illuminator --cli controls > controls.json
+"Illuminator LF" --cli render IMG_0001.lfr -o IMG_0001.jpg --f-number 2.8 --focus -0.3 --quality 90
+"Illuminator LF" --cli render *.lfr -o pictures --format png16 --color-space p3
+"Illuminator LF" --cli render IMG_0001.lfr -o big.png --full-sensor --scale 2 --size 2
+"Illuminator LF" --cli controls > controls.json
 ```
 
 ## Scripting interface

@@ -46,7 +46,7 @@ async function runCliInner({ args, BrowserWindow, allow, appDir, preload, versio
     return 0;
   }
   if (job.command === 'version') {
-    process.stdout.write(`Illuminator ${version}\n`);
+    process.stdout.write(`Illuminator LF ${version}\n`);
     return 0;
   }
 
